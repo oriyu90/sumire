@@ -64,7 +64,7 @@ lint:
 
 # Run unit and integration tests.
 test:
-	$(PYTHON) -m pytest tests/sumire/unit/ tests/sumire/integration/ -v
+	$(OMLX_ENV) $(OMLX_PYTHON) -m unittest tests.sumire.unit.test_contracts tests.sumire.unit.test_control tests.sumire.unit.test_paths tests.sumire.integration.test_bootstrap_roundtrip -v
 
 # Doctor: verify environment and contracts.
 doctor: contracts lint
