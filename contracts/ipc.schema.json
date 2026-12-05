@@ -1,0 +1,109 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Sumire IPC Message Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol_version", "kind"],
+  "properties": {
+    "protocol_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["request", "response", "event"]
+    },
+    "id": {
+      "type": "string",
+      "description": "Required for request and response"
+    },
+    "method": {
+      "type": "string",
+      "description": "Required for request kind"
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Method parameters for request"
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "Required for response kind"
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Result object for successful response"
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message_key", "params"],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message_key": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "description": "Error object for failed response"
+    },
+    "event": {
+      "type": "string",
+      "description": "Required for event kind"
+    },
+    "worker_epoch": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Required for runtime.ready event"
+    },
+    "build": {
+      "type": "string",
+      "description": "Required for runtime.ready event"
+    },
+    "operation_id": {
+      "type": "string",
+      "description": "Required for operation.progress event"
+    },
+    "phase": {
+      "type": "string",
+      "description": "Required for operation.progress event"
+    },
+    "progress": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Progress details for operation.progress event"
+    }
+  },
+  "oneOf": [
+    {
+      "required": ["kind", "protocol_version"],
+      "properties": {
+        "kind": {"const": "request"},
+        "id": {"type": "string"},
+        "method": {"type": "string"},
+        "params": {"type": "object"}
+      }
+    },
+    {
+      "required": ["kind", "protocol_version"],
+      "properties": {
+        "kind": {"const": "response"},
+        "id": {"type": "string"},
+        "ok": {"type": "boolean"}
+      }
+    },
+    {
+      "required": ["kind", "protocol_version"],
+      "properties": {
+        "kind": {"const": "event"},
+        "event": {"type": "string"}
+      }
+    }
+  ]
+}

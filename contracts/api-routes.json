@@ -1,0 +1,11 @@
+{
+  "allowlist": [
+    "GET /health",
+    "GET /v1/models",
+    "POST /v1/chat/completions",
+    "POST /v1/completions",
+    "POST /v1/messages",
+    "POST /v1/responses"
+  ],
+  "notes": "All other routes return 404. /admin*, /chat*, Web static assets, benchmark, audio, embeddings, reranker, cluster, MCP, websearch are not registered in distribution builds."
+}

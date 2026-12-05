@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Sumire Runtime Paths Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["root", "models_dir", "cache_dir", "logs_dir", "ownership_dir", "config_path", "package_path", "installation_id"],
+  "properties": {
+    "root": {
+      "type": "string",
+      "description": "SUMIRE_ROOT resolved realpath"
+    },
+    "models_dir": {
+      "type": "string",
+      "description": "Models directory: <root>/Models"
+    },
+    "cache_dir": {
+      "type": "string",
+      "description": "Cache directory: <root>/Cache"
+    },
+    "logs_dir": {
+      "type": "string",
+      "description": "Logs directory: ~/Library/Logs/sumire/Events"
+    },
+    "ownership_dir": {
+      "type": "string",
+      "description": "Ownership directory: <root>/Ownership"
+    },
+    "config_path": {
+      "type": "string",
+      "description": "Configuration file path from SUMIRE_CONFIG_PATH"
+    },
+    "package_path": {
+      "type": "string",
+      "description": "Python package path from SUMIRE_PACKAGE_PATH"
+    },
+    "installation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Installation ID from SUMIRE_INSTALLATION_ID"
+    }
+  }
+}
