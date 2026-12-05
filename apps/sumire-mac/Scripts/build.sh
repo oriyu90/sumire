@@ -179,21 +179,21 @@ if [ "$SKIP_PYTHON" -eq 1 ]; then
     warn "Python embed skipped (SUMIRE_BUILD_SKIP_PYTHON or --bare). The worker cannot spawn."
 else
     DONOR_APP="${SUMIRE_DONOR_APP:-}"
-    EXPORT_PYTHON="$REPO_ROOT/packaging/_export"
+    EXPORT_PYTHON="${SUMIRE_PYTHON_EXPORT:-$REPO_ROOT/packaging/_export}"
     if [ -n "$DONOR_APP" ]; then
-        [ -d "$DONOR_APP/Contents/Resources/Python" ] || die "Python donor not found: $DONOR_APP"
+        [ -d "$DONOR_APP/Contents/Resources/Python/cpython-3.11" ] || die "Python donor not found: $DONOR_APP"
         DONOR_PYTHON="$DONOR_APP/Contents/Resources/Python"
-    elif [ -d "$EXPORT_PYTHON/cpython-3.11" ]; then
-        warn "Using an ad-hoc assembled Python layer from packaging/_export."
+    elif [ -d "$EXPORT_PYTHON/cpython-3.11" ] || [ -d "$EXPORT_PYTHON/cpython@3.11.10" ]; then
         DONOR_PYTHON="$EXPORT_PYTHON"
     else
         die "No sumire-owned Python layer at $EXPORT_PYTHON and no SUMIRE_DONOR_APP. Run packaging/build.py --venvstacks-only first."
     fi
 
+    runtime_dir="$(find "$DONOR_PYTHON" -maxdepth 1 -type d \( -name 'cpython-3.11' -o -name 'cpython@3.11.10' \) | head -1)"
+    [ -n "$runtime_dir" ] || die "No CPython 3.11 runtime under $DONOR_PYTHON"
     log "Embedding Python layers from $DONOR_PYTHON…"
     rm -rf "$PYTHON_DIR/cpython-3.11" "$PYTHON_DIR/framework-mlx-base"
-    cp -c "$DONOR_PYTHON/cpython-3.11" "$PYTHON_DIR/cpython-3.11" \
-        || cp -R "$DONOR_PYTHON/cpython-3.11" "$PYTHON_DIR/cpython-3.11"
+    cp -c "$runtime_dir" "$PYTHON_DIR/cpython-3.11" || cp -R "$runtime_dir" "$PYTHON_DIR/cpython-3.11"
     ok "  + cpython-3.11"
     cp -c "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base" \
         || cp -R "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base"
@@ -201,6 +201,7 @@ else
 fi
 
 # --- sumire Python package --------------------------------------------------
+# Runs even for a bare build so the bundle layout stays identical.
 
 log "Embedding sumire package, contracts and profiles…"
 rm -rf "$RESOURCES_DIR/sumire" "$RESOURCES_DIR/contracts" "$RESOURCES_DIR/profiles"
