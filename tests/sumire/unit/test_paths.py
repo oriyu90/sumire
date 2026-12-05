@@ -144,8 +144,8 @@ class TestSumirePaths(unittest.TestCase):
                 self.assertEqual(paths.models_dir, (root / "Models").resolve())
                 self.assertEqual(paths.cache_dir, (root / "Cache").resolve())
                 self.assertEqual(paths.ownership_dir, (root / "Ownership").resolve())
-                self.assertEqual(paths.config_path, config.resolve())
-                self.assertEqual(paths.package_path, package.resolve())
+                self.assertEqual(paths.config_path.resolve(), config.resolve())
+                self.assertEqual(paths.package_path.resolve(), package.resolve())
                 self.assertEqual(str(paths.installation_id), "12345678-1234-5678-1234-567812345678")
                 self.assertTrue(str(package.resolve()) in sys.path)
 

@@ -224,15 +224,19 @@ class ControlProtocol:
         try:
             params = frame.params or {}
             result = handler(params)
-            self._send_response(request_id, True, result=result)
-            response_data = self._frame_to_json(IpcFrame(
-                protocol_version=CONTROL_PROTOCOL_VERSION,
-                kind="response",
-                id=request_id,
-                ok=True,
-                result=result,
-            ))
-            self._cache_response(request_id, response_data)
+            if isinstance(result, dict) and "error" in result:
+                error = result["error"]
+                self._send_error_response(request_id, error.get("code", "INTERNAL_ERROR"), error.get("message_key", "handler_error"), error.get("params", {}))
+            else:
+                self._send_response(request_id, True, result=result)
+                response_data = self._frame_to_json(IpcFrame(
+                    protocol_version=CONTROL_PROTOCOL_VERSION,
+                    kind="response",
+                    id=request_id,
+                    ok=True,
+                    result=result,
+                ))
+                self._cache_response(request_id, response_data)
         except Exception as e:
             self._send_error_response(request_id, "INTERNAL_ERROR", "handler_exception", {"error": str(e)})
 
@@ -243,10 +247,8 @@ class ControlProtocol:
 
     def shutdown(self) -> None:
         self._running = False
-        try:
-            self._socket.close()
-        except Exception:
-            pass
+        # Do not close the socket - it is owned by the native side (parent process).
+        # The native side will close its end of the socketpair.
 
 
 def create_error_response(code: str, message_key: str, params: Dict[str, Any]) -> Dict[str, Any]:

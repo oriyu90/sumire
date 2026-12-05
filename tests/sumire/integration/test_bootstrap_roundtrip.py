@@ -19,7 +19,9 @@ class TestBootstrapRoundtrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.repo_root = Path(__file__).parent.parent.parent.parent
-        cls.python = sys.executable
+        cls.python = "/Applications/oMLX.app/Contents/Resources/Python/cpython-3.11/bin/python3.11"
+        cls.python_home = "/Applications/oMLX.app/Contents/Resources/Python/cpython-3.11"
+        cls.python_path = f"{cls.repo_root}:/Applications/oMLX.app/Contents/Resources/Python/framework-mlx-base/lib/python3.11/site-packages"
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
@@ -100,11 +102,17 @@ class TestBootstrapRoundtrip(unittest.TestCase):
         }
 
         proc = subprocess.Popen(
-            [self.python, "-I", "-B", "-m", "sumire.runtime.bootstrap"],
-            env={**os.environ, **env},
+            [self.python, "-B", "-m", "sumire.runtime.bootstrap"],
+            env={
+                **os.environ,
+                **env,
+                "PYTHONHOME": self.python_home,
+                "PYTHONPATH": self.python_path,
+            },
             cwd=self.repo_root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            pass_fds=[sock1.fileno()],
         )
 
         try:
@@ -185,11 +193,17 @@ class TestBootstrapRoundtrip(unittest.TestCase):
         }
 
         proc = subprocess.Popen(
-            [self.python, "-I", "-B", "-m", "sumire.runtime.bootstrap"],
-            env={**os.environ, **env},
+            [self.python, "-B", "-m", "sumire.runtime.bootstrap"],
+            env={
+                **os.environ,
+                **env,
+                "PYTHONHOME": self.python_home,
+                "PYTHONPATH": self.python_path,
+            },
             cwd=self.repo_root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            pass_fds=[sock1.fileno()],
         )
 
         try:
@@ -239,11 +253,17 @@ class TestBootstrapRoundtrip(unittest.TestCase):
         }
 
         proc = subprocess.Popen(
-            [self.python, "-I", "-B", "-m", "sumire.runtime.bootstrap"],
-            env={**os.environ, **env},
+            [self.python, "-B", "-m", "sumire.runtime.bootstrap"],
+            env={
+                **os.environ,
+                **env,
+                "PYTHONHOME": self.python_home,
+                "PYTHONPATH": self.python_path,
+            },
             cwd=self.repo_root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            pass_fds=[sock1.fileno()],
         )
 
         try:

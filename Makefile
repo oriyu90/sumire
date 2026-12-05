@@ -1,5 +1,9 @@
 # Developer shortcuts. The server itself builds with plain pip and needs none of these.
 PYTHON ?= python3
+OMLX_PYTHON = /Applications/oMLX.app/Contents/Resources/Python/cpython-3.11/bin/python3.11
+OMLX_PYTHONHOME = /Applications/oMLX.app/Contents/Resources/Python/cpython-3.11
+OMLX_PYTHONPATH = $(CURDIR):/Applications/oMLX.app/Contents/Resources/Python/framework-mlx-base/lib/python3.11/site-packages
+OMLX_ENV = PYTHONHOME=$(OMLX_PYTHONHOME) PYTHONPATH=$(OMLX_PYTHONPATH)
 # setuptools, cmake, and nanobind pins from [build-system]; the kernels must use MLX's nanobind.
 KERNEL_BUILD_DEPS = $(shell $(PYTHON) -c "import tomllib; \
 	reqs = tomllib.load(open('pyproject.toml', 'rb'))['build-system']['requires']; \
@@ -51,14 +55,11 @@ app:
 
 # Validate contract files against their schemas.
 contracts:
-	$(PYTHON) -c "import json, jsonschema; \
-	for f in ['contracts/api-routes.json', 'contracts/ipc.schema.json', 'contracts/runtime-paths.schema.json', 'contracts/config.schema.json', 'contracts/error-codes.json']: \
-		json.load(open(f)); \
-	print('All contract files are valid JSON')"
+	$(OMLX_ENV) $(OMLX_PYTHON) scripts/validate_contracts.py
 
 # Run linting (placeholder - add ruff/flake8 when available).
 lint:
-	$(PYTHON) -m py_compile sumire/runtime/__init__.py sumire/runtime/paths.py sumire/runtime/control.py sumire/runtime/observability.py sumire/runtime/profiles.py sumire/runtime/config_adapter.py sumire/runtime/bootstrap.py && \
+	$(OMLX_ENV) $(OMLX_PYTHON) -m py_compile sumire/runtime/__init__.py sumire/runtime/paths.py sumire/runtime/control.py sumire/runtime/observability.py sumire/runtime/profiles.py sumire/runtime/config_adapter.py sumire/runtime/bootstrap.py && \
 	echo 'Syntax check passed'
 
 # Run unit and integration tests.
@@ -67,6 +68,6 @@ test:
 
 # Doctor: verify environment and contracts.
 doctor: contracts lint
-	$(PYTHON) -c "import sumire.runtime.bootstrap; print('import sumire.runtime.bootstrap: OK')"
-	$(PYTHON) -c "import jsonschema; print('jsonschema available')"
+	$(OMLX_ENV) $(OMLX_PYTHON) -c "import sumire.runtime.bootstrap; print('import sumire.runtime.bootstrap: OK')"
+	$(OMLX_ENV) $(OMLX_PYTHON) -c "import jsonschema; print('jsonschema available')"
 	@echo 'Environment check passed'
