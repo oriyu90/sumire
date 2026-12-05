@@ -13,7 +13,7 @@
 //   crashes : auto-restart with 5/15/60s backoff, 3/10min, 6/24h budget
 //
 // Spawn invocation:
-//   <python> -I -B -m sumire.runtime.bootstrap
+//   <python> -B -m sumire.runtime.bootstrap
 //   cwd: ~/Library/Application Support/sumire/Runtime (dev: sumire-dev)
 //   IPC: socketpair(AF_UNIX, SOCK_STREAM), worker FD via SUMIRE_IPC_FD
 //   Frame: 4-byte big-endian length + UTF-8 JSON, max 256 KiB
@@ -415,8 +415,11 @@ final class ServerProcess: @unchecked Sendable {
         if let dev = env["SUMIRE_DEV_WORKER_SCRIPT"], !dev.isEmpty {
             return [dev, "--host", bindAddress, "--port", String(port)]
         }
+        // No -I: isolated mode ignores PYTHONPATH, and the bundled runtime
+        // needs it for the package root and the framework layer. The child
+        // environment is already an explicit allowlist (WorkerEnvironment).
         return [
-            "-I", "-B", "-m", "sumire.runtime.bootstrap",
+            "-B", "-m", "sumire.runtime.bootstrap",
         ]
     }
 
