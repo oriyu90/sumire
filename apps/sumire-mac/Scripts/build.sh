@@ -195,8 +195,7 @@ else
     rm -rf "$PYTHON_DIR/cpython-3.11" "$PYTHON_DIR/framework-mlx-base"
     cp -c "$runtime_dir" "$PYTHON_DIR/cpython-3.11" || cp -R "$runtime_dir" "$PYTHON_DIR/cpython-3.11"
     ok "  + cpython-3.11"
-    cp -c "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base" \
-        || cp -R "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base"
+    cp -R "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base"
     ok "  + framework-mlx-base"
 fi
 
