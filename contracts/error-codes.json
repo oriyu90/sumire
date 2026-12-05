@@ -1,0 +1,170 @@
+{
+  "CONTROL_PROTOCOL_ERROR": {
+    "ja": "制御プロトコルエラー: フレーム形式が不正です",
+    "en": "Control protocol error: invalid frame format",
+    "zh-Hans": "控制协议错误: 无效的帧格式",
+    "zh-Hant": "控制協議錯誤: 無效的幀格式",
+    "pt-BR": "Erro de protocolo de controle: formato de frame inválido",
+    "pt-PT": "Erro de protocolo de controlo: formato de trama inválido"
+  },
+  "CONFIG_INVALID": {
+    "ja": "設定が無効です: スキーマ検証に失敗しました",
+    "en": "Configuration invalid: schema validation failed",
+    "zh-Hans": "配置无效: 模式验证失败",
+    "zh-Hant": "配置無效: 模式驗證失敗",
+    "pt-BR": "Configuração inválida: validação de schema falhou",
+    "pt-PT": "Configuração inválida: validação de esquema falhou"
+  },
+  "CONFIG_APPLY_FAILED": {
+    "ja": "設定の適用に失敗しました: 直前の正常設定に戻します",
+    "en": "Configuration apply failed: reverting to last known good",
+    "zh-Hans": "配置应用失败: 回退到上一个已知良好配置",
+    "zh-Hant": "配置應用失敗: 回退到上一個已知良好配置",
+    "pt-BR": "Falha ao aplicar configuração: revertendo para a última configuração válida",
+    "pt-PT": "Falha ao aplicar configuração: a reverter para a última configuração conhecida como boa"
+  },
+  "ENGINE_NOT_READY": {
+    "ja": "エンジンが準備できていません: モデルがロードされていません",
+    "en": "Engine not ready: model not loaded",
+    "zh-Hans": "引擎未就绪: 模型未加载",
+    "zh-Hant": "引擎未就緒: 模型未載入",
+    "pt-BR": "Motor não pronto: modelo não carregado",
+    "pt-PT": "Motor não pronto: modelo não carregado"
+  },
+  "ENGINE_LOAD_FAILED": {
+    "ja": "エンジンのロードに失敗しました",
+    "en": "Engine load failed",
+    "zh-Hans": "引擎加载失败",
+    "zh-Hant": "引擎載入失敗",
+    "pt-BR": "Falha ao carregar motor",
+    "pt-PT": "Falha ao carregar motor"
+  },
+  "MODEL_NOT_FOUND": {
+    "ja": "モデルが見つかりません: 指定されたバリアントはインポートされていません",
+    "en": "Model not found: specified variant not imported",
+    "zh-Hans": "未找到模型: 指定的变体未导入",
+    "zh-Hant": "未找到模型: 指定的變體未導入",
+    "pt-BR": "Modelo não encontrado: variante especificada não importada",
+    "pt-PT": "Modelo não encontrado: variante especificada não importada"
+  },
+  "MODEL_IMPORT_FAILED": {
+    "ja": "モデルのインポートに失敗しました",
+    "en": "Model import failed",
+    "zh-Hans": "模型导入失败",
+    "zh-Hant": "模型導入失敗",
+    "pt-BR": "Falha ao importar modelo",
+    "pt-PT": "Falha ao importar modelo"
+  },
+  "MODEL_VERIFY_FAILED": {
+    "ja": "モデルの検証に失敗しました",
+    "en": "Model verification failed",
+    "zh-Hans": "模型验证失败",
+    "zh-Hant": "模型驗證失敗",
+    "pt-BR": "Falha na verificação do modelo",
+    "pt-PT": "Falha na verificação do modelo"
+  },
+  "CONTEXT_EXCEEDED": {
+    "ja": "コンテキスト上限を超過しました: 入力と生成の合計が上限を超えています",
+    "en": "Context limit exceeded: input plus generation exceeds limit",
+    "zh-Hans": "上下文超限: 输入加生成超过限制",
+    "zh-Hant": "上下文超限: 輸入加生成超過限制",
+    "pt-BR": "Limite de contexto excedido: entrada mais geração excede o limite",
+    "pt-PT": "Limite de contexto excedido: entrada mais geração excede o limite"
+  },
+  "QUEUE_TIMEOUT": {
+    "ja": "キュー待機がタイムアウトしました",
+    "en": "Queue wait timed out",
+    "zh-Hans": "队列等待超时",
+    "zh-Hant": "隊列等待超時",
+    "pt-BR": "Tempo de espera na fila esgotado",
+    "pt-PT": "Tempo de espera na fila esgotado"
+  },
+  "QUEUE_FULL": {
+    "ja": "キューが満杯です: 待機リクエストが上限に達しました",
+    "en": "Queue full: waiting requests at limit",
+    "zh-Hans": "队列已满: 等待请求达到上限",
+    "zh-Hant": "隊列已滿: 等待請求達到上限",
+    "pt-BR": "Fila cheia: requisições em espera no limite",
+    "pt-PT": "Fila cheia: pedidos em espera no limite"
+  },
+  "PAYLOAD_TOO_LARGE": {
+    "ja": "ペイロードが大きすぎます: 待機ペイロード総量が上限を超えています",
+    "en": "Payload too large: total waiting payload exceeds limit",
+    "zh-Hans": "载荷过大: 总等待载荷超过限制",
+    "zh-Hant": "載荷過大: 總等待載荷超過限制",
+    "pt-BR": "Payload muito grande: total de payload em espera excede o limite",
+    "pt-PT": "Payload demasiado grande: total de payload em espera excede o limite"
+  },
+  "TOKEN_LIMIT_EXCEEDED": {
+    "ja": "トークン上限を超過しました: 待機入力トークンが上限を超えています",
+    "en": "Token limit exceeded: waiting input tokens exceed limit",
+    "zh-Hans": "Token 超限: 等待输入 token 超过限制",
+    "zh-Hant": "Token 超限: 等待輸入 token 超過限制",
+    "pt-BR": "Limite de tokens excedido: tokens de entrada em espera excedem o limite",
+    "pt-PT": "Limite de tokens excedido: tokens de entrada em espera excedem o limite"
+  },
+  "INVALID_REQUEST": {
+    "ja": "無効なリクエストです",
+    "en": "Invalid request",
+    "zh-Hans": "无效请求",
+    "zh-Hant": "無效請求",
+    "pt-BR": "Requisição inválida",
+    "pt-PT": "Pedido inválido"
+  },
+  "UNAUTHORIZED": {
+    "ja": "認証が必要です: API キーが無効または欠落しています",
+    "en": "Unauthorized: API key invalid or missing",
+    "zh-Hans": "未授权: API 密钥无效或缺失",
+    "zh-Hant": "未授權: API 金鑰無效或缺失",
+    "pt-BR": "Não autorizado: chave API inválida ou ausente",
+    "pt-PT": "Não autorizado: chave API inválida ou em falta"
+  },
+  "NOT_FOUND": {
+    "ja": "見つかりません",
+    "en": "Not found",
+    "zh-Hans": "未找到",
+    "zh-Hant": "未找到",
+    "pt-BR": "Não encontrado",
+    "pt-PT": "Não encontrado"
+  },
+  "METHOD_NOT_ALLOWED": {
+    "ja": "許可されていないメソッドです",
+    "en": "Method not allowed",
+    "zh-Hans": "不允许的方法",
+    "zh-Hant": "不允許的方法",
+    "pt-BR": "Método não permitido",
+    "pt-PT": "Método não permitido"
+  },
+  "INTERNAL_ERROR": {
+    "ja": "内部エラーが発生しました",
+    "en": "Internal error",
+    "zh-Hans": "内部错误",
+    "zh-Hant": "內部錯誤",
+    "pt-BR": "Erro interno",
+    "pt-PT": "Erro interno"
+  },
+  "SERVICE_UNAVAILABLE": {
+    "ja": "サービスを利用できません: ワーカーが停止中です",
+    "en": "Service unavailable: worker stopped",
+    "zh-Hans": "服务不可用: 工作进程已停止",
+    "zh-Hant": "服務不可用: 工作進程已停止",
+    "pt-BR": "Serviço indisponível: worker parado",
+    "pt-PT": "Serviço indisponível: worker parado"
+  },
+  "RESPONSES_STATELESS_ONLY": {
+    "ja": "Responses API はステートレスモードのみサポートします: store=true と previous_response_id は使用できません",
+    "en": "Responses API supports stateless mode only: store=true and previous_response_id not allowed",
+    "zh-Hans": "Responses API 仅支持无状态模式: 不允许 store=true 和 previous_response_id",
+    "zh-Hant": "Responses API 僅支持無狀態模式: 不允許 store=true 和 previous_response_id",
+    "pt-BR": "API Responses suporta apenas modo stateless: store=true e previous_response_id não permitidos",
+    "pt-PT": "API Responses suporta apenas modo stateless: store=true e previous_response_id não permitidos"
+  },
+  "NOT_IMPLEMENTED": {
+    "ja": "未実装です",
+    "en": "Not implemented",
+    "zh-Hans": "未实现",
+    "zh-Hant": "未實現",
+    "pt-BR": "Não implementado",
+    "pt-PT": "Não implementado"
+  }
+}
