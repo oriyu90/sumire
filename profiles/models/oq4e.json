@@ -1,0 +1,29 @@
+{
+  "variant": "oq4e",
+  "repo": "studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp",
+  "revision": "b1d7aca0dc5f401bf07da858244b37766b6a3d4d",
+  "status": "verified",
+  "bytes": 35215477491,
+  "architecture": "qwen4_moe",
+  "quantization": "oQ4e-mtp",
+  "mtp": true,
+  "context_limit": 32768,
+  "required_files": [
+    "config.json",
+    "model.safetensors.index.json",
+    "model-00001-of-00007.safetensors",
+    "model-00002-of-00007.safetensors",
+    "model-00003-of-00007.safetensors",
+    "model-00004-of-00007.safetensors",
+    "model-00005-of-00007.safetensors",
+    "model-00006-of-00007.safetensors",
+    "model-00007-of-00007.safetensors",
+    "encoding_qwen4.py",
+    "tokenization_qwen4.py",
+    "tiktoken.model",
+    "chat_template.jinja",
+    "tokenizer_config.json",
+    "tokenizer_config.json"
+  ],
+  "hash_source": "hf_hub"
+}

@@ -1,0 +1,48 @@
+{
+  "profile": "m1-max-64g",
+  "description": "Default settings for MacBook Pro M1 Max 64GB",
+  "generation": {
+    "max_tokens": 4096,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 50,
+    "repetition_penalty": 1.1,
+    "mtp_by_variant": {
+      "oq4e": "on",
+      "oq2_5e": "request_fallback"
+    },
+    "stop_sequences": []
+  },
+  "admission": {
+    "max_active_requests": 1,
+    "max_waiting_requests": 8,
+    "max_waiting_payload_bytes": 134217728,
+    "max_waiting_input_tokens": 131072,
+    "queue_timeout_seconds": 300
+  },
+  "context": {
+    "max_total_tokens": 32768,
+    "system_prompt_reserved": 4096
+  },
+  "cache": {
+    "prefix_cache_enabled": true,
+    "hot_cache_enabled": true,
+    "max_prefix_entries": 1024,
+    "max_hot_entries": 256
+  },
+  "diagnostics": {
+    "max_duration_minutes": 10,
+    "sampling_interval_seconds": 2
+  },
+  "api": {
+    "port": 8124,
+    "bind": "127.0.0.1",
+    "access_log": false,
+    "workers": 1
+  },
+  "logging": {
+    "level": "WARNING",
+    "bounded_queue_size": 256,
+    "bounded_queue_bytes": 524288
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "variant": "oq2_5e",
+  "repo": "studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp",
+  "revision": "UNVERIFIED_REVISION_TO_BE_DETERMINED",
+  "status": "pending_verification",
+  "bytes": 0,
+  "architecture": "qwen4_moe",
+  "quantization": "oQ2.5e-mtp",
+  "mtp": true,
+  "context_limit": 32768,
+  "required_files": [
+    "config.json",
+    "model.safetensors.index.json",
+    "encoding_qwen4.py",
+    "tokenization_qwen4.py",
+    "tiktoken.model",
+    "chat_template.jinja",
+    "tokenizer_config.json"
+  ],
+  "hash_source": "local_import",
+  "notes": "Revision not yet verified. Import allowed but UI/API will show 'unverified'. SHA256 recorded from local import directory only (hash_source: local_import)."
+}
