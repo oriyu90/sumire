@@ -1,0 +1,188 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Sumire Configuration Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["generation", "admission", "context", "cache", "diagnostics", "api", "logging"],
+  "properties": {
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_tokens", "temperature", "top_p", "top_k", "repetition_penalty", "mtp_by_variant", "stop_sequences"],
+      "properties": {
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0
+        },
+        "top_p": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "repetition_penalty": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0
+        },
+        "mtp_by_variant": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["off", "on", "request_fallback", "blocked"]
+          }
+        },
+        "stop_sequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16
+        }
+      }
+    },
+    "admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_active_requests", "max_waiting_requests", "max_waiting_payload_bytes", "max_waiting_input_tokens", "queue_timeout_seconds"],
+      "properties": {
+        "max_active_requests": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "max_waiting_requests": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "max_waiting_payload_bytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 1073741824
+        },
+        "max_waiting_input_tokens": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 1048576
+        },
+        "queue_timeout_seconds": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_total_tokens", "system_prompt_reserved"],
+      "properties": {
+        "max_total_tokens": {
+          "type": "integer",
+          "minimum": 2048,
+          "maximum": 131072
+        },
+        "system_prompt_reserved": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8192
+        }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prefix_cache_enabled", "hot_cache_enabled", "max_prefix_entries", "max_hot_entries"],
+      "properties": {
+        "prefix_cache_enabled": {
+          "type": "boolean"
+        },
+        "hot_cache_enabled": {
+          "type": "boolean"
+        },
+        "max_prefix_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8192
+        },
+        "max_hot_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_duration_minutes", "sampling_interval_seconds"],
+      "properties": {
+        "max_duration_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "sampling_interval_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        }
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port", "bind", "access_log", "workers"],
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "bind": {
+          "type": "string",
+          "pattern": "^(127\\.0\\.0\\.1|0\\.0\\.0\\.0)$"
+        },
+        "access_log": {
+          "type": "boolean"
+        },
+        "workers": {
+          "type": "integer",
+          "const": 1
+        }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "bounded_queue_size", "bounded_queue_bytes"],
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+        },
+        "bounded_queue_size": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 1024
+        },
+        "bounded_queue_bytes": {
+          "type": "integer",
+          "minimum": 65536,
+          "maximum": 2097152
+        }
+      }
+    }
+  }
+}
