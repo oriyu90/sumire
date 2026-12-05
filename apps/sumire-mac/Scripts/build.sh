@@ -193,7 +193,7 @@ else
     [ -n "$runtime_dir" ] || die "No CPython 3.11 runtime under $DONOR_PYTHON"
     log "Embedding Python layers from $DONOR_PYTHON…"
     rm -rf "$PYTHON_DIR/cpython-3.11" "$PYTHON_DIR/framework-mlx-base"
-    cp -c "$runtime_dir" "$PYTHON_DIR/cpython-3.11" || cp -R "$runtime_dir" "$PYTHON_DIR/cpython-3.11"
+    cp -R "$runtime_dir" "$PYTHON_DIR/cpython-3.11"
     ok "  + cpython-3.11"
     cp -R "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base"
     ok "  + framework-mlx-base"
@@ -243,8 +243,10 @@ ok "  + signed $signed Mach-O files around the Python payload"
 
 log "Signing app bundle (inside out)…"
 codesign --force --sign - --entitlements "$ENTITLEMENTS" "$WORK_APP"
-codesign --verify --strict --verbose=1 "$WORK_APP" >/dev/null 2>&1 \
-    || die "codesign --verify failed for $WORK_APP"
+if ! verify_log="$(codesign --verify --strict --verbose=4 "$WORK_APP" 2>&1)"; then
+    printf '%s\n' "$verify_log" > "$BUILD_DIR/codesign-verify.log"
+    die "codesign --verify failed for $WORK_APP (see $BUILD_DIR/codesign-verify.log)"
+fi
 ok "  + signed and verified"
 
 log "Copying signed bundle to $STAGED_APP…"
