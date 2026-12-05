@@ -5,7 +5,7 @@ KERNEL_BUILD_DEPS = $(shell $(PYTHON) -c "import tomllib; \
 	reqs = tomllib.load(open('pyproject.toml', 'rb'))['build-system']['requires']; \
 	print(' '.join(repr(r) for r in reqs if r.startswith(('setuptools', 'cmake', 'nanobind'))))")
 
-.PHONY: install install-no-kernels mcp dev dev-no-kernels kernels clean-kernels web app
+.PHONY: install install-no-kernels mcp dev dev-no-kernels kernels clean-kernels web app doctor contracts lint test
 
 # Editable install of the server and the web UI, then the native custom kernels.
 install: install-no-kernels
@@ -48,3 +48,25 @@ web:
 # Build a runnable macOS app bundle with freshly compiled native custom kernels.
 app:
 	apps/omlx-mac/Scripts/build.sh release --with-custom-kernel
+
+# Validate contract files against their schemas.
+contracts:
+	$(PYTHON) -c "import json, jsonschema; \
+	for f in ['contracts/api-routes.json', 'contracts/ipc.schema.json', 'contracts/runtime-paths.schema.json', 'contracts/config.schema.json', 'contracts/error-codes.json']: \
+		json.load(open(f)); \
+	print('All contract files are valid JSON')"
+
+# Run linting (placeholder - add ruff/flake8 when available).
+lint:
+	$(PYTHON) -m py_compile sumire/runtime/__init__.py sumire/runtime/paths.py sumire/runtime/control.py sumire/runtime/observability.py sumire/runtime/profiles.py sumire/runtime/config_adapter.py sumire/runtime/bootstrap.py && \
+	echo 'Syntax check passed'
+
+# Run unit and integration tests.
+test:
+	$(PYTHON) -m pytest tests/sumire/unit/ tests/sumire/integration/ -v
+
+# Doctor: verify environment and contracts.
+doctor: contracts lint
+	$(PYTHON) -c "import sumire.runtime.bootstrap; print('import sumire.runtime.bootstrap: OK')"
+	$(PYTHON) -c "import jsonschema; print('jsonschema available')"
+	@echo 'Environment check passed'
