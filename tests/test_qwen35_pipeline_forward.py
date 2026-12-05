@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from omlx.cluster import planner
+from sumire.cluster import planner
 
 # -- 1. planner: vision guard -------------------------------------------------------
 

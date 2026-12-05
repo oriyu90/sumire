@@ -22,8 +22,8 @@ from types import SimpleNamespace
 
 import mlx.core as mx
 
-from omlx.patches.inkling2 import cache as window_cache
-from omlx.scheduler import Scheduler
+from sumire.patches.inkling2 import cache as window_cache
+from sumire.scheduler import Scheduler
 
 
 class _Cache:

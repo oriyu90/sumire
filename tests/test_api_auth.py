@@ -8,11 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import MagicMock
 
-from omlx import server
-from omlx.admin import auth
-from omlx.admin import routes as admin_routes
-from omlx.api.audio_routes import _verify_ws_api_key
-from omlx.settings import GlobalSettings, SubKeyEntry
+from sumire import server
+from sumire.admin import auth
+from sumire.admin import routes as admin_routes
+from sumire.api.audio_routes import _verify_ws_api_key
+from sumire.settings import GlobalSettings, SubKeyEntry
 
 # Note: These tests need a mock server setup since the actual server requires models
 
@@ -32,7 +32,7 @@ class TestVerifyApiKey:
 
     def test_verify_api_key_no_auth_required(self):
         """Test that no auth is required when api_key is None."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         import asyncio
 
         original_key = _server_state.api_key
@@ -47,7 +47,7 @@ class TestVerifyApiKey:
 
     def test_verify_api_key_missing_credentials(self):
         """Test that missing credentials raises 401 when api_key is set."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         from fastapi import HTTPException
         import asyncio
 
@@ -64,7 +64,7 @@ class TestVerifyApiKey:
 
     def test_verify_api_key_invalid_key(self):
         """Test that invalid key raises 401."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         from fastapi import HTTPException
         from fastapi.security import HTTPAuthorizationCredentials
         import asyncio
@@ -83,7 +83,7 @@ class TestVerifyApiKey:
 
     def test_verify_api_key_valid_key(self):
         """Test that valid key passes."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         from fastapi.security import HTTPAuthorizationCredentials
         import asyncio
 
@@ -103,7 +103,7 @@ class TestXApiKeyHeader:
 
     def test_x_api_key_header_accepted(self):
         """Test that x-api-key header is accepted when no Bearer token."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         import asyncio
 
         original_key = _server_state.api_key
@@ -118,7 +118,7 @@ class TestXApiKeyHeader:
 
     def test_x_api_key_header_invalid(self):
         """Test that invalid x-api-key raises 401."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         from fastapi import HTTPException
         import asyncio
 
@@ -136,7 +136,7 @@ class TestXApiKeyHeader:
 
     def test_bearer_takes_priority_over_x_api_key(self):
         """Test that Bearer token takes priority when both are present."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         from fastapi.security import HTTPAuthorizationCredentials
         import asyncio
 
@@ -154,8 +154,8 @@ class TestXApiKeyHeader:
 
     def test_x_api_key_with_sub_keys(self):
         """Test that x-api-key works with sub keys."""
-        from omlx.server import verify_api_key, _server_state
-        from omlx.settings import SubKeyEntry
+        from sumire.server import verify_api_key, _server_state
+        from sumire.settings import SubKeyEntry
         import asyncio
 
         original_key = _server_state.api_key
@@ -184,8 +184,8 @@ class TestSubKeyVerification:
 
     def test_sub_key_accepted_for_api(self):
         """Test that a sub key is accepted for API authentication."""
-        from omlx.server import verify_api_key, _server_state
-        from omlx.settings import SubKeyEntry
+        from sumire.server import verify_api_key, _server_state
+        from sumire.settings import SubKeyEntry
         from fastapi.security import HTTPAuthorizationCredentials
         import asyncio
 
@@ -212,8 +212,8 @@ class TestSubKeyVerification:
 
     def test_invalid_sub_key_rejected(self):
         """Test that an invalid sub key is rejected."""
-        from omlx.server import verify_api_key, _server_state
-        from omlx.settings import SubKeyEntry
+        from sumire.server import verify_api_key, _server_state
+        from sumire.settings import SubKeyEntry
         from fastapi.security import HTTPAuthorizationCredentials
         from fastapi import HTTPException
         import asyncio
@@ -241,8 +241,8 @@ class TestSubKeyVerification:
 
     def test_main_key_still_works_for_api(self):
         """Test that the main key still works for API authentication."""
-        from omlx.server import verify_api_key, _server_state
-        from omlx.settings import SubKeyEntry
+        from sumire.server import verify_api_key, _server_state
+        from sumire.settings import SubKeyEntry
         from fastapi.security import HTTPAuthorizationCredentials
         import asyncio
 
@@ -271,7 +271,7 @@ class TestSkipApiKeyVerification:
     """Tests for skip_api_key_verification feature."""
 
     def _make_global_settings(self, host="127.0.0.1", skip=True):
-        from omlx.settings import GlobalSettings, ServerSettings, AuthSettings
+        from sumire.settings import GlobalSettings, ServerSettings, AuthSettings
         from dataclasses import dataclass
         gs = GlobalSettings.__new__(GlobalSettings)
         gs.server = ServerSettings(host=host)
@@ -280,7 +280,7 @@ class TestSkipApiKeyVerification:
 
     def test_skip_verification_when_localhost(self):
         """Skip API key verification when enabled."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         import asyncio
 
         original_key = _server_state.api_key
@@ -306,7 +306,7 @@ class TestSkipApiKeyVerification:
 
         from fastapi import HTTPException
 
-        from omlx.server import _server_state, verify_api_key
+        from sumire.server import _server_state, verify_api_key
 
         original_key = _server_state.api_key
         original_host = _server_state.bind_host
@@ -334,7 +334,7 @@ class TestSkipApiKeyVerification:
 
         from fastapi import HTTPException
 
-        from omlx.server import _server_state, verify_api_key
+        from sumire.server import _server_state, verify_api_key
 
         original_key = _server_state.api_key
         original_host = _server_state.bind_host
@@ -362,7 +362,7 @@ class TestSkipApiKeyVerification:
 
         from fastapi import HTTPException
 
-        from omlx.server import _server_state, verify_api_key
+        from sumire.server import _server_state, verify_api_key
 
         original_key = _server_state.api_key
         original_host = _server_state.bind_host
@@ -385,7 +385,7 @@ class TestSkipApiKeyVerification:
 
     def test_skip_verification_disabled_by_default(self):
         """Default skip_api_key_verification is False."""
-        from omlx.settings import AuthSettings
+        from sumire.settings import AuthSettings
 
         auth = AuthSettings()
         assert auth.skip_api_key_verification is False
@@ -396,7 +396,7 @@ class TestAdminAuth:
 
     def test_create_session_token(self):
         """Test session token creation."""
-        from omlx.admin.auth import create_session_token
+        from sumire.admin.auth import create_session_token
 
         token = create_session_token()
         assert token is not None
@@ -405,20 +405,20 @@ class TestAdminAuth:
 
     def test_verify_session_token_valid(self):
         """Test valid session token verification."""
-        from omlx.admin.auth import create_session_token, verify_session_token
+        from sumire.admin.auth import create_session_token, verify_session_token
 
         token = create_session_token()
         assert verify_session_token(token) is True
 
     def test_verify_session_token_invalid(self):
         """Test invalid session token verification."""
-        from omlx.admin.auth import verify_session_token
+        from sumire.admin.auth import verify_session_token
 
         assert verify_session_token("invalid-token") is False
 
     def test_verify_session_token_expired(self):
         """Test expired session token verification."""
-        from omlx.admin.auth import create_session_token, verify_session_token
+        from sumire.admin.auth import create_session_token, verify_session_token
 
         token = create_session_token()
         # A negative max_age is expired immediately and does not need a delay.
@@ -426,7 +426,7 @@ class TestAdminAuth:
 
     def test_verify_api_key_constant_time(self):
         """Test that API key comparison uses constant time."""
-        from omlx.admin.auth import verify_api_key
+        from sumire.admin.auth import verify_api_key
         import secrets
 
         server_key = "test-api-key-12345"
@@ -451,19 +451,19 @@ class TestNonAsciiApiKeys:
 
     def test_compare_keys_non_ascii_mismatch(self):
         """Non-ASCII client key against ASCII server key returns False."""
-        from omlx.admin.auth import compare_keys
+        from sumire.admin.auth import compare_keys
 
         assert compare_keys("café-key", "secret123") is False
 
     def test_compare_keys_non_ascii_match(self):
         """Matching non-ASCII keys compare equal."""
-        from omlx.admin.auth import compare_keys
+        from sumire.admin.auth import compare_keys
 
         assert compare_keys("clé-secrète-héhé", "clé-secrète-héhé") is True
 
     def test_verify_api_key_non_ascii_client_key(self):
         """verify_api_key must not raise on a non-ASCII client key."""
-        from omlx.admin.auth import verify_api_key
+        from sumire.admin.auth import verify_api_key
 
         assert verify_api_key("café", "secret123") is False
 
@@ -474,7 +474,7 @@ class TestNonAsciiApiKeys:
         latin-1, so a client sending UTF-8 non-ASCII bytes will not match a
         configured non-ASCII key anyway. The point here is no TypeError.
         """
-        from omlx.admin.auth import verify_api_key
+        from sumire.admin.auth import verify_api_key
 
         assert verify_api_key("pässwörd", "pässwörd") is True
         assert verify_api_key("password", "pässwörd") is False
@@ -488,7 +488,7 @@ class TestNonAsciiApiKeys:
         """
         import json
 
-        from omlx.admin.auth import compare_keys
+        from sumire.admin.auth import compare_keys
 
         surrogate_key = json.loads('"\\ud800abcd"')
         assert compare_keys(surrogate_key, "secret123") is False
@@ -497,7 +497,7 @@ class TestNonAsciiApiKeys:
 
     def test_verify_any_api_key_non_ascii_sub_keys(self):
         """verify_any_api_key must not raise when sub keys are checked."""
-        from omlx.admin.auth import verify_any_api_key
+        from sumire.admin.auth import verify_any_api_key
         from unittest.mock import MagicMock
 
         sub_key = MagicMock()
@@ -509,7 +509,7 @@ class TestNonAsciiApiKeys:
 
     def test_server_dependency_non_ascii_bearer_returns_401(self):
         """The server auth dependency turns a non-ASCII bearer into 401, not 500."""
-        from omlx.server import verify_api_key, _server_state
+        from sumire.server import verify_api_key, _server_state
         from fastapi import HTTPException
         from fastapi.security import HTTPAuthorizationCredentials
         import asyncio
@@ -539,7 +539,7 @@ class TestRejectedKeyFingerprint:
 
     def test_fingerprint_key_short_hex(self):
         """fingerprint_key returns 8 lowercase hex characters."""
-        from omlx.admin.auth import fingerprint_key
+        from sumire.admin.auth import fingerprint_key
 
         fp = fingerprint_key("super-secret-key")
         assert len(fp) == 8
@@ -547,13 +547,13 @@ class TestRejectedKeyFingerprint:
 
     def test_fingerprint_key_deterministic(self):
         """The same key always fingerprints to the same value."""
-        from omlx.admin.auth import fingerprint_key
+        from sumire.admin.auth import fingerprint_key
 
         assert fingerprint_key("abc123") == fingerprint_key("abc123")
 
     def test_fingerprint_key_does_not_contain_secret(self):
         """The fingerprint never leaks the raw key material."""
-        from omlx.admin.auth import fingerprint_key
+        from sumire.admin.auth import fingerprint_key
 
         secret = "sk-live-0123456789abcdef"
         fp = fingerprint_key(secret)
@@ -562,7 +562,7 @@ class TestRejectedKeyFingerprint:
 
     def test_fingerprint_key_distinguishes_keys(self):
         """Different keys produce different fingerprints."""
-        from omlx.admin.auth import fingerprint_key
+        from sumire.admin.auth import fingerprint_key
 
         assert fingerprint_key("key-a") != fingerprint_key("key-b")
 
@@ -574,7 +574,7 @@ class TestRejectedKeyFingerprint:
         """
         import json
 
-        from omlx.admin.auth import fingerprint_key
+        from sumire.admin.auth import fingerprint_key
 
         assert len(fingerprint_key("clé-secrète-héhé")) == 8
         assert len(fingerprint_key("")) == 8
@@ -589,8 +589,8 @@ class TestRejectedKeyFingerprint:
         from fastapi import HTTPException
         from fastapi.security import HTTPAuthorizationCredentials
 
-        from omlx.admin.auth import fingerprint_key
-        from omlx.server import verify_api_key, _server_state
+        from sumire.admin.auth import fingerprint_key
+        from sumire.server import verify_api_key, _server_state
 
         original_key = _server_state.api_key
         _server_state.api_key = "correct-key"
@@ -600,7 +600,7 @@ class TestRejectedKeyFingerprint:
             credentials = HTTPAuthorizationCredentials(
                 scheme="Bearer", credentials=bad_key
             )
-            with caplog.at_level(logging.WARNING, logger="omlx.server"):
+            with caplog.at_level(logging.WARNING, logger="sumire.server"):
                 with pytest.raises(HTTPException) as exc_info:
                     asyncio.run(
                         verify_api_key(request=_mock_request(), credentials=credentials)
@@ -622,9 +622,9 @@ class TestRejectedKeyFingerprint:
 class TestUnauthenticatedInference:
     @pytest.fixture
     def configured_server(self, monkeypatch, tmp_path):
-        from omlx import server
-        from omlx.admin import auth
-        from omlx.settings import GlobalSettings
+        from sumire import server
+        from sumire.admin import auth
+        from sumire.settings import GlobalSettings
 
         settings = GlobalSettings(base_path=tmp_path)
         settings.server.host = "0.0.0.0"
@@ -690,7 +690,7 @@ class TestUnauthenticatedInference:
     def test_admin_api_accepts_the_main_key_as_bearer(
         self, configured_server, monkeypatch
     ):
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         server, settings = configured_server
         # Other suites can leave a stale settings getter on the routes module.
@@ -704,7 +704,7 @@ class TestUnauthenticatedInference:
     def test_admin_settings_toggle_applies_without_restart(
         self, configured_server, monkeypatch, tmp_path
     ):
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         server, settings = configured_server
         monkeypatch.setattr(admin_routes, "_get_global_settings", lambda: settings)
@@ -743,7 +743,7 @@ class TestUnauthenticatedInference:
     def test_tool_routes_execute_without_key(self, configured_server, monkeypatch):
         from types import SimpleNamespace
         from unittest.mock import AsyncMock
-        from omlx.api import mcp_routes, websearch_routes
+        from sumire.api import mcp_routes, websearch_routes
 
         server, _ = configured_server
         result = SimpleNamespace(
@@ -770,7 +770,7 @@ class TestUnauthenticatedInference:
     def test_stored_responses_can_be_read_and_deleted(
         self, configured_server, monkeypatch
     ):
-        from omlx.api.responses_utils import ResponseStore
+        from sumire.api.responses_utils import ResponseStore
 
         server, _ = configured_server
         store = ResponseStore()
@@ -782,7 +782,7 @@ class TestUnauthenticatedInference:
         assert client.get("/v1/responses/resp_test").status_code == 404
 
     def test_realtime_audio_uses_manual_opt_in(self, configured_server):
-        from omlx.api.audio_routes import _verify_ws_api_key
+        from sumire.api.audio_routes import _verify_ws_api_key
 
         _, settings = configured_server
         assert _verify_ws_api_key(_LOOPBACK_CLIENT, None) is True

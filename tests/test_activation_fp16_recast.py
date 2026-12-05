@@ -9,8 +9,8 @@ import mlx.nn as nn
 import pytest
 from mlx.utils import tree_flatten
 
-from omlx.cache.paged_ssd_cache import numerics_revision_for_model
-from omlx.utils.model_loading import (
+from sumire.cache.paged_ssd_cache import numerics_revision_for_model
+from sumire.utils.model_loading import (
     cast_bf16_params_to_fp16,
     checkpoint_has_bf16_leaves,
 )

@@ -7,9 +7,9 @@ from unittest.mock import MagicMock
 import mlx.core as mx
 import pytest
 
-from omlx import memory_monitor
-from omlx.exceptions import PrefillMemoryExceededError
-from omlx.memory_monitor import (
+from sumire import memory_monitor
+from sumire.exceptions import PrefillMemoryExceededError
+from sumire.memory_monitor import (
     _SDPA_FALLBACK_SCORE_DTYPE_SIZE,
     _SDPA_FULL_SUPPORTED_HEAD_DIMS,
     _SDPA_VECTOR_QUERY_TOKEN_THRESHOLD,
@@ -20,8 +20,8 @@ from omlx.memory_monitor import (
     raise_if_prefill_exceeds,
     set_model_info_from_model,
 )
-from omlx.patches.ernie5_5.config import ModelConfig as Ernie55Config
-from omlx.utils.hardware import format_bytes
+from sumire.patches.ernie5_5.config import ModelConfig as Ernie55Config
+from sumire.utils.hardware import format_bytes
 
 
 class TestMemoryInfo:
@@ -596,7 +596,7 @@ class TestCollectKvLayerSpecs:
         KVCache = cache_module.KVCache
         RotatingKVCache = cache_module.RotatingKVCache
 
-        from omlx.memory_monitor import collect_kv_layer_specs
+        from sumire.memory_monitor import collect_kv_layer_specs
 
         cache_list = [
             KVCache(),
@@ -619,13 +619,13 @@ class TestCollectKvLayerSpecs:
 
         from mlx_lm.models.cache import CacheList, KVCache
 
-        from omlx.memory_monitor import collect_kv_layer_specs
+        from sumire.memory_monitor import collect_kv_layer_specs
 
         monkeypatch.setitem(sys.modules, "mlx_vlm.models.cache", None)
         assert collect_kv_layer_specs([CacheList(KVCache())]) == (1, [], 0)
 
     def test_duck_typed_rotating_subclass_counts(self):
-        from omlx.memory_monitor import collect_kv_layer_specs
+        from sumire.memory_monitor import collect_kv_layer_specs
 
         class _CustomRotating:
             def __init__(self, max_size):
@@ -642,7 +642,7 @@ class TestCollectKvLayerSpecs:
     def test_kvcache_subclass_not_counted_as_full(self):
         from mlx_lm.models.cache import KVCache
 
-        from omlx.memory_monitor import collect_kv_layer_specs
+        from sumire.memory_monitor import collect_kv_layer_specs
 
         class _Sub(KVCache):
             pass
@@ -651,7 +651,7 @@ class TestCollectKvLayerSpecs:
         assert (full, specs, arrays) == (0, [], 0)
 
     def test_none_and_failure_degrade_to_zero(self):
-        from omlx.memory_monitor import collect_kv_layer_specs
+        from sumire.memory_monitor import collect_kv_layer_specs
 
         assert collect_kv_layer_specs(None) == (0, [], 0)
         assert collect_kv_layer_specs(object()) == (0, [], 0)
@@ -748,7 +748,7 @@ class TestEstimateResidentKvBytes:
         assert m.estimate_resident_kv_bytes(100) == base
 
     def test_fixed_state_added_on_qwen4_profile_path(self):
-        from omlx.memory_monitor import make_prefill_memory_profile
+        from sumire.memory_monitor import make_prefill_memory_profile
 
         config = SimpleNamespace(
             model_type="qwen4_exp",
@@ -817,7 +817,7 @@ class TestSetModelInfoFromModelRotating:
     def test_hybrid_model_populates_rotating_specs(self):
         from mlx_lm.models.cache import KVCache, RotatingKVCache
 
-        from omlx.memory_monitor import set_model_info_from_model
+        from sumire.memory_monitor import set_model_info_from_model
 
         cache_list = [KVCache() for _ in range(5)] + [
             RotatingKVCache(max_size=1024) for _ in range(25)
@@ -830,7 +830,7 @@ class TestSetModelInfoFromModelRotating:
     def test_rotating_only_model_keeps_zero_full_layers(self):
         from mlx_lm.models.cache import RotatingKVCache
 
-        from omlx.memory_monitor import set_model_info_from_model
+        from sumire.memory_monitor import set_model_info_from_model
 
         cache_list = [RotatingKVCache(max_size=512) for _ in range(30)]
         monitor = MemoryMonitor(max_kv_cache_memory=2 * 1024**3)
@@ -905,7 +905,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
         ratios=None,
         wsdpa_dtype_supported: bool = False,
     ):
-        from omlx.memory_monitor import make_prefill_memory_profile
+        from sumire.memory_monitor import make_prefill_memory_profile
 
         config = self._config()
         if ratios is not None:
@@ -939,7 +939,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
         dense: bool = True,
         topk: bool = True,
     ):
-        from omlx.patches.deepseek_v4 import wsdpa_attention as wsdpa
+        from sumire.patches.deepseek_v4 import wsdpa_attention as wsdpa
 
         monkeypatch.setattr(wsdpa, "_broken", broken)
         monkeypatch.setattr(wsdpa, "_ready", dense)
@@ -965,7 +965,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
     def test_wsdpa_route_uses_bounded_local_transient_and_safe_fallbacks(
         self, monkeypatch
     ):
-        from omlx.memory_monitor import estimate_unfused_sdpa_call_bytes
+        from sumire.memory_monitor import estimate_unfused_sdpa_call_bytes
 
         query_tokens, kv_len = 2048, 66_000
         local_tokens = 128 + query_tokens - 1
@@ -991,7 +991,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
         )
 
     def test_active_wsdpa_route_prices_ratio128_without_scores(self, monkeypatch):
-        from omlx.memory_monitor import estimate_unfused_sdpa_call_bytes
+        from sumire.memory_monitor import estimate_unfused_sdpa_call_bytes
 
         self._set_wsdpa_route(monkeypatch)
         monitor = self._monitor(ratios=[128], wsdpa_dtype_supported=True)
@@ -1011,7 +1011,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
         assert active < projection + concat + fallback
 
     def test_active_wsdpa_route_prices_ratio4_dense_without_scores(self, monkeypatch):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         monkeypatch.setattr(memory_monitor, "native_indexer_eligible", lambda **_: True)
         self._set_wsdpa_route(monkeypatch)
@@ -1029,7 +1029,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
     def test_ratio4_topk_route_switches_between_wsdpa_and_sparse_fallback(
         self, monkeypatch
     ):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         monkeypatch.setattr(memory_monitor, "native_indexer_eligible", lambda **_: True)
         monitor = self._monitor(ratios=[4], wsdpa_dtype_supported=True)
@@ -1075,8 +1075,8 @@ class TestDeepSeekV4PrefillMemoryProfile:
     def test_native_prefill_transient_does_not_charge_dense_full_context_sdpa(
         self, monkeypatch
     ):
-        import omlx.memory_monitor as memory_monitor
-        from omlx.memory_monitor import estimate_unfused_sdpa_call_bytes
+        import sumire.memory_monitor as memory_monitor
+        from sumire.memory_monitor import estimate_unfused_sdpa_call_bytes
 
         monkeypatch.setattr(
             memory_monitor,
@@ -1093,7 +1093,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
     def test_prefill_transient_uses_native_indexer_for_unaligned_tail(
         self, monkeypatch
     ):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         monitor = self._monitor()
         profile = monitor._prefill_memory_profile
@@ -1129,7 +1129,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
     def test_prefill_transient_falls_back_when_native_indexer_is_disabled(
         self, monkeypatch
     ):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         monitor = self._monitor()
         calls = []
@@ -1154,7 +1154,7 @@ class TestDeepSeekV4PrefillMemoryProfile:
         ]
 
     def test_non_v4_config_keeps_generic_estimator(self):
-        from omlx.memory_monitor import make_prefill_memory_profile
+        from sumire.memory_monitor import make_prefill_memory_profile
 
         config = self._config()
         config.model_type = "llama"
@@ -1204,7 +1204,7 @@ class TestQwen4ExpPrefillMemoryProfile:
 
     @staticmethod
     def _profile():
-        from omlx.memory_monitor import make_prefill_memory_profile
+        from sumire.memory_monitor import make_prefill_memory_profile
 
         config = SimpleNamespace(
             model_type="qwen4_exp",
@@ -1222,7 +1222,7 @@ class TestQwen4ExpPrefillMemoryProfile:
         return make_prefill_memory_profile(config, compute_dtype_size=2)
 
     def _monitor(self, profile):
-        from omlx.memory_monitor import MemoryMonitor
+        from sumire.memory_monitor import MemoryMonitor
 
         monitor = MemoryMonitor(max_kv_cache_memory=None, eviction_enabled=False)
         monitor.set_model_info(
@@ -1242,7 +1242,7 @@ class TestQwen4ExpPrefillMemoryProfile:
         return 4 * query_tokens * pooled * 4 + 4 * query_tokens * 128 * 4
 
     def test_no_registration_prices_dense_fp32_core(self):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
         try:
@@ -1260,7 +1260,7 @@ class TestQwen4ExpPrefillMemoryProfile:
             memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
 
     def test_causal_only_registration_keeps_array_mask_core_dense(self):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
         memory_monitor.register_tiled_prefill_head_dim(
@@ -1279,7 +1279,7 @@ class TestQwen4ExpPrefillMemoryProfile:
             memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
 
     def test_matching_registration_prices_output_plus_one_fp32_tile(self):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
         memory_monitor.register_tiled_prefill_head_dim(
@@ -1305,7 +1305,7 @@ class TestQwen4ExpPrefillMemoryProfile:
             memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
 
     def test_threshold_misses_stay_dense(self):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
         memory_monitor.register_tiled_prefill_head_dim(
@@ -1336,7 +1336,7 @@ class TestQwen4ExpPrefillMemoryProfile:
         """Two routes whose individual (query, kv) thresholds are not jointly
         met must not produce a bounded price (mirror of the generic
         estimator's threshold-independence regression)."""
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
         memory_monitor.register_tiled_prefill_head_dim(
@@ -1365,7 +1365,7 @@ class TestQwen4ExpPrefillMemoryProfile:
         """The route covers the dense core's actual K width. A gathered QSA
         core attending ~indexer_budget tokens is below the 8192 route floor
         and must not borrow a bounded price registered for the dense path."""
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
         memory_monitor.register_tiled_prefill_head_dim(
@@ -1388,7 +1388,7 @@ class TestQwen4ExpPrefillMemoryProfile:
             memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
 
     def test_bounded_price_reaches_monitor_via_chunk_transient(self):
-        import omlx.memory_monitor as memory_monitor
+        import sumire.memory_monitor as memory_monitor
 
         memory_monitor._SDPA_TILED_PREFILL_HEAD_DIMS.pop(256, None)
         memory_monitor.register_tiled_prefill_head_dim(
@@ -1410,7 +1410,7 @@ class TestAnePrefillTransientReserve:
     def test_ane_prefill_transient_is_added_to_the_peak(self):
         # issue #2841: the ANE I/O surfaces are dirtied by the first long
         # prompt, so admission reserves them on top of the KV+SDPA peak.
-        from omlx.memory_monitor import MemoryMonitor
+        from sumire.memory_monitor import MemoryMonitor
 
         def make(reserve=0):
             monitor = MemoryMonitor(max_kv_cache_memory=None, eviction_enabled=False)
@@ -1430,7 +1430,7 @@ class TestAnePrefillTransientReserve:
         assert ane_peak == base_peak + reserve
 
     def test_reserve_defaults_to_zero_and_resets_per_model(self):
-        from omlx.memory_monitor import MemoryMonitor
+        from sumire.memory_monitor import MemoryMonitor
 
         monitor = MemoryMonitor(max_kv_cache_memory=None, eviction_enabled=False)
         assert monitor._ane_prefill_transient_bytes == 0
@@ -1447,7 +1447,7 @@ class TestAnePrefillTransientReserve:
         assert monitor._ane_prefill_transient_bytes == 0
 
     def test_clear_drops_the_reservation_after_a_shed(self):
-        from omlx.memory_monitor import MemoryMonitor
+        from sumire.memory_monitor import MemoryMonitor
 
         monitor = MemoryMonitor(max_kv_cache_memory=None, eviction_enabled=False)
         monitor.set_model_info(
@@ -1464,7 +1464,7 @@ class TestAnePrefillTransientReserve:
         # The banks compile after the scheduler snapshots model info, so the
         # load-time reserve reads 0; engines refresh it post-compile, and the
         # release rung clears it while the model stays resident.
-        from omlx.memory_monitor import MemoryMonitor
+        from sumire.memory_monitor import MemoryMonitor
 
         monitor = MemoryMonitor(max_kv_cache_memory=None, eviction_enabled=False)
         monitor.set_model_info(

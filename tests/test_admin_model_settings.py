@@ -12,10 +12,10 @@ import pydantic
 import pytest
 from fastapi import HTTPException
 
-import omlx.server  # noqa: F401 - ensure server module is imported first
-from omlx.admin import routes as admin_routes
-from omlx.engine_pool import EngineEntry, EnginePool
-from omlx.model_settings import ModelSettings
+import sumire.server  # noqa: F401 - ensure server module is imported first
+from sumire.admin import routes as admin_routes
+from sumire.engine_pool import EngineEntry, EnginePool
+from sumire.model_settings import ModelSettings
 
 
 def _failed_pool() -> tuple[EnginePool, EngineEntry]:
@@ -79,9 +79,9 @@ async def _update_settings(
     state = MagicMock()
 
     with (
-        patch("omlx.admin.routes._get_engine_pool", return_value=pool),
-        patch("omlx.admin.routes._get_settings_manager", return_value=manager),
-        patch("omlx.admin.routes._get_server_state", return_value=state),
+        patch("sumire.admin.routes._get_engine_pool", return_value=pool),
+        patch("sumire.admin.routes._get_settings_manager", return_value=manager),
+        patch("sumire.admin.routes._get_server_state", return_value=state),
     ):
         result = await admin_routes.update_model_settings(
             "ling", request, is_admin=True
@@ -156,8 +156,8 @@ async def test_lora_adapter_is_checked_when_it_changes(tmp_path):
     manager = MagicMock()
     manager.get_settings.return_value = settings
     with (
-        patch("omlx.admin.routes._get_engine_pool", return_value=pool),
-        patch("omlx.admin.routes._get_settings_manager", return_value=manager),
+        patch("sumire.admin.routes._get_engine_pool", return_value=pool),
+        patch("sumire.admin.routes._get_settings_manager", return_value=manager),
     ):
         listed = await admin_routes.list_lora_adapters("ling", is_admin=True)
     assert [(a["path"], a["problem"]) for a in listed["adapters"]] == [
@@ -320,9 +320,9 @@ async def test_legacy_turboquant_bits_only_block_kv_changes():
     manager = MagicMock()
     manager.get_settings.return_value = ModelSettings(turboquant_kv_bits=5)
     with (
-        patch("omlx.admin.routes._get_engine_pool", return_value=pool),
-        patch("omlx.admin.routes._get_settings_manager", return_value=manager),
-        patch("omlx.admin.routes._get_server_state", return_value=MagicMock()),
+        patch("sumire.admin.routes._get_engine_pool", return_value=pool),
+        patch("sumire.admin.routes._get_settings_manager", return_value=manager),
+        patch("sumire.admin.routes._get_server_state", return_value=MagicMock()),
         pytest.raises(HTTPException) as exc,
     ):
         await admin_routes.update_model_settings(
@@ -508,7 +508,7 @@ async def test_qwen_ane_prefill_accepts_qwen38_config_type():
     ],
 )
 async def test_oq_a8_is_refused_while_ane_prefill_is_on(tmp_path, initial, update):
-    from omlx.model_settings import ModelSettingsManager
+    from sumire.model_settings import ModelSettingsManager
 
     pool, entry = _failed_pool()
     entry.config_model_type = "qwen3_5"
@@ -595,7 +595,7 @@ async def test_oq_a8_is_refused_outside_validated_families(config_type):
 
 @pytest.mark.asyncio
 async def test_oq_a8_for_qwen4_exp_still_conflicts_with_ane_prefill(tmp_path):
-    from omlx.model_settings import ModelSettingsManager
+    from sumire.model_settings import ModelSettingsManager
 
     pool, entry = _failed_pool()
     entry.config_model_type = "qwen4_exp"
@@ -1044,7 +1044,7 @@ def test_runtime_signature_gates_mtp_depth_on_lightning_mtp():
     """mtp_adaptive_max_depth must be part of the engine runtime signature only
     while Lightning MTP (mtp_enabled) is active (review feedback), so a depth
     change reloads a loaded engine, but a stale value never forces one."""
-    from omlx.engine_pool import EnginePool
+    from sumire.engine_pool import EnginePool
 
     pool = EnginePool()
 
@@ -1126,9 +1126,9 @@ async def test_enabling_dflash_over_a_deleted_draft_path_is_rejected(tmp_path):
     )
 
     with (
-        patch("omlx.admin.routes._get_engine_pool", return_value=pool),
-        patch("omlx.admin.routes._get_settings_manager", return_value=manager),
-        patch("omlx.admin.routes._get_server_state", return_value=MagicMock()),
+        patch("sumire.admin.routes._get_engine_pool", return_value=pool),
+        patch("sumire.admin.routes._get_settings_manager", return_value=manager),
+        patch("sumire.admin.routes._get_server_state", return_value=MagicMock()),
         patch.object(admin_routes, "dflash_compatibility", return_value=(True, "")),
     ):
         for payload in (
@@ -1177,9 +1177,9 @@ async def test_turning_a_helper_off_tells_that_mac_to_forget_this_one():
     with (
         patch.object(admin_routes, "prepare_prefill_helper"),
         patch.object(admin_routes, "release_prefill_helper", released.append),
-        patch("omlx.admin.routes._get_settings_manager") as manager_getter,
-        patch("omlx.admin.routes._get_engine_pool", return_value=pool),
-        patch("omlx.admin.routes._get_server_state", return_value=MagicMock()),
+        patch("sumire.admin.routes._get_settings_manager") as manager_getter,
+        patch("sumire.admin.routes._get_engine_pool", return_value=pool),
+        patch("sumire.admin.routes._get_server_state", return_value=MagicMock()),
     ):
         manager = manager_getter.return_value
         manager.get_settings.return_value = copy.deepcopy(settings)
@@ -1204,7 +1204,7 @@ async def test_deleting_a_model_releases_its_helper():
     manager.get_all_settings.return_value = {"other": ModelSettings()}
     released = []
     with (
-        patch("omlx.admin.routes._get_settings_manager", return_value=manager),
+        patch("sumire.admin.routes._get_settings_manager", return_value=manager),
         patch.object(admin_routes, "release_prefill_helper", released.append),
     ):
         admin_routes._refresh_pool_after_delete("ling", MagicMock(), MagicMock())

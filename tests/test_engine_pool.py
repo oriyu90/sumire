@@ -13,14 +13,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import mlx.core as mx
 import pytest
 
-import omlx.engine_pool as engine_pool_module
-from omlx.engine_pool import (
+import sumire.engine_pool as engine_pool_module
+from sumire.engine_pool import (
     EngineEntry,
     EnginePool,
     VLMBatchedEngine,
     _qwen35_cpu_share_estimated_bytes,
 )
-from omlx.exceptions import (
+from sumire.exceptions import (
     InsufficientMemoryError,
     ModelBusyError,
     ModelLoadingError,
@@ -29,11 +29,11 @@ from omlx.exceptions import (
     ModelUnavailableError,
     is_metal_out_of_memory,
 )
-from omlx.model_settings import ModelSettings, ModelSettingsManager
-from omlx.patches.mlx_vlm_qwen4_exp_compat.residency import (
+from sumire.model_settings import ModelSettings, ModelSettingsManager
+from sumire.patches.mlx_vlm_qwen4_exp_compat.residency import (
     Qwen4ExpResidencyEstimate,
 )
-from omlx.scheduler import PrefillEvictionRequest, SchedulerConfig
+from sumire.scheduler import PrefillEvictionRequest, SchedulerConfig
 from tests.test_cluster_engine_pool import _deployment
 
 
@@ -133,7 +133,7 @@ class TestExposedProfileModelResolution:
     """Tests for exposed profile model IDs that share a physical engine."""
 
     def _manager_with_exposed_profile(self, tmp_path):
-        from omlx.model_settings import ModelSettingsManager
+        from sumire.model_settings import ModelSettingsManager
 
         manager = ModelSettingsManager(tmp_path)
         manager.save_profile(
@@ -166,7 +166,7 @@ class TestExposedProfileModelResolution:
         pool.discover_models(str(small_mock_model_dir))
         manager = self._manager_with_exposed_profile(tmp_path)
 
-        resolved = pool.resolve_model_id("omlx/model-b:thinking", manager)
+        resolved = pool.resolve_model_id("sumire/model-b:thinking", manager)
 
         assert resolved == "model-b"
 
@@ -323,7 +323,7 @@ class TestOrphanedLoadSafetyNet:
         mock_engine.start = AsyncMock(side_effect=start_and_swap_entry)
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine),
             pytest.raises(ModelLoadingError, match="removed or replaced"),
         ):
             await pool._load_engine("model-a")
@@ -375,15 +375,15 @@ class TestEnginePoolErrors:
         entry.text_only_size = 1200
 
         with (
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
         ):
             with pytest.raises(ModelTooLargeError):
                 asyncio.run(pool.get_engine("model-a"))
 
             mock_engine = MagicMock()
             mock_engine.start = AsyncMock()
-            with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+            with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
                 asyncio.run(pool.get_engine("model-a", force_lm=True))
             assert pool._entries["model-a"].engine is mock_engine
 
@@ -401,9 +401,9 @@ class TestEnginePoolErrors:
         mock_engine = MagicMock()
         mock_engine.start = AsyncMock()
         with (
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine),
         ):
             asyncio.run(pool.get_engine("model-a"))
         assert pool._entries["model-a"].engine is mock_engine
@@ -442,8 +442,8 @@ class TestEnginePoolErrors:
         entry.estimated_size = 2000
 
         with (
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
         ):
             with pytest.raises(ModelTooLargeError):
                 asyncio.run(pool.get_engine("model-a"))
@@ -456,7 +456,7 @@ class TestEnginePoolErrors:
             )
             mock_engine = MagicMock()
             mock_engine.start = AsyncMock()
-            with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+            with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
                 asyncio.run(pool.get_engine("model-a"))
             assert pool._entries["model-a"].engine is mock_engine
 
@@ -491,7 +491,7 @@ class TestEnginePoolErrors:
             (-300, 0, {"status": "resident", "max_percent": None, "bytes": 0}),
         ):
             pool._current_model_memory = others
-            with patch("omlx.engine_pool._MOE_OFFLOAD_PROMPT_RESERVE", reserve):
+            with patch("sumire.engine_pool._MOE_OFFLOAD_PROMPT_RESERVE", reserve):
                 fit = pool.moe_offload_fit(entry, settings, 2000)
                 # A loaded entry carries its offload-adjusted runtime size.
                 entry.engine = MagicMock()
@@ -541,7 +541,7 @@ class TestEnginePoolErrors:
                 (700, True, (90, 1100)),
             ):
                 settings = ModelSettings(qwen4_ple_ssd_offload=requested)
-                with patch("omlx.engine_pool._MOE_OFFLOAD_PROMPT_RESERVE", reserve):
+                with patch("sumire.engine_pool._MOE_OFFLOAD_PROMPT_RESERVE", reserve):
                     fit = pool.moe_offload_fit(entry, settings, 2000)
                 assert (fit["max_percent"], fit["bytes"]) == expected
 
@@ -663,7 +663,7 @@ class TestQwenCpuShareMemoryEstimate:
         )
 
     def test_estimate_covers_gate_down_suffix_and_gdn_materialization(self, tmp_path):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         model = tmp_path / "qwen"
         self._write_config(model)
@@ -686,7 +686,7 @@ class TestQwenCpuShareMemoryEstimate:
         assert estimated == int((gate + down + gdn) * 1.5)
 
     def test_runtime_estimate_feeds_resident_memory_accounting(self, tmp_path):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         model = tmp_path / "qwen"
         self._write_config(model)
@@ -714,7 +714,7 @@ class TestQwenCpuShareMemoryEstimate:
     async def test_cpu_share_projection_participates_in_preload_admission(
         self, tmp_path
     ):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         model = tmp_path / "qwen"
         self._write_config(model)
@@ -733,8 +733,8 @@ class TestQwenCpuShareMemoryEstimate:
         )
 
         with (
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
             pytest.raises(ModelTooLargeError) as exc_info,
         ):
             await pool.get_engine("qwen", runtime_settings=settings)
@@ -742,7 +742,7 @@ class TestQwenCpuShareMemoryEstimate:
         assert exc_info.value.model_size > 100_000
 
     def test_enabled_cpu_share_fails_closed_when_geometry_is_unreadable(self, tmp_path):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         model = tmp_path / "qwen"
         model.mkdir()
@@ -766,8 +766,8 @@ class TestQwenCpuShareMemoryEstimate:
     def test_qwen4_ple_offload_reduces_resident_projection(
         self, tmp_path, config_model_type
     ):
-        from omlx.model_settings import ModelSettings
-        from omlx.patches.mlx_vlm_qwen4_exp_compat.residency import (
+        from sumire.model_settings import ModelSettings
+        from sumire.patches.mlx_vlm_qwen4_exp_compat.residency import (
             Qwen4ExpResidencyEstimate,
         )
 
@@ -793,7 +793,7 @@ class TestQwenCpuShareMemoryEstimate:
         pool._entries[entry.model_id] = entry
 
         with patch(
-            "omlx.patches.mlx_vlm_qwen4_exp_compat.residency."
+            "sumire.patches.mlx_vlm_qwen4_exp_compat.residency."
             "qwen4_exp_residency_estimate",
             return_value=estimate,
         ):
@@ -833,12 +833,12 @@ class TestQwenCpuShareMemoryEstimate:
 
         with (
             patch(
-                "omlx.patches.mlx_vlm_qwen4_exp_compat.residency."
+                "sumire.patches.mlx_vlm_qwen4_exp_compat.residency."
                 "qwen4_exp_residency_estimate",
                 return_value=estimate,
             ),
-            patch("omlx.engine_pool.BatchedEngine", return_value=engine),
-            caplog.at_level(logging.WARNING, logger="omlx.engine_pool"),
+            patch("sumire.engine_pool.BatchedEngine", return_value=engine),
+            caplog.at_level(logging.WARNING, logger="sumire.engine_pool"),
         ):
             pool._qwen4_ple_offload_status(entry, None)
             await pool._load_engine("qwen4")
@@ -853,7 +853,7 @@ class TestQwenCpuShareMemoryEstimate:
         # must be told the draft head stays resident, or it discounts the
         # head's expert slab the adapter refuses to offload and the load
         # OOMs.
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         model = tmp_path / "glm"
         model.mkdir()
@@ -878,7 +878,7 @@ class TestQwenCpuShareMemoryEstimate:
             return full - 100
 
         with patch(
-            "omlx.patches.moe_expert_offload.estimate_offload_admission_bytes",
+            "sumire.patches.moe_expert_offload.estimate_offload_admission_bytes",
             side_effect=fake_estimate,
         ):
             projected = pool._entry_runtime_resident_size(
@@ -892,8 +892,8 @@ class TestQwenCpuShareMemoryEstimate:
     @pytest.mark.asyncio
     async def test_qwen4_live_admission_keeps_viable_mmap_fallback(self, tmp_path):
         """Real pressure may select mmap without making that override sticky."""
-        from omlx.model_settings import ModelSettings
-        from omlx.patches.mlx_vlm_qwen4_exp_compat.residency import (
+        from sumire.model_settings import ModelSettings
+        from sumire.patches.mlx_vlm_qwen4_exp_compat.residency import (
             Qwen4ExpResidencyEstimate,
         )
 
@@ -924,11 +924,11 @@ class TestQwenCpuShareMemoryEstimate:
         mock_engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine) as cls,
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine) as cls,
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
             patch(
-                "omlx.patches.mlx_vlm_qwen4_exp_compat.residency."
+                "sumire.patches.mlx_vlm_qwen4_exp_compat.residency."
                 "qwen4_exp_residency_estimate",
                 return_value=estimate,
             ),
@@ -947,8 +947,8 @@ class TestQwenCpuShareMemoryEstimate:
         assert signature["qwen4_ple_ssd_offload"] == "False"
 
     def test_v41_ple_offload_reduces_resident_projection(self, tmp_path):
-        from omlx.model_settings import ModelSettings
-        from omlx.patches.deepseek_v41.residency import (
+        from sumire.model_settings import ModelSettings
+        from sumire.patches.deepseek_v41.residency import (
             EngramResidencyEstimate,
         )
 
@@ -973,7 +973,7 @@ class TestQwenCpuShareMemoryEstimate:
         pool._entries[entry.model_id] = entry
 
         with patch(
-            "omlx.patches.deepseek_v41.residency." "deepseek_v41_residency_estimate",
+            "sumire.patches.deepseek_v41.residency." "deepseek_v41_residency_estimate",
             return_value=estimate,
         ):
             projected = pool._entry_runtime_resident_size(entry, settings)
@@ -986,7 +986,7 @@ class TestQwenCpuShareMemoryEstimate:
         assert signature["deepseek_v41_engram_ssd_offload"] == "True"
 
     def test_v41_ced_setting_changes_engine_signature(self, tmp_path):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = _make_pool(ceiling=500)
         entry = EngineEntry(
@@ -1005,7 +1005,7 @@ class TestQwenCpuShareMemoryEstimate:
         assert pool._engine_runtime_signature("v41", settings) == on
 
     def test_activation_fp16_setting_changes_engine_signature(self, tmp_path):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = _make_pool(ceiling=500)
         entry = EngineEntry(
@@ -1023,8 +1023,8 @@ class TestQwenCpuShareMemoryEstimate:
     @pytest.mark.asyncio
     async def test_v41_live_admission_keeps_viable_mmap_fallback(self, tmp_path):
         """Real pressure may select mmap without making that override sticky."""
-        from omlx.model_settings import ModelSettings
-        from omlx.patches.deepseek_v41.residency import (
+        from sumire.model_settings import ModelSettings
+        from sumire.patches.deepseek_v41.residency import (
             EngramResidencyEstimate,
         )
 
@@ -1054,11 +1054,11 @@ class TestQwenCpuShareMemoryEstimate:
         mock_engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.VLMBatchedEngine", return_value=mock_engine) as cls,
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.VLMBatchedEngine", return_value=mock_engine) as cls,
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
             patch(
-                "omlx.patches.deepseek_v41.residency."
+                "sumire.patches.deepseek_v41.residency."
                 "deepseek_v41_residency_estimate",
                 return_value=estimate,
             ),
@@ -1090,7 +1090,7 @@ class TestApplySettingsOverrides:
         assert pool.get_entry("model-a").engine_type == "batched"
 
         # Mock settings manager
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         settings_manager = MagicMock()
         settings_manager.get_settings.side_effect = lambda mid: (
@@ -1113,7 +1113,7 @@ class TestApplySettingsOverrides:
         pool = _make_pool(ceiling=10 * 1024**3)
         pool.discover_models(str(small_mock_model_dir))
 
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         settings_manager = MagicMock()
         settings_manager.get_settings.return_value = ModelSettings(
@@ -1129,7 +1129,7 @@ class TestApplySettingsOverrides:
         pool = _make_pool(ceiling=10 * 1024**3)
         pool.discover_models(str(small_mock_model_dir))
 
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         settings_manager = MagicMock()
         settings_manager.get_settings.return_value = ModelSettings()
@@ -1261,8 +1261,8 @@ class TestVLMFallback:
         mock_batched_engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_batched_engine),
+            patch("sumire.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_batched_engine),
         ):
             await pool._load_engine("model-a")
 
@@ -1287,10 +1287,10 @@ class TestVLMFallback:
 
         with (
             patch(
-                "omlx.engine.distributed.DistributedBatchedEngine",
+                "sumire.engine.distributed.DistributedBatchedEngine",
                 return_value=distributed,
             ) as cls,
-            patch("omlx.engine_pool.VLMBatchedEngine") as local,
+            patch("sumire.engine_pool.VLMBatchedEngine") as local,
         ):
             await pool._load_engine("model-a")
 
@@ -1311,7 +1311,7 @@ class TestVLMFallback:
         mock_engine.start = AsyncMock(side_effect=Exception("Load failed"))
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine),
             pytest.raises(Exception, match="Load failed"),
         ):
             await pool._load_engine("model-a")
@@ -1344,8 +1344,8 @@ class TestVLMFallback:
         mock_vlm_engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_batched_engine),
-            patch("omlx.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_batched_engine),
+            patch("sumire.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
         ):
             await pool._load_engine("model-a", force_lm=True)
 
@@ -1367,7 +1367,7 @@ class TestVLMFallback:
         mock_engine.start = AsyncMock(side_effect=Exception("Load failed"))
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine),
             pytest.raises(Exception, match="Load failed"),
         ):
             await pool._load_engine("model-a", force_lm=True)
@@ -1388,8 +1388,8 @@ class TestVLMFallback:
         mock_vlm_engine = MagicMock()
         mock_vlm_engine.start = AsyncMock()
         with (
-            patch("omlx.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
-            patch("omlx.engine_pool.BatchedEngine") as batched_cls,
+            patch("sumire.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
+            patch("sumire.engine_pool.BatchedEngine") as batched_cls,
         ):
             assert await pool.get_engine("model-a", force_lm=True) is mock_vlm_engine
         batched_cls.assert_not_called()
@@ -1419,8 +1419,8 @@ class TestVLMFallback:
         mock_vlm_engine = MagicMock()
         mock_vlm_engine.start = AsyncMock(side_effect=RuntimeError("bad expert table"))
         with (
-            patch("omlx.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
-            patch("omlx.engine_pool.BatchedEngine") as batched_cls,
+            patch("sumire.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
+            patch("sumire.engine_pool.BatchedEngine") as batched_cls,
             pytest.raises(ModelUnavailableError) as excinfo,
         ):
             await pool._load_engine("model-a")
@@ -1455,8 +1455,8 @@ class TestVLMFallback:
         )
 
         with (
-            patch("omlx.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_batched_engine),
+            patch("sumire.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_batched_engine),
             pytest.raises(ModelUnavailableError) as excinfo,
         ):
             await pool._load_engine("model-a")
@@ -1502,8 +1502,8 @@ class TestVLMFallback:
         )
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_batched_engine),
-            patch("omlx.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_batched_engine),
+            patch("sumire.engine_pool.VLMBatchedEngine", return_value=mock_vlm_engine),
             pytest.raises(ModelUnavailableError) as excinfo,
         ):
             await pool._load_engine("model-a", force_lm=True)
@@ -1640,7 +1640,7 @@ class TestEnginePoolAsync:
         mock_engine.start = AsyncMock()
         mock_engine.stop = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             engine = await pool.get_engine("model-a")
 
         assert engine == mock_engine
@@ -1682,7 +1682,7 @@ class TestEnginePoolAsync:
         task = asyncio.create_task(pool.get_engine("model-a"))
         try:
             with (
-                patch("omlx.engine_pool.BatchedEngine", return_value=engine),
+                patch("sumire.engine_pool.BatchedEngine", return_value=engine),
                 patch.object(pool, "_schedule_failed_load_reclaim") as reclaim,
             ):
                 await asyncio.wait_for(loading.wait(), 2)
@@ -1718,7 +1718,7 @@ class TestEnginePoolAsync:
         mock_engine.start = AsyncMock(side_effect=RuntimeError("broken weights"))
         mock_engine.stop = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             with pytest.raises(ModelUnavailableError):
                 await pool.get_engine("model-a")
             with pytest.raises(ModelUnavailableError):
@@ -1750,7 +1750,7 @@ class TestEnginePoolAsync:
         )
         mock_engine.stop = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             for _ in range(2):
                 with pytest.raises(
                     InsufficientMemoryError, match="ran out of GPU memory"
@@ -1763,7 +1763,7 @@ class TestEnginePoolAsync:
     @pytest.mark.asyncio
     async def test_runtime_settings_signature_reload(self, pool_with_mock_engines):
         """A profile runtime variant with engine fields reloads the base engine."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         pool._settings_manager = MagicMock()
@@ -1779,7 +1779,7 @@ class TestEnginePoolAsync:
         profile_engine.stop = AsyncMock()
 
         with patch(
-            "omlx.engine_pool.BatchedEngine",
+            "sumire.engine_pool.BatchedEngine",
             side_effect=[base_engine, profile_engine],
         ):
             first = await pool.get_engine("model-a")
@@ -1803,7 +1803,7 @@ class TestEnginePoolAsync:
         self, pool_with_mock_engines, caplog
     ):
         """dflash_enabled without a resolvable draft warns and loads normally."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         mock_engine = MagicMock()
@@ -1811,8 +1811,8 @@ class TestEnginePoolAsync:
         mock_engine.stop = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine),
-            caplog.at_level(logging.WARNING, logger="omlx.engine_pool"),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine),
+            caplog.at_level(logging.WARNING, logger="sumire.engine_pool"),
         ):
             engine = await pool.get_engine(
                 "model-a", runtime_settings=ModelSettings(dflash_enabled=True)
@@ -1837,8 +1837,8 @@ class TestEnginePoolAsync:
         engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=engine),
-            patch("omlx.engine_pool.load_dflash_drafter") as load,
+            patch("sumire.engine_pool.BatchedEngine", return_value=engine),
+            patch("sumire.engine_pool.load_dflash_drafter") as load,
         ):
             await pool.get_engine(
                 "model-a",
@@ -1855,7 +1855,7 @@ class TestEnginePoolAsync:
         self, pool_with_mock_engines
     ):
         """A profile variant switch must not unload an engine held by a request."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         pool._settings_manager = MagicMock()
@@ -1867,7 +1867,7 @@ class TestEnginePoolAsync:
         base_engine.start = AsyncMock()
         base_engine.stop = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=base_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=base_engine):
             first = await pool.get_engine("model-a")
             pool.get_entry("model-a").in_use = 1
             with pytest.raises(ModelBusyError, match="runtime settings variant"):
@@ -1897,8 +1897,8 @@ class TestEnginePoolAsync:
         engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=engine),
-            patch("omlx.engine_pool.load_dflash_drafter") as load,
+            patch("sumire.engine_pool.BatchedEngine", return_value=engine),
+            patch("sumire.engine_pool.load_dflash_drafter") as load,
         ):
             await pool.get_engine(
                 "model-a", runtime_settings=ModelSettings(dflash_enabled=True)
@@ -1971,8 +1971,8 @@ class TestEnginePoolAsync:
         engine = MagicMock()
         engine.start = AsyncMock()
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=engine),
-            patch("omlx.engine_pool.load_minimax_dspark_drafter") as load,
+            patch("sumire.engine_pool.BatchedEngine", return_value=engine),
+            patch("sumire.engine_pool.load_minimax_dspark_drafter") as load,
         ):
             await pool.get_engine("model-a", runtime_settings=settings)
 
@@ -1985,7 +1985,7 @@ class TestEnginePoolAsync:
         self, pool_with_mock_engines
     ):
         """Identical DFlash requests must reuse a fail-soft engine (#2406)."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         pool.get_entry("model-a").config_model_type = "qwen3"
@@ -1999,9 +1999,9 @@ class TestEnginePoolAsync:
         engine.stop = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=engine),
             patch(
-                "omlx.engine_pool.load_dflash_drafter",
+                "sumire.engine_pool.load_dflash_drafter",
                 side_effect=RuntimeError("draft load failed"),
             ) as load,
         ):
@@ -2033,7 +2033,7 @@ class TestEnginePoolAsync:
         self, pool_with_mock_engines
     ):
         """A failed optional VLM MTP drafter must not create a reload loop."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         settings = ModelSettings(
@@ -2053,9 +2053,9 @@ class TestEnginePoolAsync:
         fallback_engine = VlmMtpFallbackEngine()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=fallback_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=fallback_engine),
             patch(
-                "omlx.speculative.vlm_mtp.load_vlm_mtp_drafter",
+                "sumire.speculative.vlm_mtp.load_vlm_mtp_drafter",
                 return_value=None,
             ),
         ):
@@ -2085,7 +2085,7 @@ class TestEnginePoolAsync:
     async def test_runtime_sampling_only_profile_reuses_loaded_engine(
         self, pool_with_mock_engines
     ):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         pool._settings_manager = MagicMock()
@@ -2097,7 +2097,7 @@ class TestEnginePoolAsync:
         base_engine.start = AsyncMock()
         base_engine.stop = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=base_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=base_engine):
             first = await pool.get_engine("model-a")
             second = await pool.get_engine(
                 "model-a",
@@ -2113,7 +2113,7 @@ class TestEnginePoolAsync:
         projection backends, and caches a plan on every module it classifies;
         none of that can be undone in place, so a change here has to land on a
         fresh engine rather than a live toggle."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         off = ModelSettings(a8_prefill_enabled=False)
@@ -2145,7 +2145,7 @@ class TestEnginePoolAsync:
     ):
         """Flash-Next reloads on the same toggle, so routed-expert tags never
         outlive an OFF request (OFF -> ON -> OFF -> ON each get a new engine)."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         pool._entries["model-a"].config_model_type = "qwen4_exp"
@@ -2161,7 +2161,7 @@ class TestEnginePoolAsync:
 
     def test_oq_a8_tuning_is_ignored_while_disabled(self, pool_with_mock_engines):
         """A stale floor on a disabled feature must not split the engine."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         a = ModelSettings(a8_prefill_enabled=False, a8_prefill_min_tokens=512)
@@ -2173,7 +2173,7 @@ class TestEnginePoolAsync:
     def test_runtime_signature_ignores_turboquant_bits_spelling(
         self, pool_with_mock_engines
     ):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
 
@@ -2191,7 +2191,7 @@ class TestEnginePoolAsync:
     def test_runtime_signature_ignores_request_only_profile_fields(
         self, pool_with_mock_engines
     ):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
 
@@ -2229,7 +2229,7 @@ class TestEnginePoolAsync:
     async def test_base_request_reloads_after_profile_variant(
         self, pool_with_mock_engines
     ):
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         pool = pool_with_mock_engines
         pool._settings_manager = MagicMock()
@@ -2245,7 +2245,7 @@ class TestEnginePoolAsync:
         base_engine.stop = AsyncMock()
 
         with patch(
-            "omlx.engine_pool.BatchedEngine",
+            "sumire.engine_pool.BatchedEngine",
             side_effect=[profile_engine, base_engine],
         ):
             first = await pool.get_engine(
@@ -2294,9 +2294,9 @@ class TestEnginePoolAsync:
             engine.specprefill_draft_path = draft_path
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=engine),
             patch(
-                "omlx.engine_pool.attach_specprefill_draft", side_effect=attach
+                "sumire.engine_pool.attach_specprefill_draft", side_effect=attach
             ) as attach_mock,
         ):
             await pool.get_engine("model-a", _lease=True)
@@ -2314,7 +2314,7 @@ class TestEnginePoolAsync:
     @pytest.mark.asyncio
     async def test_embedding_engine_receives_scheduler_config(self, tmp_path):
         """Embedding chunk sizing should come from the shared scheduler config."""
-        from omlx.scheduler import SchedulerConfig
+        from sumire.scheduler import SchedulerConfig
 
         model_path = tmp_path / "embed-model"
         model_path.mkdir()
@@ -2339,7 +2339,7 @@ class TestEnginePoolAsync:
         mock_engine.start = AsyncMock()
 
         with patch(
-            "omlx.engine_pool.EmbeddingEngine",
+            "sumire.engine_pool.EmbeddingEngine",
             return_value=mock_engine,
         ) as MockEmbeddingEngine:
             engine = await pool.get_engine("embed-model")
@@ -2373,7 +2373,7 @@ class TestEnginePoolAsync:
         mock_engine.start = AsyncMock()
 
         with patch(
-            "omlx.engine_pool.EmbeddingEngine",
+            "sumire.engine_pool.EmbeddingEngine",
             return_value=mock_engine,
         ) as MockEmbeddingEngine:
             engine = await pool.get_engine("embed-model")
@@ -2392,7 +2392,7 @@ class TestEnginePoolAsync:
     async def test_decision_engine_ignores_saved_dflash_settings(self, tmp_path):
         """A checkpoint once served as a VLM may keep DFlash settings; a decision
         load must still build the decision engine."""
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         model_path = tmp_path / "clef"
         model_path.mkdir()
@@ -2414,9 +2414,9 @@ class TestEnginePoolAsync:
 
         with (
             patch(
-                "omlx.engine_pool.DecisionEngine", return_value=mock_engine
+                "sumire.engine_pool.DecisionEngine", return_value=mock_engine
             ) as MockDecisionEngine,
-            patch("omlx.engine_pool.load_dflash_drafter") as load_drafter,
+            patch("sumire.engine_pool.load_dflash_drafter") as load_drafter,
         ):
             engine = await pool.get_engine("clef")
 
@@ -2431,8 +2431,8 @@ class TestEnginePoolAsync:
     @pytest.mark.asyncio
     async def test_apply_embedding_batch_size_updates_loaded_embedding_engines(self):
         """Runtime setting changes should update pool config and loaded embedding engines."""
-        from omlx.engine.embedding import EmbeddingEngine
-        from omlx.scheduler import SchedulerConfig
+        from sumire.engine.embedding import EmbeddingEngine
+        from sumire.scheduler import SchedulerConfig
 
         engine = EmbeddingEngine("embed-model", batch_size=8)
         pool = _make_pool(
@@ -2542,7 +2542,7 @@ class TestEnginePoolAsync:
         mock_engine = MagicMock()
         mock_engine.start = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             engine1 = await pool.get_engine("model-a")
             engine2 = await pool.get_engine("model-a")
 
@@ -2559,7 +2559,7 @@ class TestEnginePoolAsync:
         mock_engine.start = AsyncMock()
         mock_engine.stop = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             await pool.get_engine("model-a")
             initial_memory = pool.current_model_memory
 
@@ -2591,8 +2591,8 @@ class TestEnginePoolAsync:
             return engine
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", side_effect=create_engine),
-            patch("omlx.engine_pool.shutdown_mlx_executor") as shutdown_executor,
+            patch("sumire.engine_pool.BatchedEngine", side_effect=create_engine),
+            patch("sumire.engine_pool.shutdown_mlx_executor") as shutdown_executor,
         ):
             await pool.get_engine("model-a")
             await pool.get_engine("model-b")
@@ -2611,7 +2611,7 @@ class TestEnginePoolAsync:
         reclaim_task = pool._failed_load_reclaim_task
         assert reclaim_task is not None
 
-        with patch("omlx.engine_pool.shutdown_mlx_executor") as shutdown_executor:
+        with patch("sumire.engine_pool.shutdown_mlx_executor") as shutdown_executor:
             await pool.shutdown()
 
         assert reclaim_task.cancelled()
@@ -2638,10 +2638,10 @@ class TestEnginePoolEviction:
         pool = _make_pool(ceiling=2500)  # Allows each but not both
         pool.discover_models(str(small_mock_model_dir))
         monkeypatch.setattr(
-            "omlx.engine_pool.get_phys_footprint",
+            "sumire.engine_pool.get_phys_footprint",
             lambda: pool._current_model_memory,
         )
-        monkeypatch.setattr("omlx.engine_pool.mx.get_active_memory", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.mx.get_active_memory", lambda: 0)
         return pool
 
     @pytest.mark.asyncio
@@ -2666,7 +2666,7 @@ class TestEnginePoolEviction:
                 return mock_engine_a
             return mock_engine_b
 
-        with patch("omlx.engine_pool.BatchedEngine", side_effect=create_engine):
+        with patch("sumire.engine_pool.BatchedEngine", side_effect=create_engine):
             # Load model-a first
             await pool.get_engine("model-a")
             assert pool.loaded_model_count == 1
@@ -2692,8 +2692,8 @@ class TestEnginePoolEviction:
         """
         pool = _make_pool(ceiling=2500)  # each model fits alone, not both
         pool.discover_models(str(small_mock_model_dir))
-        monkeypatch.setattr("omlx.engine_pool.get_phys_footprint", lambda: 0)
-        monkeypatch.setattr("omlx.engine_pool.mx.get_active_memory", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.get_phys_footprint", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.mx.get_active_memory", lambda: 0)
         return pool
 
     @pytest.mark.asyncio
@@ -2723,7 +2723,7 @@ class TestEnginePoolEviction:
                 return mock_engine_a
             return mock_engine_b
 
-        with patch("omlx.engine_pool.BatchedEngine", side_effect=create_engine):
+        with patch("sumire.engine_pool.BatchedEngine", side_effect=create_engine):
             await pool.get_engine("model-a")
             assert pool.loaded_model_count == 1
 
@@ -2756,9 +2756,9 @@ class TestEnginePoolEviction:
             return hwm["v"]
 
         monkeypatch.setattr(
-            "omlx.engine_pool.get_phys_footprint", lagging_footprint
+            "sumire.engine_pool.get_phys_footprint", lagging_footprint
         )
-        monkeypatch.setattr("omlx.engine_pool.mx.get_active_memory", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.mx.get_active_memory", lambda: 0)
         return pool
 
     @pytest.mark.asyncio
@@ -2789,7 +2789,7 @@ class TestEnginePoolEviction:
                 return mock_engine_a
             return mock_engine_b
 
-        with patch("omlx.engine_pool.BatchedEngine", side_effect=create_engine):
+        with patch("sumire.engine_pool.BatchedEngine", side_effect=create_engine):
             await pool.get_engine("model-a")
             assert pool.loaded_model_count == 1
 
@@ -2819,9 +2819,9 @@ class TestEnginePoolEviction:
         mock_engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine) as cls,
-            patch("omlx.engine_pool.get_phys_footprint", return_value=2000),
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine) as cls,
+            patch("sumire.engine_pool.get_phys_footprint", return_value=2000),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
         ):
             with pytest.raises(InsufficientMemoryError) as exc_info:
                 await pool.get_engine("model-a")
@@ -2841,7 +2841,7 @@ class TestEnginePoolEviction:
         mock_engine = MagicMock()
         mock_engine.start = AsyncMock()
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             # Load pinned model-a
             await pool.get_engine("model-a")
 
@@ -2872,10 +2872,10 @@ class TestAdmissionSoftTargetEviction:
         pool._get_admission_soft_target = lambda: 2500
         pool.discover_models(str(small_mock_model_dir))
         monkeypatch.setattr(
-            "omlx.engine_pool.get_phys_footprint",
+            "sumire.engine_pool.get_phys_footprint",
             lambda: pool._current_model_memory,
         )
-        monkeypatch.setattr("omlx.engine_pool.mx.get_active_memory", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.mx.get_active_memory", lambda: 0)
         return pool
 
     @pytest.mark.asyncio
@@ -2899,7 +2899,7 @@ class TestAdmissionSoftTargetEviction:
             name = str(kwargs.get("model_name", args[0] if args else ""))
             return mock_engine_a if "model-a" in name else mock_engine_b
 
-        with patch("omlx.engine_pool.BatchedEngine", side_effect=create_engine):
+        with patch("sumire.engine_pool.BatchedEngine", side_effect=create_engine):
             await pool.get_engine("model-a")
             assert pool.loaded_model_count == 1
 
@@ -2923,9 +2923,9 @@ class TestAdmissionSoftTargetEviction:
         mock_engine.start = AsyncMock()
         mock_engine.has_active_requests.return_value = False
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             await pool.get_engine("model-a")
-            with caplog.at_level(logging.INFO, logger="omlx.engine_pool"):
+            with caplog.at_level(logging.INFO, logger="sumire.engine_pool"):
                 await pool.get_engine("model-b")
 
         assert pool._entries["model-a"].engine is not None
@@ -2943,16 +2943,16 @@ class TestAdmissionSoftTargetEviction:
         pool._get_admission_soft_target = lambda: 4000
         pool.discover_models(str(small_mock_model_dir))
         monkeypatch.setattr(
-            "omlx.engine_pool.get_phys_footprint",
+            "sumire.engine_pool.get_phys_footprint",
             lambda: pool._current_model_memory,
         )
-        monkeypatch.setattr("omlx.engine_pool.mx.get_active_memory", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.mx.get_active_memory", lambda: 0)
 
         mock_engine = MagicMock()
         mock_engine.start = AsyncMock()
         mock_engine.has_active_requests.return_value = False
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             await pool.get_engine("model-a")
             await pool.get_engine("model-b")
 
@@ -2975,10 +2975,10 @@ class TestGuardOffBestEffortAdmission:
         pool._get_admission_ceiling = lambda: 2500
         pool.discover_models(str(small_mock_model_dir))
         monkeypatch.setattr(
-            "omlx.engine_pool.get_phys_footprint",
+            "sumire.engine_pool.get_phys_footprint",
             lambda: pool._current_model_memory,
         )
-        monkeypatch.setattr("omlx.engine_pool.mx.get_active_memory", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.mx.get_active_memory", lambda: 0)
         return pool
 
     @pytest.mark.asyncio
@@ -2999,7 +2999,7 @@ class TestGuardOffBestEffortAdmission:
             name = str(kwargs.get("model_name", args[0] if args else ""))
             return mock_engine_a if "model-a" in name else mock_engine_b
 
-        with patch("omlx.engine_pool.BatchedEngine", side_effect=create_engine):
+        with patch("sumire.engine_pool.BatchedEngine", side_effect=create_engine):
             await pool.get_engine("model-a")
             await pool.get_engine("model-b")
 
@@ -3019,9 +3019,9 @@ class TestGuardOffBestEffortAdmission:
         mock_engine.start = AsyncMock()
         mock_engine.has_active_requests.return_value = False
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             await pool.get_engine("model-a")
-            with caplog.at_level(logging.WARNING, logger="omlx.engine_pool"):
+            with caplog.at_level(logging.WARNING, logger="sumire.engine_pool"):
                 await pool.get_engine("model-b")
 
         assert pool._entries["model-a"].engine is not None
@@ -3036,16 +3036,16 @@ class TestGuardOffBestEffortAdmission:
         pool = _make_pool(ceiling=None)
         pool.discover_models(str(small_mock_model_dir))
         monkeypatch.setattr(
-            "omlx.engine_pool.get_phys_footprint",
+            "sumire.engine_pool.get_phys_footprint",
             lambda: pool._current_model_memory,
         )
-        monkeypatch.setattr("omlx.engine_pool.mx.get_active_memory", lambda: 0)
+        monkeypatch.setattr("sumire.engine_pool.mx.get_active_memory", lambda: 0)
 
         mock_engine = MagicMock()
         mock_engine.start = AsyncMock()
         mock_engine.has_active_requests.return_value = False
 
-        with patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine):
+        with patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine):
             await pool.get_engine("model-a")
             await pool.get_engine("model-b")
 
@@ -3121,8 +3121,8 @@ class TestEnginePoolPrefillEviction:
         )
 
         with (
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
         ):
             evicted = await pool._evict_idle_lru_for_prefill("target", req)
 
@@ -3155,8 +3155,8 @@ class TestEnginePoolPrefillEviction:
         )
 
         with (
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
         ):
             evicted = await pool._evict_idle_lru_for_prefill("target", req)
 
@@ -3234,11 +3234,11 @@ class TestEnginePoolPrefillEviction:
             )
             pool_obj._unload_engine = fake_unload
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.mx.get_cache_memory", side_effect=lambda: pool[0]
+                    "sumire.engine_pool.mx.get_cache_memory", side_effect=lambda: pool[0]
                 ),
-                patch("omlx.engine_pool.get_phys_footprint", side_effect=lambda: phys[0]),
+                patch("sumire.engine_pool.get_phys_footprint", side_effect=lambda: phys[0]),
             ):
                 admitted = await pool_obj._evict_idle_lru_for_prefill("target", req)
 
@@ -3288,9 +3288,9 @@ class TestEnginePoolPrefillEviction:
             pool._unload_engine = AsyncMock()
 
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint",
+                    "sumire.engine_pool.get_phys_footprint",
                     side_effect=lambda: phys[0],
                 ),
             ):
@@ -3331,9 +3331,9 @@ class TestEnginePoolPrefillEviction:
             pool._unload_engine = AsyncMock()
 
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint",
+                    "sumire.engine_pool.get_phys_footprint",
                     side_effect=lambda: phys[0],
                 ),
             ):
@@ -3385,13 +3385,13 @@ class TestEnginePoolPrefillEviction:
             pool._unload_engine = AsyncMock()
 
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint",
+                    "sumire.engine_pool.get_phys_footprint",
                     side_effect=lambda: phys[0],
                 ),
                 patch(
-                    "omlx.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
+                    "sumire.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
                     side_effect=release,
                 ),
             ):
@@ -3460,12 +3460,12 @@ class TestEnginePoolPrefillEviction:
             pool_obj._release_ane_prefill_for_headroom = AsyncMock(return_value=0)
             pool_obj._unload_engine = AsyncMock(side_effect=unload)
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.mx.get_cache_memory", side_effect=lambda: pool[0]
+                    "sumire.engine_pool.mx.get_cache_memory", side_effect=lambda: pool[0]
                 ),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint", side_effect=lambda: phys[0]
+                    "sumire.engine_pool.get_phys_footprint", side_effect=lambda: phys[0]
                 ),
             ):
                 admitted = await pool_obj._evict_idle_lru_for_prefill("target", req)
@@ -3524,10 +3524,10 @@ class TestEnginePoolPrefillEviction:
             )
             pool_obj._release_ane_prefill_for_headroom = AsyncMock(return_value=0)
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
-                patch("omlx.engine_pool.mx.get_cache_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_cache_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint", side_effect=lambda: phys[0]
+                    "sumire.engine_pool.get_phys_footprint", side_effect=lambda: phys[0]
                 ),
             ):
                 admitted = await pool_obj._evict_idle_lru_for_prefill("target", req)
@@ -3585,13 +3585,13 @@ class TestEnginePoolPrefillEviction:
             pool._unload_engine = AsyncMock()
 
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint",
+                    "sumire.engine_pool.get_phys_footprint",
                     side_effect=lambda: phys[0],
                 ),
                 patch(
-                    "omlx.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
+                    "sumire.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
                     side_effect=release,
                 ),
             ):
@@ -3646,9 +3646,9 @@ class TestEnginePoolPrefillEviction:
             pool._unload_engine = AsyncMock()
 
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint",
+                    "sumire.engine_pool.get_phys_footprint",
                     side_effect=lambda: next(phys),
                 ),
             ):
@@ -3692,9 +3692,9 @@ class TestEnginePoolPrefillEviction:
             pool._unload_engine = AsyncMock()
 
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint",
+                    "sumire.engine_pool.get_phys_footprint",
                     side_effect=lambda: phys[0],
                 ),
             ):
@@ -3727,9 +3727,9 @@ class TestEnginePoolPrefillEviction:
         )
 
         with (
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
             patch(
-                "omlx.engine_pool.get_phys_footprint",
+                "sumire.engine_pool.get_phys_footprint",
                 side_effect=lambda: phys[0],
             ),
         ):
@@ -3777,9 +3777,9 @@ class TestEnginePoolPrefillEviction:
             pool._unload_engine = AsyncMock()
 
             with (
-                patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+                patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_phys_footprint",
+                    "sumire.engine_pool.get_phys_footprint",
                     side_effect=lambda: phys[0],
                 ),
             ):
@@ -3826,9 +3826,9 @@ class TestEnginePoolPrefillEviction:
         pool._reclaim_pooled_buffers_for_prefill = AsyncMock(return_value=0)
 
         with (
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
-            patch("omlx.engine_pool.get_phys_footprint", side_effect=_phys),
-            caplog.at_level(logging.INFO, logger="omlx.engine_pool"),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool.get_phys_footprint", side_effect=_phys),
+            caplog.at_level(logging.INFO, logger="sumire.engine_pool"),
         ):
             first = await pool._evict_idle_lru_for_prefill("target", req)
             # Pressure returns after the first callback found enough headroom.
@@ -4034,7 +4034,7 @@ class TestHasActiveRequests:
 
     def test_base_non_streaming_engine_active_count(self):
         """Test BaseNonStreamingEngine active request tracking."""
-        from omlx.engine.base import BaseNonStreamingEngine
+        from sumire.engine.base import BaseNonStreamingEngine
 
         class DummyEngine(BaseNonStreamingEngine):
             @property
@@ -4066,7 +4066,7 @@ class TestHasActiveRequests:
 
     def test_batched_engine_has_active_requests(self):
         """Test BatchedEngine.has_active_requests() via _output_collectors."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine.__new__(BatchedEngine)
         engine._engine = None
@@ -4092,7 +4092,7 @@ class TestHasActiveRequests:
 
     def test_vlm_engine_has_active_requests(self):
         """Test VLMBatchedEngine.has_active_requests() via _output_collectors."""
-        from omlx.engine.vlm import VLMBatchedEngine
+        from sumire.engine.vlm import VLMBatchedEngine
 
         engine = VLMBatchedEngine.__new__(VLMBatchedEngine)
         engine._engine = None
@@ -4126,7 +4126,7 @@ class TestResolveModelId:
 
         settings_manager = MagicMock()
         settings_manager.get_exposed_profile_source_model_id.return_value = None
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         settings_manager.get_all_settings.return_value = {
             "model-a": ModelSettings(model_alias="gpt-4"),
@@ -4143,7 +4143,7 @@ class TestResolveModelId:
 
         settings_manager = MagicMock()
         settings_manager.get_exposed_profile_source_model_id.return_value = None
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         settings_manager.get_all_settings.return_value = {
             "model-a": ModelSettings(),
@@ -4161,20 +4161,20 @@ class TestResolveModelId:
         assert result == "some-alias"
 
     def test_provider_prefix_alias_match(self, small_mock_model_dir):
-        """Test alias resolution with provider prefix (e.g. omlx/alias)."""
+        """Test alias resolution with provider prefix (e.g. sumire/alias)."""
         pool = _make_pool(ceiling=10 * 1024**3)
         pool.discover_models(str(small_mock_model_dir))
 
         settings_manager = MagicMock()
         settings_manager.get_exposed_profile_source_model_id.return_value = None
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         settings_manager.get_all_settings.return_value = {
             "model-a": ModelSettings(model_alias="gpt-4"),
             "model-b": ModelSettings(),
         }
 
-        result = pool.resolve_model_id("omlx/gpt-4", settings_manager)
+        result = pool.resolve_model_id("sumire/gpt-4", settings_manager)
         assert result == "model-a"
 
     def test_provider_prefix_direct_match(self, small_mock_model_dir):
@@ -4192,14 +4192,14 @@ class TestResolveModelId:
 
         settings_manager = MagicMock()
         settings_manager.get_exposed_profile_source_model_id.return_value = None
-        from omlx.model_settings import ModelSettings
+        from sumire.model_settings import ModelSettings
 
         settings_manager.get_all_settings.return_value = {
             "model-a": ModelSettings(),
         }
 
-        result = pool.resolve_model_id("omlx/nonexistent", settings_manager)
-        assert result == "omlx/nonexistent"
+        result = pool.resolve_model_id("sumire/nonexistent", settings_manager)
+        assert result == "sumire/nonexistent"
 
     def test_case_insensitive_match(self, small_mock_model_dir):
         """Test case-insensitive fallback when exact match fails."""
@@ -4214,7 +4214,7 @@ class TestResolveModelId:
         pool = _make_pool(ceiling=10 * 1024**3)
         pool.discover_models(str(small_mock_model_dir))
 
-        result = pool.resolve_model_id("omlx/MODEL-B", settings_manager=None)
+        result = pool.resolve_model_id("sumire/MODEL-B", settings_manager=None)
         assert result == "model-b"
 
     def test_claude_tier_alias_never_shadows_models_or_aliases(
@@ -4237,7 +4237,7 @@ class TestResolveModelId:
             return pool.resolve_model_id(name, settings_manager, tiers)
 
         assert resolve("claude-sonnet") == "model-b"
-        assert resolve("omlx/claude-sonnet") == "model-b"
+        assert resolve("sumire/claude-sonnet") == "model-b"
         assert resolve("claude-haiku") == "model-a"
         assert resolve("model-a") == "model-a"
 
@@ -4252,7 +4252,7 @@ class TestMemorySettleBarrier:
         (max(2GB, 5% of 5GB) = max(2GB, 0.25GB) = 2GB), the barrier
         requires at least 3GB freed.
         """
-        monkeypatch.setattr("omlx.engine_pool.gc", MagicMock())
+        monkeypatch.setattr("sumire.engine_pool.gc", MagicMock())
         pool = _make_pool(ceiling=100 * 1024**3)
         pool.discover_models(str(small_mock_model_dir))
 
@@ -4283,8 +4283,8 @@ class TestMemorySettleBarrier:
             return val
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = mock_get_active
@@ -4301,8 +4301,8 @@ class TestMemorySettleBarrier:
     async def test_v41_settle_tracks_metal_engram_and_admission(
         self, pool_with_loaded_model, offload, caplog
     ):
-        from omlx.model_settings import ModelSettings
-        from omlx.patches.deepseek_v41.residency import EngramResidencyEstimate
+        from sumire.model_settings import ModelSettings
+        from sumire.patches.deepseek_v41.residency import EngramResidencyEstimate
 
         pool = pool_with_loaded_model
         entry = pool._entries["model-a"]
@@ -4311,7 +4311,7 @@ class TestMemorySettleBarrier:
         estimate = EngramResidencyEstimate(True, 80 * gib, 50 * gib, 30 * gib)
         settings = ModelSettings(deepseek_v41_engram_ssd_offload=offload)
         with patch(
-            "omlx.patches.deepseek_v41.residency.deepseek_v41_residency_estimate",
+            "sumire.patches.deepseek_v41.residency.deepseek_v41_residency_estimate",
             return_value=estimate,
         ):
             entry.runtime_estimated_size = pool._entry_runtime_resident_size(
@@ -4331,8 +4331,8 @@ class TestMemorySettleBarrier:
 
         readings = iter([charge + gib, gib])
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock) as sleep,
         ):
             mock_mx.get_active_memory.side_effect = active_memory
@@ -4357,8 +4357,8 @@ class TestMemorySettleBarrier:
 
         with (
             caplog.at_level(logging.INFO),
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", side_effect=mock_sleep),
         ):
             mock_mx.get_active_memory = MagicMock(
@@ -4386,9 +4386,9 @@ class TestMemorySettleBarrier:
         freed_short = 10 * 1024**3 - int(0.6 * 1024**3)
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_phys_footprint", return_value=50 * 1024**3),
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_phys_footprint", return_value=50 * 1024**3),
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = MagicMock(
@@ -4424,8 +4424,8 @@ class TestMemorySettleBarrier:
             sleep_calls.append(duration)
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", side_effect=mock_sleep),
         ):
             mock_mx.get_active_memory = mock_get_active
@@ -4462,8 +4462,8 @@ class TestMemorySettleBarrier:
             sleep_calls.append(duration)
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", side_effect=mock_sleep),
         ):
             mock_mx.get_active_memory = mock_get_active
@@ -4483,15 +4483,15 @@ class TestMemorySettleBarrier:
 
         # Memory never drops — stays at 10GB throughout (well above 5GB threshold)
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = MagicMock(return_value=10 * 1024**3)
             mock_mx.synchronize = MagicMock()
             mock_mx.clear_cache = MagicMock()
 
-            with patch("omlx.engine_pool.logger") as mock_logger:
+            with patch("sumire.engine_pool.logger") as mock_logger:
                 await pool._unload_engine("model-a")
 
             # Should have logged an error about emergency reclaim failure
@@ -4520,8 +4520,8 @@ class TestMemorySettleBarrier:
             return 5 * 1024**3  # 5GB freed >= 3GB needed
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = mock_get_active
@@ -4572,8 +4572,8 @@ class TestMemorySettleBarrier:
             return val
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = mock_get_active
@@ -4614,8 +4614,8 @@ class TestMemorySettleBarrier:
             return val
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = mock_get_active
@@ -4645,10 +4645,10 @@ class TestMemorySettleBarrier:
             sleeps.append(duration)
 
         with (
-            patch("omlx.engine_pool.mx") as mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch(
-                "omlx.engine_pool.get_phys_footprint",
+                "sumire.engine_pool.get_phys_footprint",
                 side_effect=[12 * 1024**3, 9 * 1024**3, 1 * 1024**3],
             ),
             patch("asyncio.sleep", side_effect=record_sleep),
@@ -4690,10 +4690,10 @@ class TestMemorySettleBarrier:
             sleep_calls.append(duration)
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", side_effect=record_sleep),
-            caplog.at_level(logging.DEBUG, logger="omlx.engine_pool"),
+            caplog.at_level(logging.DEBUG, logger="sumire.engine_pool"),
         ):
             mock_mx.get_active_memory = rising_gauge
             mock_mx.synchronize = MagicMock()
@@ -4743,10 +4743,10 @@ class TestMemorySettleBarrier:
             sleep_calls.append(duration)
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", side_effect=record_sleep),
-            caplog.at_level(logging.DEBUG, logger="omlx.engine_pool"),
+            caplog.at_level(logging.DEBUG, logger="sumire.engine_pool"),
         ):
             mock_mx.get_active_memory = rising_gauge
             mock_mx.synchronize = MagicMock()
@@ -4779,10 +4779,10 @@ class TestMemorySettleBarrier:
             return val
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
-            caplog.at_level(logging.DEBUG, logger="omlx.engine_pool"),
+            caplog.at_level(logging.DEBUG, logger="sumire.engine_pool"),
         ):
             mock_mx.get_active_memory = rising_gauge
             mock_mx.synchronize = MagicMock()
@@ -4827,9 +4827,9 @@ class TestMemorySettleBarrier:
         )
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = MagicMock(
@@ -4853,11 +4853,11 @@ class TestMemorySettleBarrier:
         )
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
             patch("asyncio.sleep", new_callable=AsyncMock),
-            patch("omlx.utils.fatal.fatal_exit", side_effect=SystemExit) as fatal_exit,
+            patch("sumire.utils.fatal.fatal_exit", side_effect=SystemExit) as fatal_exit,
         ):
             mock_mx.get_active_memory = MagicMock(return_value=0)
             mock_mx.synchronize = MagicMock(side_effect=[sub_ignored])
@@ -5206,7 +5206,7 @@ class TestEnginePoolInUseLease:
     @pytest.mark.asyncio
     async def test_get_engine_rejects_loaded_llm_without_tokenizer(self):
         """A stale/half-loaded LLM engine must not reach chat tokenization."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         pool = _make_pool(ceiling=0)
         engine = BatchedEngine.__new__(BatchedEngine)
@@ -5226,7 +5226,7 @@ class TestResetActivityTracking:
 
     @staticmethod
     def _engine():
-        from omlx.engine.base import BaseNonStreamingEngine
+        from sumire.engine.base import BaseNonStreamingEngine
 
         class DummyEngine(BaseNonStreamingEngine):
             @property
@@ -5282,8 +5282,8 @@ class TestResetActivityTracking:
         pool._current_model_memory = entry.estimated_size
 
         with (
-            patch("omlx.engine_pool.mx") as mock_mx,
-            patch("omlx.engine_pool.get_mlx_executor", return_value=None),
+            patch("sumire.engine_pool.mx") as mock_mx,
+            patch("sumire.engine_pool.get_mlx_executor", return_value=None),
             patch("asyncio.sleep", new_callable=AsyncMock),
         ):
             mock_mx.get_active_memory = MagicMock(return_value=0)
@@ -5325,20 +5325,20 @@ class TestFailedLoadReclaim:
         try:
             with (
                 patch(
-                    "omlx.engine_pool.mx.get_active_memory",
+                    "sumire.engine_pool.mx.get_active_memory",
                     side_effect=_fake_active,
                 ),
-                patch("omlx.engine_pool.mx.synchronize"),
+                patch("sumire.engine_pool.mx.synchronize"),
                 patch(
-                    "omlx.engine_pool.mx.clear_cache",
+                    "sumire.engine_pool.mx.clear_cache",
                     side_effect=_drop_on_clear,
                 ),
-                patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+                patch("sumire.engine_pool.get_phys_footprint", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_mlx_executor", return_value=executor
+                    "sumire.engine_pool.get_mlx_executor", return_value=executor
                 ),
                 patch(
-                    "omlx.engine_pool.asyncio.sleep",
+                    "sumire.engine_pool.asyncio.sleep",
                     new=AsyncMock(return_value=None),
                 ),
             ):
@@ -5362,19 +5362,19 @@ class TestFailedLoadReclaim:
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         try:
             with (
-                patch("omlx.engine_pool.gc"),
+                patch("sumire.engine_pool.gc"),
                 patch(
-                    "omlx.engine_pool.mx.get_active_memory",
+                    "sumire.engine_pool.mx.get_active_memory",
                     return_value=80 * 1024**3,
                 ),
-                patch("omlx.engine_pool.mx.synchronize"),
-                patch("omlx.engine_pool.mx.clear_cache"),
-                patch("omlx.engine_pool.get_phys_footprint", return_value=0),
+                patch("sumire.engine_pool.mx.synchronize"),
+                patch("sumire.engine_pool.mx.clear_cache"),
+                patch("sumire.engine_pool.get_phys_footprint", return_value=0),
                 patch(
-                    "omlx.engine_pool.get_mlx_executor", return_value=executor
+                    "sumire.engine_pool.get_mlx_executor", return_value=executor
                 ),
                 patch(
-                    "omlx.engine_pool.asyncio.sleep",
+                    "sumire.engine_pool.asyncio.sleep",
                     new=AsyncMock(return_value=None),
                 ),
             ):
@@ -5396,7 +5396,7 @@ class TestFailedLoadReclaim:
         failing_engine.stop = AsyncMock()
 
         with (
-            patch("omlx.engine_pool.BatchedEngine", return_value=failing_engine),
+            patch("sumire.engine_pool.BatchedEngine", return_value=failing_engine),
             patch.object(pool, "_schedule_failed_load_reclaim") as scheduled,
             pytest.raises(ModelUnavailableError),
         ):
@@ -5422,7 +5422,7 @@ class TestSchedulerConfigModelId:
         mock_engine.start = AsyncMock()
 
         with patch(
-            "omlx.engine_pool.BatchedEngine",
+            "sumire.engine_pool.BatchedEngine",
             return_value=mock_engine,
         ):
             await pool.get_engine("model-a")
@@ -5459,7 +5459,7 @@ class TestLoadRefusalNamesBindingCeiling:
     to raise `iogpu.wired_limit_mb`, and neither touches the dynamic
     ceiling that was actually binding. The user lowered the tier (which
     shrinks the ceiling further), raised the sysctl, and eventually
-    deleted `~/.omlx`.
+    deleted `~/\.omlx`.
     """
 
     def _pool_with_enforcer(
@@ -5483,7 +5483,7 @@ class TestLoadRefusalNamesBindingCeiling:
         )
 
         with (
-            patch("omlx.engine_pool._ADMISSION_CEILING_RECHECK_S", 0),
+            patch("sumire.engine_pool._ADMISSION_CEILING_RECHECK_S", 0),
             pytest.raises(ModelTooLargeError) as exc_info,
         ):
             asyncio.run(pool.get_engine("model-a"))
@@ -5549,10 +5549,10 @@ class TestLoadRefusalNamesBindingCeiling:
         mock_engine.start = AsyncMock()
 
         with (
-            patch("omlx.engine_pool._ADMISSION_CEILING_RECHECK_S", 0),
-            patch("omlx.engine_pool.BatchedEngine", return_value=mock_engine),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=2000),
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool._ADMISSION_CEILING_RECHECK_S", 0),
+            patch("sumire.engine_pool.BatchedEngine", return_value=mock_engine),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=2000),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
             pytest.raises(InsufficientMemoryError) as exc_info,
         ):
             await pool.get_engine("model-a")
@@ -5582,9 +5582,9 @@ class TestLoadRefusalNamesBindingCeiling:
             pass
 
         with (
-            patch("omlx.engine_pool._ADMISSION_CEILING_RECHECK_S", 0),
-            patch("omlx.engine_pool.get_phys_footprint", return_value=0),
-            patch("omlx.engine_pool.mx.get_active_memory", return_value=0),
+            patch("sumire.engine_pool._ADMISSION_CEILING_RECHECK_S", 0),
+            patch("sumire.engine_pool.get_phys_footprint", return_value=0),
+            patch("sumire.engine_pool.mx.get_active_memory", return_value=0),
             patch.object(pool, "_load_engine", AsyncMock(side_effect=_Admitted)),
             pytest.raises(_Admitted),
         ):
@@ -5602,8 +5602,8 @@ class TestLoadRefusalNamesBindingCeiling:
 def test_qwen4_moe_savings_precede_ple_force_decision(
     tmp_path, ple_enabled, ceiling, expected, forced
 ):
-    from omlx.model_settings import ModelSettings
-    from omlx.patches.mlx_vlm_qwen4_exp_compat.residency import (
+    from sumire.model_settings import ModelSettings
+    from sumire.patches.mlx_vlm_qwen4_exp_compat.residency import (
         Qwen4ExpResidencyEstimate,
     )
 
@@ -5630,12 +5630,12 @@ def test_qwen4_moe_savings_precede_ple_force_decision(
     pool = _make_pool(ceiling=ceiling)
     with (
         patch(
-            "omlx.patches.mlx_vlm_qwen4_exp_compat.residency."
+            "sumire.patches.mlx_vlm_qwen4_exp_compat.residency."
             "qwen4_exp_residency_estimate",
             return_value=estimate,
         ),
         patch(
-            "omlx.patches.moe_expert_offload.estimate_offload_admission_bytes",
+            "sumire.patches.moe_expert_offload.estimate_offload_admission_bytes",
             side_effect=lambda path, size, fraction, **kw: size - 400,
         ),
     ):
@@ -5652,8 +5652,8 @@ def test_qwen4_ple_resident_load_must_leave_room_to_serve(tmp_path, headroom, fo
     mmap wins when it fits that line; the checkpoint is the footprint."""
     from types import SimpleNamespace
 
-    from omlx.model_settings import ModelSettings
-    from omlx.patches.mlx_vlm_qwen4_exp_compat.residency import (
+    from sumire.model_settings import ModelSettings
+    from sumire.patches.mlx_vlm_qwen4_exp_compat.residency import (
         Qwen4ExpResidencyEstimate,
     )
 
@@ -5679,7 +5679,7 @@ def test_qwen4_ple_resident_load_must_leave_room_to_serve(tmp_path, headroom, fo
             _prefill_headroom_safety=headroom
         )
     with patch(
-        "omlx.patches.mlx_vlm_qwen4_exp_compat.residency."
+        "sumire.patches.mlx_vlm_qwen4_exp_compat.residency."
         "qwen4_exp_residency_estimate",
         return_value=estimate,
     ):
@@ -5693,8 +5693,8 @@ def test_qwen4_ple_resident_load_must_leave_room_to_serve(tmp_path, headroom, fo
 @pytest.mark.parametrize("mtp_enabled", [False, True])
 def test_qwen4_ple_admission_keeps_native_mtp_head_resident(tmp_path, mtp_enabled):
     """Lightning MTP + expert offload: the head is priced as resident."""
-    from omlx.model_settings import ModelSettings
-    from omlx.patches.mlx_vlm_qwen4_exp_compat.residency import (
+    from sumire.model_settings import ModelSettings
+    from sumire.patches.mlx_vlm_qwen4_exp_compat.residency import (
         Qwen4ExpResidencyEstimate,
     )
 
@@ -5728,12 +5728,12 @@ def test_qwen4_ple_admission_keeps_native_mtp_head_resident(tmp_path, mtp_enable
     pool = _make_pool(ceiling=10_000)
     with (
         patch(
-            "omlx.patches.mlx_vlm_qwen4_exp_compat.residency."
+            "sumire.patches.mlx_vlm_qwen4_exp_compat.residency."
             "qwen4_exp_residency_estimate",
             return_value=estimate,
         ),
         patch(
-            "omlx.patches.moe_expert_offload.estimate_offload_admission_bytes",
+            "sumire.patches.moe_expert_offload.estimate_offload_admission_bytes",
             side_effect=fake_estimate,
         ),
     ):
@@ -5921,9 +5921,9 @@ async def test_get_engine_waits_for_teardown_in_progress(small_mock_model_dir):
     engine = MagicMock()
     engine.start = AsyncMock()
     with (
-        patch("omlx.engine_pool.mx") as mock_mx,
-        patch("omlx.engine_pool.get_phys_footprint", return_value=0),
-        patch("omlx.engine_pool.BatchedEngine", return_value=engine),
+        patch("sumire.engine_pool.mx") as mock_mx,
+        patch("sumire.engine_pool.get_phys_footprint", return_value=0),
+        patch("sumire.engine_pool.BatchedEngine", return_value=engine),
     ):
         mock_mx.get_active_memory.return_value = 0
         unload = asyncio.create_task(pool._unload_engine("model-a"))

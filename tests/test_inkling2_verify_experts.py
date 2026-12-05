@@ -10,11 +10,11 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from omlx.custom_kernels.nax import is_nax_available
-from omlx.custom_kernels.quant_matmul import fast
-from omlx.patches.inkling2 import expert_mma, verify_experts
-from omlx.patches.inkling2 import model as inkling2
-from omlx.patches.qwen35_verify_qmm import set_verify_qmm_armed
+from sumire.custom_kernels.nax import is_nax_available
+from sumire.custom_kernels.quant_matmul import fast
+from sumire.patches.inkling2 import expert_mma, verify_experts
+from sumire.patches.inkling2 import model as inkling2
+from sumire.patches.qwen35_verify_qmm import set_verify_qmm_armed
 
 pytestmark = pytest.mark.skipif(not mx.metal.is_available(), reason="requires Metal")
 

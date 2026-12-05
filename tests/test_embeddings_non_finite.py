@@ -10,9 +10,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from omlx.api.embedding_utils import find_non_finite_embeddings
-from omlx.models.embedding import EmbeddingOutput
-from omlx.server import ServerState, app
+from sumire.api.embedding_utils import find_non_finite_embeddings
+from sumire.models.embedding import EmbeddingOutput
+from sumire.server import ServerState, app
 
 
 def test_find_non_finite_embeddings_reports_bad_items_only():
@@ -61,13 +61,13 @@ def _post_embeddings(
 
     state = ServerState()
     with (
-        patch("omlx.server._JSON_KEEPALIVE_GRACE_S", 0 if keepalive else 2),
-        patch("omlx.server._server_state", state),
-        patch("omlx.server.get_embedding_engine", AsyncMock(return_value=engine)),
-        patch("omlx.server.acquire_embedding_engine", _acquire),
-        patch("omlx.server.get_embedding_max_length", return_value=512),
-        patch("omlx.server.resolve_model_id", return_value="emb"),
-        patch("omlx.server.get_server_metrics", return_value=MagicMock()),
+        patch("sumire.server._JSON_KEEPALIVE_GRACE_S", 0 if keepalive else 2),
+        patch("sumire.server._server_state", state),
+        patch("sumire.server.get_embedding_engine", AsyncMock(return_value=engine)),
+        patch("sumire.server.acquire_embedding_engine", _acquire),
+        patch("sumire.server.get_embedding_max_length", return_value=512),
+        patch("sumire.server.resolve_model_id", return_value="emb"),
+        patch("sumire.server.get_server_metrics", return_value=MagicMock()),
     ):
         client = TestClient(app)
         return client.post(

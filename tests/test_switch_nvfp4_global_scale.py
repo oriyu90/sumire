@@ -10,17 +10,17 @@ import pytest
 from mlx.utils import tree_flatten
 from mlx_vlm.quantization.nvfp4 import replace_scaled_quantized_linears
 
-import omlx.patches.m5_gather_qmm as m5
-from omlx.patches.deepseek_v4.switch_layers import (
+import sumire.patches.m5_gather_qmm as m5
+from sumire.patches.deepseek_v4.switch_layers import (
     NVFP4_GLOBAL_SCALE,
     SwitchGLU,
     install_nvfp4_global_scales,
 )
-from omlx.patches.mlx_vlm_glm5_next_compat import (
+from sumire.patches.mlx_vlm_glm5_next_compat import (
     apply_mlx_vlm_glm5_next_compat_patch,
 )
-from omlx.patches.mlx_vlm_mtp import glm5_next_vlm_runtime
-from omlx.patches.moe_gate_up_fusion import (
+from sumire.patches.mlx_vlm_mtp import glm5_next_vlm_runtime
+from sumire.patches.moe_gate_up_fusion import (
     apply_switch_glu_gate_up_fusion,
     can_fuse,
 )

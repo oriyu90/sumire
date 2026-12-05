@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for omlx.exceptions module."""
+"""Tests for sumire.exceptions module."""
 
 import pytest
 
-from omlx.exceptions import (
+from sumire.exceptions import (
     # Base exception
     OMLXError,
     # Cache exceptions

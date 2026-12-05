@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from omlx import torch_runtime as runtime_module
-from omlx.admin import routes as admin_routes
-from omlx.cli import _activate_runtimes
-from omlx.settings import GlobalSettings
-from omlx.torch_runtime import (
+from sumire import torch_runtime as runtime_module
+from sumire.admin import routes as admin_routes
+from sumire.cli import _activate_runtimes
+from sumire.settings import GlobalSettings
+from sumire.torch_runtime import (
     LatestTransformers,
     TorchRuntime,
     Wheel,
@@ -130,7 +130,7 @@ def test_download_built_for_another_python_is_refused(tmp_path, monkeypatch):
 
     status = runtime.status()
     assert status["state"] == "error"
-    assert "Install omlx[transformers] with pip instead" in status["error"]
+    assert "Install sumire[transformers] with pip instead" in status["error"]
     assert not (tmp_path / "base").exists()
 
 
@@ -302,7 +302,7 @@ def test_stop_before_the_server_is_ready_is_not_a_failure(tmp_path, pypi, signum
     LatestTransformers(base).install()
     script = (
         "import os, sys, time; from pathlib import Path; "
-        "from omlx.torch_runtime import LatestTransformers; "
+        "from sumire.torch_runtime import LatestTransformers; "
         "LatestTransformers(Path(sys.argv[1])).activate(True); "
         "os.kill(os.getpid(), int(sys.argv[2])); time.sleep(30)"
     )
@@ -342,7 +342,7 @@ def test_only_a_start_that_dies_importing_transformers_switches_it_off(
 
     with listener:
         subprocess.run(
-            [sys.executable, "-m", "omlx.cli", "serve", "--base-path", str(base)]
+            [sys.executable, "-m", "sumire.cli", "serve", "--base-path", str(base)]
             + ["--host", "127.0.0.1", "--port", str(port)],
             cwd=Path(__file__).parents[1],
             capture_output=True,

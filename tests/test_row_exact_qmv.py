@@ -14,7 +14,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from omlx.patches import qwen35_verify_qmm, row_exact_gemv, row_exact_qmv
+from sumire.patches import qwen35_verify_qmm, row_exact_gemv, row_exact_qmv
 
 pytestmark = pytest.mark.skipif(not mx.metal.is_available(), reason="requires Metal")
 

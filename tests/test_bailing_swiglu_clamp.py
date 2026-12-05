@@ -11,8 +11,8 @@ import pytest
 
 mx = pytest.importorskip("mlx.core")
 
-from omlx.patches.bailing_hybrid import apply_bailing_hybrid_patch  # noqa: E402
-from omlx.patches.bailing_hybrid.swiglu_clamp import (  # noqa: E402
+from sumire.patches.bailing_hybrid import apply_bailing_hybrid_patch  # noqa: E402
+from sumire.patches.bailing_hybrid.swiglu_clamp import (  # noqa: E402
     bind_limits,
     layer_swiglu_limit,
 )

@@ -31,19 +31,19 @@ import pytest
 from mlx_lm.models.cache import BatchKVCache, CacheList, KVCache
 from mlx_lm.tokenizer_utils import BPEStreamingDetokenizer, SPMStreamingDetokenizer
 
-import omlx.scheduler as scheduler_module
-from omlx.adapter import output_parser as output_parser_module
-from omlx.affine4 import Affine8KVCache, BatchAffine8KVCache
-from omlx.adapter.harmony import load_harmony_gpt_oss_encoding
-from omlx.cache.stats import PrefixCacheStats
-from omlx.exceptions import InvalidRequestError
-from omlx.models.vlm import VLMModelAdapter
-from omlx.patches.deepseek_v41 import output_parser as dsv41_output_parser
-from omlx.patches.deepseek_v41.cache import DeepseekV41Cache
-from omlx.patches.mlx_lm_mtp import batch_generator as bg
-from omlx.patches.specprefill import _OffsetAdjustedRoPE
-from omlx.request import Request, RequestOutput, RequestStatus, SamplingParams
-from omlx.scheduler import (
+import sumire.scheduler as scheduler_module
+from sumire.adapter import output_parser as output_parser_module
+from sumire.affine4 import Affine8KVCache, BatchAffine8KVCache
+from sumire.adapter.harmony import load_harmony_gpt_oss_encoding
+from sumire.cache.stats import PrefixCacheStats
+from sumire.exceptions import InvalidRequestError
+from sumire.models.vlm import VLMModelAdapter
+from sumire.patches.deepseek_v41 import output_parser as dsv41_output_parser
+from sumire.patches.deepseek_v41.cache import DeepseekV41Cache
+from sumire.patches.mlx_lm_mtp import batch_generator as bg
+from sumire.patches.specprefill import _OffsetAdjustedRoPE
+from sumire.request import Request, RequestOutput, RequestStatus, SamplingParams
+from sumire.scheduler import (
     Scheduler,
     SchedulerConfig,
     SchedulerOutput,
@@ -54,7 +54,7 @@ from omlx.scheduler import (
     _StoreCacheGate,
     _VLMMTPDecodeState,
 )
-from omlx.utils import metal_sync
+from sumire.utils import metal_sync
 
 
 def test_boundary_snapshot_provider_removes_failed_promotion(tmp_path):
@@ -97,7 +97,7 @@ class _ParserStopFactory:
 
 class _ParserStopSession:
     def process_token(self, token_id):
-        from omlx.adapter.output_parser import OutputParserTokenResult
+        from sumire.adapter.output_parser import OutputParserTokenResult
 
         return OutputParserTokenResult(
             stream_text="",
@@ -107,7 +107,7 @@ class _ParserStopSession:
         )
 
     def finalize(self):
-        from omlx.adapter.output_parser import OutputParserFinalizeResult
+        from sumire.adapter.output_parser import OutputParserFinalizeResult
 
         return OutputParserFinalizeResult()
 
@@ -556,7 +556,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """Exact cache hit should use (N-1) cache + last token for kickoff."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         class TrimCache:
             def __init__(self):
@@ -599,7 +599,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """Exact cache hit should fallback when any layer cannot trim."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         class NonTrimmableCache:
             pass
@@ -634,7 +634,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """Rotating cache exact hit should fallback to full prefill."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         RotatingCacheWithTrim = type(
             "RotatingKVCache",
@@ -672,7 +672,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """Reject unknown cache classes before a partial hit loses their state."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         RingSlidingKVCache = type("RingSlidingKVCache", (), {})
         mock_model.make_cache = lambda: [RingSlidingKVCache()]
@@ -705,7 +705,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """The guard must not disable prefix reuse for ordinary KVCache models."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         KVCache = type("KVCache", (), {})
         mock_model.make_cache = lambda: [KVCache()]
@@ -747,7 +747,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer, cache_class_name
     ):
         """Known non-plain cache classes must retain prefix reuse."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         mock_model.make_cache = lambda: [type(cache_class_name, (), {})()]
 
@@ -829,7 +829,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """Memory pressure should bypass optional SSD hot-cache RAM copies."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         scheduler = self._scheduler_with_mock_block_cache(
             mock_model,
@@ -868,7 +868,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """Normal state promotes while reconstructing, without a duplicate preload."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         scheduler = self._scheduler_with_mock_block_cache(
             mock_model,
@@ -906,7 +906,7 @@ class TestSchedulerAddRequest:
         self, mock_model, mock_tokenizer
     ):
         """hot_cache_only mode must keep RAM hot-cache behavior unchanged."""
-        from omlx.cache.paged_cache import BlockTable
+        from sumire.cache.paged_cache import BlockTable
 
         scheduler = self._scheduler_with_mock_block_cache(
             mock_model,
@@ -1503,7 +1503,7 @@ class TestSchedulerAddRequest:
         scheduler.paged_cache_manager = MagicMock()
         scheduler.paged_cache_manager.get_block_table.return_value = None
 
-        with patch("omlx.scheduler._safe_sync_stream"):
+        with patch("sumire.scheduler._safe_sync_stream"):
             scheduler._async_store_cache_worker(
                 "req-store",
                 [1, 2, 3, 4],
@@ -1539,7 +1539,7 @@ class TestSchedulerAddRequest:
         table = SimpleNamespace(block_ids=[3, 4])
         scheduler.paged_cache_manager.get_block_table.return_value = table
 
-        with patch("omlx.scheduler._safe_sync_stream"), pytest.raises(
+        with patch("sumire.scheduler._safe_sync_stream"), pytest.raises(
             OSError, match="disk full"
         ):
             scheduler._async_store_cache_worker(
@@ -1566,7 +1566,7 @@ class TestSchedulerAddRequest:
             None, "req-store", [], {}, tail_terminal_token_count=4
         )
 
-        with patch("omlx.scheduler._safe_sync_stream"):
+        with patch("sumire.scheduler._safe_sync_stream"):
             scheduler._async_store_cache_worker(
                 "req-store", [1, 2, 3, 4], [], None, provider, None, None, None
             )
@@ -1919,7 +1919,7 @@ class TestSchedulerAbortRequest:
         scheduler.requests["req-abort-clear"] = request
         scheduler.running["req-abort-clear"] = request
 
-        with patch("omlx.scheduler.mx") as mock_mx:
+        with patch("sumire.scheduler.mx") as mock_mx:
             assert scheduler._do_abort_request("req-abort-clear") is True
             # Not cleared immediately -- deferred to avoid the IOKit race.
             mock_mx.clear_cache.assert_not_called()
@@ -1994,7 +1994,7 @@ class TestPrefillAbortInterrupt:
         self, mock_model, mock_tokenizer
     ):
         """Aborted external prefill must clear transients before unwinding."""
-        from omlx.scheduler import _PrefillAbortedError
+        from sumire.scheduler import _PrefillAbortedError
 
         scheduler = Scheduler(
             model=mock_model,
@@ -2060,7 +2060,7 @@ class TestPrefillAbortInterrupt:
         self, mock_model, mock_tokenizer
     ):
         """_PrefillAbortedError in step() resets batch_generator to None."""
-        from omlx.scheduler import _PrefillAbortedError
+        from sumire.scheduler import _PrefillAbortedError
 
         scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
         scheduler.batch_generator = MagicMock()
@@ -2353,14 +2353,14 @@ class TestSchedulerStatistics:
         self, mock_model, mock_tokenizer, offload
     ):
         """On a 24 GB host without NAX, the wide qwen4 step needs offload."""
-        from omlx.custom_kernels.attention import fast
+        from sumire.custom_kernels.attention import fast
 
         mock_model.config.model_type = "qwen4_exp_text"
         with (
             patch.object(fast, "is_native_available", return_value=True),
             patch.object(fast, "has_symbol", return_value=True),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=False),
-            patch("omlx.settings.get_system_memory", return_value=24 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=False),
+            patch("sumire.settings.get_system_memory", return_value=24 * 1024**3),
         ):
             scheduler = Scheduler(
                 model=mock_model,
@@ -2635,7 +2635,7 @@ class TestSchedulerReset:
         reset_thread = threading.Thread(target=run_reset)
         try:
             with patch(
-                "omlx.scheduler.concurrent.futures.wait",
+                "sumire.scheduler.concurrent.futures.wait",
                 side_effect=wait_at_barrier,
             ):
                 reset_thread.start()
@@ -2673,7 +2673,7 @@ class TestSchedulerReset:
 
         with (
             patch("concurrent.futures.wait", return_value=(set(), {future})),
-            patch("omlx.scheduler.fatal_exit", side_effect=SystemExit) as fatal,
+            patch("sumire.scheduler.fatal_exit", side_effect=SystemExit) as fatal,
             pytest.raises(SystemExit),
         ):
             scheduler.reset()
@@ -2773,7 +2773,7 @@ class TestSchedulerReset:
 
         with (
             patch("concurrent.futures.wait", return_value=(set(), {future})),
-            patch("omlx.scheduler.fatal_exit", side_effect=SystemExit) as fatal,
+            patch("sumire.scheduler.fatal_exit", side_effect=SystemExit) as fatal,
             pytest.raises(SystemExit),
         ):
             scheduler.shutdown()
@@ -3070,7 +3070,7 @@ class TestSyncAndClearCache:
         swallow that RuntimeError and still drain the default stream + clear
         the cache.
         """
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         calls = []
 
@@ -3130,7 +3130,7 @@ class TestSyncAndClearCache:
 
     @pytest.mark.parametrize("stage", ["generation", "default", "clear"])
     def test_terminal_gpu_error_exits_before_further_cleanup(self, stage):
-        from omlx.utils import metal_sync
+        from sumire.utils import metal_sync
 
         error = RuntimeError(
             "[METAL] Command buffer execution failed: "
@@ -3148,7 +3148,7 @@ class TestSyncAndClearCache:
                 "clear_cache",
                 side_effect=error if stage == "clear" else None,
             ) as clear,
-            patch("omlx.utils.fatal.fatal_exit", side_effect=SystemExit) as fatal,
+            patch("sumire.utils.fatal.fatal_exit", side_effect=SystemExit) as fatal,
             pytest.raises(SystemExit),
         ):
             metal_sync._sync_and_clear_cache()
@@ -3157,7 +3157,7 @@ class TestSyncAndClearCache:
 
     def test_propagates_default_stream_error(self):
         """Errors on the default stream sync are not swallowed."""
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         def dispatch(*args, **kwargs):
             if not args:
@@ -3195,7 +3195,7 @@ class TestStoreCacheWorkerSync:
         path now routes through this helper so the regression has a
         single chokepoint to assert against.
         """
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         calls = []
 
@@ -3220,7 +3220,7 @@ class TestStoreCacheWorkerSync:
         condition means there is no in-flight gpu:2 work to drain, so
         it is safe to continue.
         """
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         def fake_sync(*args, **kwargs):
             raise RuntimeError("There is no Stream(gpu, 2) in current thread.")
@@ -3230,7 +3230,7 @@ class TestStoreCacheWorkerSync:
 
     def test_safe_sync_propagates_other_runtime_errors(self):
         """Real GPU errors must not be silently swallowed."""
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         def fake_sync(*args, **kwargs):
             raise RuntimeError("Metal command buffer execution failed")
@@ -3521,7 +3521,7 @@ class TestSchedulerBoundarySnapshots:
         scheduler.running[request.request_id] = request
         scheduler.requests[request.request_id] = request
 
-        with caplog.at_level("DEBUG", logger="omlx.scheduler"):
+        with caplog.at_level("DEBUG", logger="sumire.scheduler"):
             scheduler._cleanup_finished({request.request_id})
 
         scheduler.block_aware_cache.store_cache.assert_not_called()
@@ -3576,7 +3576,7 @@ class TestSchedulerBoundarySnapshots:
         scheduler.requests[request.request_id] = request
         scheduler._boundary_cache_snapshots[request.request_id] = {32768: None}
 
-        with caplog.at_level("INFO", logger="omlx.scheduler"):
+        with caplog.at_level("INFO", logger="sumire.scheduler"):
             scheduler._cleanup_finished({request.request_id})
 
         scheduler.block_aware_cache.store_cache.assert_not_called()
@@ -3962,7 +3962,7 @@ class TestSchedulerBoundarySnapshots:
         self, mock_model, mock_tokenizer
     ):
         """Intermediate boundary snapshot arrays are materialized on engine thread."""
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         config = SchedulerConfig(paged_cache_block_size=4)
         scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer, config=config)
@@ -4036,7 +4036,7 @@ class TestSchedulerBoundarySnapshots:
         request.num_prompt_tokens = 2
         request.output_token_ids = [3, 4]  # Total = 4 (boundary)
 
-        with patch("omlx.scheduler.mx") as mock_mx:
+        with patch("sumire.scheduler.mx") as mock_mx:
             scheduler._maybe_capture_boundary_snapshot(request, 42)
             mock_mx.synchronize.assert_called()
             mock_mx.stream.assert_called()
@@ -4069,7 +4069,7 @@ class TestSchedulerBoundarySnapshots:
         scheduler.running["req-cleanup-sync"] = request
         scheduler.requests["req-cleanup-sync"] = request
 
-        with patch("omlx.scheduler.mx") as mock_mx:
+        with patch("sumire.scheduler.mx") as mock_mx:
             scheduler._cleanup_finished({"req-cleanup-sync"})
             mock_mx.synchronize.assert_called()
             mock_mx.stream.assert_called()
@@ -4188,7 +4188,7 @@ class TestSchedulerBoundarySnapshots:
 
         RotatingStub = type("RotatingKVCache", (), {})
         snapshot_cache = [RotatingStub()]
-        with patch("omlx.scheduler._mtp_priming.capture_tail_boundary") as capture:
+        with patch("sumire.scheduler._mtp_priming.capture_tail_boundary") as capture:
             scheduler._emit_prefill_tail_snapshot(request, snapshot_cache, 3)
         capture.assert_called_once_with(mock_model, request.request_id, 3)
         # Other sources stay on the grid.
@@ -4421,8 +4421,8 @@ class TestSchedulerRotatingBlockAlignment:
     def test_mimo_prefill_floor(self, mock_tokenizer, memory_gb, nax, fused, expected):
         scheduler = self._mimo_scheduler(mock_tokenizer)
         with (
-            patch("omlx.settings.get_system_memory", return_value=memory_gb * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=nax),
+            patch("sumire.settings.get_system_memory", return_value=memory_gb * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=nax),
             patch.object(
                 scheduler_module, "_mimo_fused_full_attention", return_value=fused
             ),
@@ -4536,7 +4536,7 @@ class TestSchedulerRotatingBlockAlignment:
         scheduler.running["req-clear-cache"] = request
         scheduler.requests["req-clear-cache"] = request
 
-        with patch("omlx.scheduler.mx") as mock_mx:
+        with patch("sumire.scheduler.mx") as mock_mx:
             scheduler._cleanup_finished({"req-clear-cache"})
             # Should NOT clear immediately — deferred to avoid IOKit race
             mock_mx.clear_cache.assert_not_called()
@@ -4577,7 +4577,7 @@ class TestSchedulerRotatingBlockAlignment:
             patch.object(scheduler_module, "_mx_buffer_access_lock", lock),
             patch.object(mx, "get_cache_memory", return_value=8 * gib),
             patch(
-                "omlx.scheduler._sync_and_clear_cache",
+                "sumire.scheduler._sync_and_clear_cache",
                 side_effect=lambda *args: order.append("clear"),
             ),
         ):
@@ -4591,7 +4591,7 @@ class TestSchedulerRotatingBlockAlignment:
         """_cleanup_finished must not schedule deferred clear when no requests finished."""
         scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
 
-        with patch("omlx.scheduler.mx") as mock_mx:
+        with patch("sumire.scheduler.mx") as mock_mx:
             scheduler._cleanup_finished(set())
             mock_mx.clear_cache.assert_not_called()
             assert scheduler._deferred_clear_at is None
@@ -4621,7 +4621,7 @@ class TestSchedulerRotatingBlockAlignment:
         scheduler.running["req-concurrent-1"] = req1
         scheduler.requests["req-concurrent-1"] = req1
 
-        with patch("omlx.scheduler.mx"):
+        with patch("sumire.scheduler.mx"):
             scheduler._cleanup_finished({"req-concurrent-1"})
         first_target = scheduler._deferred_clear_at
         assert first_target == scheduler._step_counter + Scheduler._DEFERRED_CLEAR_DELAY
@@ -4641,7 +4641,7 @@ class TestSchedulerRotatingBlockAlignment:
         scheduler.running["req-concurrent-2"] = req2
         scheduler.requests["req-concurrent-2"] = req2
 
-        with patch("omlx.scheduler.mx"):
+        with patch("sumire.scheduler.mx"):
             scheduler._cleanup_finished({"req-concurrent-2"})
 
         # Target must be extended to cover the second completion's full window
@@ -4718,8 +4718,8 @@ class TestSchedulerArraysCacheBlockAlignment:
         self, mock_tokenizer, tmp_path, model_type, expected
     ):
         with (
-            patch("omlx.settings.get_system_memory", return_value=64 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=False),
+            patch("sumire.settings.get_system_memory", return_value=64 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=False),
         ):
             scheduler = Scheduler(
                 model=self._hybrid_model(model_type),
@@ -4743,14 +4743,14 @@ class TestSchedulerArraysCacheBlockAlignment:
         self, mock_tokenizer, tmp_path, model_type
     ):
         with (
-            patch("omlx.settings.get_system_memory", return_value=256 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=False),
+            patch("sumire.settings.get_system_memory", return_value=256 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=False),
             patch(
-                "omlx.custom_kernels.attention.fast.is_native_available",
+                "sumire.custom_kernels.attention.fast.is_native_available",
                 return_value=True,
             ),
             patch(
-                "omlx.custom_kernels.attention.fast.has_symbol",
+                "sumire.custom_kernels.attention.fast.has_symbol",
                 return_value=True,
             ),
         ):
@@ -4782,19 +4782,19 @@ class TestSchedulerArraysCacheBlockAlignment:
         fake = SimpleNamespace(nax_sparse_mla_available=lambda: nax_sparse_mla)
         with (
             patch.dict(
-                sys.modules, {"omlx.patches.glm_moe_dsa.sparse_mla_nax": fake}
+                sys.modules, {"sumire.patches.glm_moe_dsa.sparse_mla_nax": fake}
             ),
             patch(
-                "omlx.settings.get_system_memory",
+                "sumire.settings.get_system_memory",
                 return_value=memory_gb * 1024**3,
             ),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=True),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=True),
             patch(
-                "omlx.custom_kernels.attention.fast.is_native_available",
+                "sumire.custom_kernels.attention.fast.is_native_available",
                 return_value=True,
             ),
             patch(
-                "omlx.custom_kernels.attention.fast.has_symbol",
+                "sumire.custom_kernels.attention.fast.has_symbol",
                 return_value=True,
             ),
         ):
@@ -4829,14 +4829,14 @@ class TestSchedulerArraysCacheBlockAlignment:
         symbol_available,
     ):
         with (
-            patch("omlx.settings.get_system_memory", return_value=256 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=False),
+            patch("sumire.settings.get_system_memory", return_value=256 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=False),
             patch(
-                "omlx.custom_kernels.attention.fast.is_native_available",
+                "sumire.custom_kernels.attention.fast.is_native_available",
                 return_value=native_available,
             ),
             patch(
-                "omlx.custom_kernels.attention.fast.has_symbol",
+                "sumire.custom_kernels.attention.fast.has_symbol",
                 return_value=symbol_available,
             ),
         ):
@@ -4861,14 +4861,14 @@ class TestSchedulerArraysCacheBlockAlignment:
         self, mock_tokenizer, tmp_path, paged
     ):
         with (
-            patch("omlx.settings.get_system_memory", return_value=128 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=True),
+            patch("sumire.settings.get_system_memory", return_value=128 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=True),
             patch(
-                "omlx.custom_kernels.attention.fast.is_native_available",
+                "sumire.custom_kernels.attention.fast.is_native_available",
                 return_value=True,
             ),
             patch(
-                "omlx.custom_kernels.attention.fast.has_symbol",
+                "sumire.custom_kernels.attention.fast.has_symbol",
                 return_value=True,
             ),
         ):
@@ -4913,14 +4913,14 @@ class TestSchedulerArraysCacheBlockAlignment:
         model.prefetch_ple = lambda next_ids, current_ids: None
         model.ple_gathers_ahead = lambda: True
         with (
-            patch("omlx.settings.get_system_memory", return_value=128 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=True),
+            patch("sumire.settings.get_system_memory", return_value=128 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=True),
             patch(
-                "omlx.custom_kernels.attention.fast.is_native_available",
+                "sumire.custom_kernels.attention.fast.is_native_available",
                 return_value=True,
             ),
             patch(
-                "omlx.custom_kernels.attention.fast.has_symbol",
+                "sumire.custom_kernels.attention.fast.has_symbol",
                 return_value=True,
             ),
         ):
@@ -4940,8 +4940,8 @@ class TestSchedulerArraysCacheBlockAlignment:
 
     def test_qwen35_nax_host_keeps_2048_block(self, mock_tokenizer, tmp_path):
         with (
-            patch("omlx.settings.get_system_memory", return_value=64 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=True),
+            patch("sumire.settings.get_system_memory", return_value=64 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=True),
         ):
             scheduler = Scheduler(
                 model=self._hybrid_model(),
@@ -4960,7 +4960,7 @@ class TestSchedulerArraysCacheBlockAlignment:
             scheduler.shutdown()
 
     def test_qwen35_small_host_keeps_2048_block(self, mock_tokenizer, tmp_path):
-        with patch("omlx.settings.get_system_memory", return_value=32 * 1024**3):
+        with patch("sumire.settings.get_system_memory", return_value=32 * 1024**3):
             scheduler = Scheduler(
                 model=self._hybrid_model(),
                 tokenizer=mock_tokenizer,
@@ -4979,7 +4979,7 @@ class TestSchedulerArraysCacheBlockAlignment:
     def test_non_qwen_arrays_cache_keeps_2048_block(
         self, mock_tokenizer, tmp_path
     ):
-        with patch("omlx.settings.get_system_memory", return_value=64 * 1024**3):
+        with patch("sumire.settings.get_system_memory", return_value=64 * 1024**3):
             scheduler = Scheduler(
                 model=self._hybrid_model(model_type="other_hybrid"),
                 tokenizer=mock_tokenizer,
@@ -5014,8 +5014,8 @@ class TestSchedulerArraysCacheBlockAlignment:
 
     def test_explicit_larger_block_is_preserved(self, mock_tokenizer, tmp_path):
         with (
-            patch("omlx.settings.get_system_memory", return_value=64 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=False),
+            patch("sumire.settings.get_system_memory", return_value=64 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=False),
         ):
             scheduler = Scheduler(
                 model=self._hybrid_model(),
@@ -5037,8 +5037,8 @@ class TestSchedulerArraysCacheBlockAlignment:
     ):
         model = self._hybrid_model()
         with (
-            patch("omlx.settings.get_system_memory", return_value=64 * 1024**3),
-            patch("omlx.custom_kernels.nax.is_nax_available", return_value=False),
+            patch("sumire.settings.get_system_memory", return_value=64 * 1024**3),
+            patch("sumire.custom_kernels.nax.is_nax_available", return_value=False),
         ):
             scheduler = Scheduler(
                 model=model,
@@ -5087,7 +5087,7 @@ class TestPeriodicClearGating:
         clear only fires when accumulated cache memory exceeds the
         threshold (memory_limit/3 or absolute 2 GiB floor).
         """
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
         scheduler._step_counter = scheduler.config.mlx_cache_cleanup_interval
@@ -5101,7 +5101,7 @@ class TestPeriodicClearGating:
         self, mock_model, mock_tokenizer
     ):
         """Periodic clear must fire when MLX buffer pool exceeds threshold."""
-        from omlx import scheduler as sched_mod
+        from sumire import scheduler as sched_mod
 
         scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
         scheduler._step_counter = scheduler.config.mlx_cache_cleanup_interval
@@ -5133,7 +5133,7 @@ class TestPeriodicClearGating:
         self, mock_model, mock_tokenizer, monkeypatch
     ):
         """One early-grown bank at a time: the next waits for the #435-delayed clear."""
-        from omlx.patches import vlm_batch_kv_capacity as capacity
+        from sumire.patches import vlm_batch_kv_capacity as capacity
 
         monkeypatch.setattr(capacity, "_early_growth", {"allowed": False, "grown": True})
         scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
@@ -5153,7 +5153,7 @@ class TestExtractCacheStatesCacheList:
     @pytest.fixture
     def scheduler(self):
         """Create a minimal scheduler mock for testing _extract_cache_states."""
-        from omlx.scheduler import Scheduler
+        from sumire.scheduler import Scheduler
 
         mock_scheduler = MagicMock(spec=Scheduler)
         mock_scheduler.model_name = "test"
@@ -5221,7 +5221,7 @@ class TestExtractCacheStatesCacheList:
         raw_cache = [mock_cache_list]
 
         # Patch HAS_CACHE_TYPE_HANDLERS to False
-        with patch("omlx.scheduler.HAS_CACHE_TYPE_HANDLERS", False):
+        with patch("sumire.scheduler.HAS_CACHE_TYPE_HANDLERS", False):
             extracted, config = scheduler._extract_cache_states(raw_cache)
 
         # Must still have 1 extracted entry (Issue #1: no layer count mismatch)
@@ -5355,7 +5355,7 @@ class TestSchedulerSSDLayerSignature:
     ):
         from mlx_lm.models.cache import KVCache
 
-        from omlx.cache.paged_ssd_cache import (
+        from sumire.cache.paged_ssd_cache import (
             PagedSSDBlockMetadata,
             _cache_compat_signature,
         )
@@ -5444,7 +5444,7 @@ class TestSchedulerSSDLayerSignature:
         # it a silent no-op for these models, so the manager never learned
         # the TurboQuant bit depth and mixed-width blocks kept loading
         # after a turboquant_kv_bits change (#2045).
-        from omlx.cache.paged_ssd_cache import (
+        from sumire.cache.paged_ssd_cache import (
             PagedSSDBlockMetadata,
             _cache_compat_signature,
         )
@@ -5564,7 +5564,7 @@ class TestSpecPrefillCaches:
         batch_generator.insert.side_effect = insert
         try:
             with patch(
-                "omlx.specprefill.target.run_specprefill_target_prefill",
+                "sumire.specprefill.target.run_specprefill_target_prefill",
                 return_value=target_result,
             ):
                 scheduled, rejected = scheduler._schedule_waiting()
@@ -5632,7 +5632,7 @@ class TestSpecPrefillCaches:
 
         try:
             with patch(
-                "omlx.specprefill.target.run_specprefill_target_prefill",
+                "sumire.specprefill.target.run_specprefill_target_prefill",
                 side_effect=RuntimeError("sparse prefill failed mid-append"),
             ):
                 scheduled, rejected = scheduler._schedule_waiting()
@@ -5686,7 +5686,7 @@ class TestSpecPrefillCaches:
 
         try:
             with patch(
-                "omlx.specprefill.target.run_specprefill_target_prefill"
+                "sumire.specprefill.target.run_specprefill_target_prefill"
             ) as sparse_prefill:
                 scheduled, _ = scheduler._schedule_waiting()
 
@@ -5739,7 +5739,7 @@ class TestSpecPrefillCaches:
             request.prompt_token_ids = [1, 2, 3]
             request._specprefill_enabled = True
             with patch(
-                "omlx.specprefill.policy.plan_specprefill_scoring", return_value=None
+                "sumire.specprefill.policy.plan_specprefill_scoring", return_value=None
             ) as plan:
                 scheduler._try_specprefill_scoring(request)
 
@@ -5784,7 +5784,7 @@ class TestSpecPrefillCaches:
     ):
         from mlx_lm.models.cache import ArraysCache, KVCache
 
-        from omlx.cache.paged_ssd_cache import _canonicalize_layer_cache_types
+        from sumire.cache.paged_ssd_cache import _canonicalize_layer_cache_types
 
         class HybridModel:
             def __init__(self, repeats: int):
@@ -6158,8 +6158,8 @@ class TestCacheCorruptionRecovery:
             "kIOGPUCommandBufferCallbackErrorSubmissionsIgnored"
         )
         with (
-            patch("omlx.utils.metal_sync.mx.synchronize", side_effect=error),
-            patch("omlx.utils.fatal.fatal_exit", side_effect=SystemExit) as fatal,
+            patch("sumire.utils.metal_sync.mx.synchronize", side_effect=error),
+            patch("sumire.utils.fatal.fatal_exit", side_effect=SystemExit) as fatal,
             pytest.raises(SystemExit),
         ):
             scheduler.fail_all_requests()
@@ -6221,7 +6221,7 @@ class TestCacheCorruptionRecovery:
         exception types bubble up to fail_all_requests and would leave a
         phantom "PP" row on the dashboard forever (#2126).
         """
-        from omlx.prefill_progress import get_prefill_tracker
+        from sumire.prefill_progress import get_prefill_tracker
 
         scheduler = self._make_scheduler(mock_model, mock_tokenizer)
         tracker = get_prefill_tracker()
@@ -6360,7 +6360,7 @@ class TestCacheCorruptionRecovery:
         scheduler.uid_to_request_id[0] = "req-new"
         future.set_result(None)
 
-        with patch("omlx.scheduler._safe_sync_stream"):
+        with patch("sumire.scheduler._safe_sync_stream"):
             assert scheduler._drain_pending_async_removes() is True
 
         new_batch_generator.remove.assert_not_called()
@@ -6418,7 +6418,7 @@ class TestGenerationOverflowRecovery:
         scheduler = self._make_scheduler(mock_model, mock_tokenizer, count=3)
         scheduler.config.max_num_seqs = 8
 
-        with patch("omlx.scheduler._sync_and_clear_cache"):
+        with patch("sumire.scheduler._sync_and_clear_cache"):
             output = scheduler.step()
 
         assert output.outputs == []
@@ -6446,7 +6446,7 @@ class TestGenerationOverflowRecovery:
         request = next(iter(scheduler.running.values()))
         request.generation_overflow_retries = 1
 
-        with patch("omlx.scheduler._sync_and_clear_cache"):
+        with patch("sumire.scheduler._sync_and_clear_cache"):
             output = scheduler.step()
 
         assert len(output.outputs) == 1
@@ -6537,17 +6537,17 @@ class TestStoreCacheAdmissionBackpressure:
         scheduler._memory_admission_blocked_request_id = request.request_id
         scheduler._memory_admission_blocked_since = 0.0
 
-        with patch("omlx.scheduler.time.monotonic", return_value=30.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=30.0):
             scheduler._process_batch_responses(
                 [SimpleNamespace(uid=1, token=42, finish_reason=None)]
             )
-        with patch("omlx.scheduler.time.monotonic", return_value=61.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=61.0):
             scheduled, rejected = scheduler._schedule_waiting()
         assert scheduled == []
         assert rejected == []
         assert list(scheduler.waiting) == [request]
 
-        with patch("omlx.scheduler.time.monotonic", return_value=91.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=91.0):
             scheduled, rejected = scheduler._schedule_waiting()
 
         assert scheduled == []
@@ -6583,7 +6583,7 @@ class TestStoreCacheAdmissionBackpressure:
         scheduler._store_cache_admission_blocked_since = 0.0
         scheduler._ensure_batch_generator = MagicMock()
 
-        with patch("omlx.scheduler.time.monotonic", return_value=61.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=61.0):
             scheduled, rejected = scheduler._schedule_waiting()
 
         assert scheduled == []
@@ -6612,7 +6612,7 @@ class TestStoreCacheAdmissionBackpressure:
         scheduler._current_usage_bytes = MagicMock(return_value=50)
         scheduler._ensure_batch_generator = MagicMock()
 
-        with patch("omlx.scheduler.time.monotonic", return_value=0.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=0.0):
             scheduled, rejected = scheduler._schedule_waiting()
 
         assert scheduled == []
@@ -6621,7 +6621,7 @@ class TestStoreCacheAdmissionBackpressure:
 
         gate.note_done()
         scheduler._should_defer_for_cache_freshness = MagicMock(return_value=True)
-        with patch("omlx.scheduler.time.monotonic", return_value=30.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=30.0):
             scheduled, rejected = scheduler._schedule_waiting()
 
         assert scheduled == []
@@ -6631,7 +6631,7 @@ class TestStoreCacheAdmissionBackpressure:
 
         gate.note_submitted()
         scheduler._should_defer_for_cache_freshness = MagicMock(return_value=False)
-        with patch("omlx.scheduler.time.monotonic", return_value=61.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=61.0):
             scheduled, rejected = scheduler._schedule_waiting()
 
         assert scheduled == []
@@ -6768,19 +6768,19 @@ class TestStoreCacheAdmissionBackpressure:
             (2, done_request.request_id, done_future)
         )
         self._queue_request(scheduler, self._make_request("req-waiting"))
-        with patch("omlx.scheduler.time.monotonic", return_value=0.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=0.0):
             assert (
                 scheduler._memory_admission_stall_output("store_cache_backpressure")
                 is None
             )
 
         with (
-            patch("omlx.scheduler._safe_sync_stream"),
-            patch("omlx.scheduler.time.monotonic", return_value=30.0),
+            patch("sumire.scheduler._safe_sync_stream"),
+            patch("sumire.scheduler.time.monotonic", return_value=30.0),
         ):
             drained = scheduler._drain_pending_async_removes()
 
-        with patch("omlx.scheduler.time.monotonic", return_value=61.0):
+        with patch("sumire.scheduler.time.monotonic", return_value=61.0):
             assert (
                 scheduler._memory_admission_stall_output("store_cache_backpressure")
                 is None
@@ -7077,8 +7077,8 @@ class TestBatchGeneratorAllTokens:
         )
         scheduled = []
 
-        with patch("omlx.scheduler._materialize_cache_storage") as materialize:
-            with patch("omlx.scheduler._sync_and_clear_cache") as sync_clear:
+        with patch("sumire.scheduler._materialize_cache_storage") as materialize:
+            with patch("sumire.scheduler._sync_and_clear_cache") as sync_clear:
                 scheduler._insert_prefilled_request(request, state, scheduled)
 
         call_kwargs = scheduler.batch_generator.insert.call_args.kwargs
@@ -7096,7 +7096,7 @@ class TestBatchGeneratorAllTokens:
         from mlx_lm.models.cache import ArraysCache, KVCache
         from mlx_vlm.turboquant import TurboQuantKVCache
 
-        from omlx.cache.type_handlers import SizedArraysCache
+        from sumire.cache.type_handlers import SizedArraysCache
 
         scheduler = self._make_scheduler(mock_model, mock_tokenizer)
         scheduler._turboquant_kv_bits = 4.0
@@ -7138,8 +7138,8 @@ class TestBatchGeneratorAllTokens:
         )
         scheduled = []
 
-        with patch("omlx.scheduler._materialize_cache_storage") as materialize:
-            with patch("omlx.scheduler._sync_and_clear_cache") as sync_clear:
+        with patch("sumire.scheduler._materialize_cache_storage") as materialize:
+            with patch("sumire.scheduler._sync_and_clear_cache") as sync_clear:
                 scheduler._insert_prefilled_request(request, state, scheduled)
 
         call_kwargs = scheduler.batch_generator.insert.call_args.kwargs
@@ -7365,7 +7365,7 @@ class TestOutputParserSmoke:
         tool_call_end = "</｜DSML｜tool_calls>"
 
         def tool_parser(self, text: str, tools=None):
-            from omlx.patches.deepseek_v4.tool_parser_v4 import parse_tool_call
+            from sumire.patches.deepseek_v4.tool_parser_v4 import parse_tool_call
 
             return parse_tool_call(text, tools)
 
@@ -8360,7 +8360,7 @@ class TestStopStringOutputBuffer:
         stops,
         expected,
     ):
-        from omlx.patches.deepseek_v41 import output_parser
+        from sumire.patches.deepseek_v41 import output_parser
 
         scheduler = self._setup(mock_model)
         request = scheduler.running["stop-output"]
@@ -8395,7 +8395,7 @@ class TestStopStringOutputBuffer:
     def test_deepseek_v41_calls_without_outer_close(
         self, mock_model, monkeypatch, terminal_reason
     ):
-        from omlx.patches.deepseek_v41 import output_parser
+        from sumire.patches.deepseek_v41 import output_parser
 
         scheduler = self._setup(mock_model)
         request = scheduler.running["stop-output"]
@@ -8970,7 +8970,7 @@ class TestSchedulerModelIdDerivation:
     ):
         """_on_prompt_progress passes config.model_name to the tracker, not
         os.path.basename(config.model_name)."""
-        from omlx.prefill_progress import get_prefill_tracker
+        from sumire.prefill_progress import get_prefill_tracker
 
         config = SchedulerConfig(
             model_name="Jundot--Qwen3.6-35B-oQ4",
@@ -8999,7 +8999,7 @@ class TestSchedulerModelIdDerivation:
     ):
         """Tracker counts cover the uncached suffix; the stream's
         prompt_progress needs the full prompt, cache size and start time."""
-        from omlx.prefill_progress import get_prefill_tracker
+        from sumire.prefill_progress import get_prefill_tracker
 
         scheduler = Scheduler(
             model=mock_model,
@@ -9059,7 +9059,7 @@ class TestSupportsSkipLmHead:
             )
         )
         scheduler = self._scheduler_with_model(adapter)
-        with caplog.at_level("INFO", logger="omlx.scheduler"):
+        with caplog.at_level("INFO", logger="sumire.scheduler"):
             assert scheduler._supports_skip_lm_head() is expected
             assert scheduler._supports_skip_lm_head() is expected
         assert caplog.text.count("Prefill lm_head skip enabled") == int(expected)
@@ -9380,7 +9380,7 @@ def test_vlm_chunked_cache_keeps_serial_scheduler_contract():
 def test_image_prefix_cache_requires_complete_image_span(
     mock_model, mock_tokenizer, cached, truncated, expected
 ):
-    from omlx.cache.paged_cache import BlockTable
+    from sumire.cache.paged_cache import BlockTable
 
     mock_model.minimum_prefill_prefix = lambda tokens: 6
     scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
@@ -9477,7 +9477,7 @@ def test_external_prefill_keeps_full_chunks_without_snapshots(
 def test_first_image_boundary_reached_during_decode(mock_model, mock_tokenizer, on_ssd):
     from mlx_vlm.models.cache import CacheList, PoolingCache, RotatingKVCache
 
-    from omlx.patches.deepseek_v4 import apply_deepseek_v4_patch
+    from sumire.patches.deepseek_v4 import apply_deepseek_v4_patch
 
     apply_deepseek_v4_patch()
     mock_model.minimum_prefill_prefix = lambda tokens: 6

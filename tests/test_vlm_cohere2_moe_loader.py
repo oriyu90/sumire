@@ -9,12 +9,12 @@ import pytest
 
 pytest.importorskip("mlx.core")
 
-from omlx.engine import vlm as vlm_module
-from omlx.engine.vlm import (
+from sumire.engine import vlm as vlm_module
+from sumire.engine.vlm import (
     VLMBatchedEngine,
     _load_text_model_with_tokenizer_fallback,
 )
-from omlx.exceptions import InvalidRequestError
+from sumire.exceptions import InvalidRequestError
 
 
 class _FakeTokenizer:

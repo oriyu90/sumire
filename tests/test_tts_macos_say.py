@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from omlx.exceptions import ModelNotFoundError
-from omlx.settings import GlobalSettings
-from omlx.utils import macos_say
+from sumire.exceptions import ModelNotFoundError
+from sumire.settings import GlobalSettings
+from sumire.utils import macos_say
 
 _ROSTER = """Daniel (English (UK)) en_GB    # Hello! My name is Daniel.
 Zuzana              cs_CZ    # Ahoj! Já jsem Zuzana.
@@ -35,8 +35,8 @@ def _wav() -> bytes:
 
 @pytest.fixture
 def say(monkeypatch):
-    from omlx.api.audio_routes import router as audio_router
-    from omlx.server import app
+    from sumire.api.audio_routes import router as audio_router
+    from sumire.server import app
 
     if "/v1/audio/speech" not in {getattr(r, "path", "") for r in app.routes}:
         app.include_router(audio_router)
@@ -59,7 +59,7 @@ def say(monkeypatch):
     pool = MagicMock()
     pool.get_engine = AsyncMock(side_effect=ModelNotFoundError("macos-say", []))
     pool.get_status.return_value = {"models": []}
-    with patch("omlx.server._server_state") as state:
+    with patch("sumire.server._server_state") as state:
         state.engine_pool, state.global_settings = pool, gs
         state.api_key, state.settings_manager = None, None
         yield SimpleNamespace(
@@ -79,7 +79,7 @@ def test_off_by_default(say):
     say.settings.integrations.macos_say_enabled = False
     assert GlobalSettings().integrations.macos_say_enabled is False
     assert _speak(say).status_code == 404
-    with patch("omlx.server.get_max_context_window", return_value=None):
+    with patch("sumire.server.get_max_context_window", return_value=None):
         ids = [m["id"] for m in say.client.get("/v1/models").json()["data"]]
         assert "macos-say" not in ids
         say.settings.integrations.macos_say_enabled = True

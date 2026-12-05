@@ -3,8 +3,8 @@
 
 import pytest
 
-from omlx.cluster import routes
-from omlx.cluster.planner import (
+from sumire.cluster import routes
+from sumire.cluster.planner import (
     ModelLayout,
     NodeBudget,
     PlanningError,

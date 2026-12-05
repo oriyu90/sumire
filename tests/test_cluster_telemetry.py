@@ -11,15 +11,15 @@ import mlx_lm.server as mlx_server
 import pytest
 from mlx_lm.models.cache import LRUPromptCache
 
-from omlx.cluster.performance import execution_profile
-from omlx.cluster.planner import PipelineAssignment
-from omlx.cluster.telemetry import (
+from sumire.cluster.performance import execution_profile
+from sumire.cluster.planner import PipelineAssignment
+from sumire.cluster.telemetry import (
     RuntimeTelemetry,
     _python_token_id,
     _TelemetryQueue,
     install_server_telemetry,
 )
-from omlx.exceptions import PrefillMemoryExceededError
+from sumire.exceptions import PrefillMemoryExceededError
 
 
 class _Clock:
@@ -606,7 +606,7 @@ def test_stopping_the_heartbeat_ends_the_thread():
         for thread in threading.enumerate()
         if thread not in before
         and thread.is_alive()
-        and thread.name == "omlx-cluster-telemetry-heartbeat"
+        and thread.name == "sumire-cluster-telemetry-heartbeat"
     }
     assert not leaked
 
@@ -618,8 +618,8 @@ def test_the_heartbeat_advances_the_timestamp_a_peer_watchdog_reads(tmp_path):
     some other field would look identical in a mock and change nothing.
     """
 
-    from omlx.cluster.inference_worker import RuntimeMarker
-    from omlx.cluster.liveness import marker_age_seconds, read_marker
+    from sumire.cluster.inference_worker import RuntimeMarker
+    from sumire.cluster.liveness import marker_age_seconds, read_marker
 
     marker = RuntimeMarker(
         state_dir=str(tmp_path),
@@ -1044,7 +1044,7 @@ def test_rank_hot_clear_reaches_live_prompt_cache_instances(monkeypatch):
             self.entries = 0
 
     class Handler:
-        path = "/omlx/internal/cache/hot/clear"
+        path = "/sumire/internal/cache/hot/clear"
         headers = {"X-oMLX-Plan-Hash": "p" * 64}
 
         def __init__(self):

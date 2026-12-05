@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from omlx.admin.oq_manager import OQManager, QuantStatus, QuantTask
+from sumire.admin.oq_manager import OQManager, QuantStatus, QuantTask
 
 
 @pytest.fixture
@@ -375,9 +375,9 @@ class TestOQManagerAssistantCombine:
             Path(output_path).mkdir(parents=True)
 
         combine_calls = []
-        monkeypatch.setattr("omlx.oq.quantize_oq_streaming", _fake_quantize)
+        monkeypatch.setattr("sumire.oq.quantize_oq_streaming", _fake_quantize)
         monkeypatch.setattr(
-            "omlx.oq.combine_mtp_into_output",
+            "sumire.oq.combine_mtp_into_output",
             lambda out, asst: combine_calls.append((out, asst)),
         )
 
@@ -410,9 +410,9 @@ class TestOQManagerAssistantCombine:
             Path(output_path).mkdir(parents=True)
 
         legacy_calls = []
-        monkeypatch.setattr("omlx.oq.quantize_oq_streaming", _fake_quantize)
+        monkeypatch.setattr("sumire.oq.quantize_oq_streaming", _fake_quantize)
         monkeypatch.setattr(
-            "omlx.oq.combine_gemma4_assistant_mtp",
+            "sumire.oq.combine_gemma4_assistant_mtp",
             lambda out, asst: legacy_calls.append((out, asst)),
         )
 
@@ -564,9 +564,9 @@ class TestOQManagerMtpDonorCombine:
             Path(output_path).mkdir(parents=True)
 
         combine_calls = []
-        monkeypatch.setattr("omlx.oq.quantize_oq_streaming", _fake_quantize)
+        monkeypatch.setattr("sumire.oq.quantize_oq_streaming", _fake_quantize)
         monkeypatch.setattr(
-            "omlx.oq.combine_mtp_into_output",
+            "sumire.oq.combine_mtp_into_output",
             lambda out, donor_path: combine_calls.append((out, donor_path)),
         )
 
@@ -922,7 +922,7 @@ async def test_v41_preserve_ngram_table_names_output_and_reaches_export(
         calls.append(kwargs)
         Path(output_path).mkdir(parents=True)
 
-    monkeypatch.setattr("omlx.oq.quantize_oq_streaming", _fake_quantize)
+    monkeypatch.setattr("sumire.oq.quantize_oq_streaming", _fake_quantize)
     manager = OQManager(model_dirs=[str(tmp_path)])
     task = await manager.start_quantization(
         str(source), 4, enhanced=True, preserve_ngram_table=True

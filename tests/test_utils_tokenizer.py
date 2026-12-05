@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for omlx.utils.tokenizer module."""
+"""Tests for sumire.utils.tokenizer module."""
 
 import copy
 import json
@@ -16,9 +16,9 @@ from tokenizers import (
     trainers,
 )
 
-from omlx.utils import prefix_tokens
-from omlx.utils.prefix_tokens import prefix_token_cache_for
-from omlx.utils.tokenizer import (
+from sumire.utils import prefix_tokens
+from sumire.utils.prefix_tokens import prefix_token_cache_for
+from sumire.utils.tokenizer import (
     apply_qwen3_fix,
     create_streaming_detokenizer,
     get_tokenizer_config,

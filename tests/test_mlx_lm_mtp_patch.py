@@ -15,7 +15,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 from mlx.utils import tree_flatten
-from omlx.cache.type_registry import CacheTypeRegistry
+from sumire.cache.type_registry import CacheTypeRegistry
 from mlx_lm.generate_utils import BatchCounters
 from mlx_lm.generate import BatchGenerator
 from mlx_lm.models import qwen3, qwen3_5
@@ -24,27 +24,27 @@ from mlx_vlm.models.cache import BatchPoolingCache
 from mlx_vlm.speculative.drafters.dflash2.config import DFlash2Config
 from mlx_vlm.speculative.drafters.dflash2.dflash2 import DFlash2DraftModel
 
-from omlx.api.grammar import GrammarConstraintProcessor
-from omlx.model_settings import ModelSettings
-from omlx.patches import batched_decode_qmm, mlx_lm_mtp, qwen35_verify_qmm
-from omlx.patches.laguna import laguna_model
-from omlx.patches.mlx_lm_mtp import batch_generator as bg
-from omlx.patches.mlx_lm_mtp import (
+from sumire.api.grammar import GrammarConstraintProcessor
+from sumire.model_settings import ModelSettings
+from sumire.patches import batched_decode_qmm, mlx_lm_mtp, qwen35_verify_qmm
+from sumire.patches.laguna import laguna_model
+from sumire.patches.mlx_lm_mtp import batch_generator as bg
+from sumire.patches.mlx_lm_mtp import (
     batched_head,
     cache_rollback,
     fused_batch,
     qwen35_model,
 )
-from omlx.patches.mlx_lm_mtp.batch_policy import BatchPolicy
-from omlx.patches.mlx_vlm_mtp import qwen35_verify_linear
-from omlx.patches.vlm_batch_kv_capacity import apply_batch_kv_capacity_patch
-from omlx.speculative import dflash as dd
-from omlx.utils.model_loading import (
+from sumire.patches.mlx_lm_mtp.batch_policy import BatchPolicy
+from sumire.patches.mlx_vlm_mtp import qwen35_verify_linear
+from sumire.patches.vlm_batch_kv_capacity import apply_batch_kv_capacity_patch
+from sumire.speculative import dflash as dd
+from sumire.utils.model_loading import (
     _has_mtp_heads,
     _is_mtp_compatible,
     maybe_apply_pre_load_patches,
 )
-from omlx.utils.sampling import make_sampler
+from sumire.utils.sampling import make_sampler
 from test_scheduler_logits_processors import branchy_dfa, dfa_processor, forced_dfa
 
 # ---------------------------------------------------------------------------
@@ -54,7 +54,7 @@ from test_scheduler_logits_processors import branchy_dfa, dfa_processor, forced_
 
 class TestApplyOrchestrator:
     def test_apply_idempotent(self):
-        from omlx.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
+        from sumire.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
 
         first = apply_mlx_lm_mtp_patch()
         second = apply_mlx_lm_mtp_patch()
@@ -65,12 +65,12 @@ class TestApplyOrchestrator:
     def test_module_imports_without_mlx_lm(self, monkeypatch):
         """Importing the package must not fail even if mlx_lm is unavailable."""
         # Just exercise the import path; sub-modules are deferred to apply().
-        import omlx.patches.mlx_lm_mtp as mtp  # noqa: F401
+        import sumire.patches.mlx_lm_mtp as mtp  # noqa: F401
 
 
 class TestCacheRollback:
     def test_arrays_cache_gains_rollback_slot(self):
-        from omlx.patches.mlx_lm_mtp import cache_rollback
+        from sumire.patches.mlx_lm_mtp import cache_rollback
 
         applied = cache_rollback.apply()
         assert applied is True
@@ -84,7 +84,7 @@ class TestCacheRollback:
         assert cache.rollback_state is None
 
     def test_full_accept_clears_pooling_undo_chain(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _clear_rollback
+        from sumire.patches.mlx_lm_mtp.batch_generator import _clear_rollback
 
         pool = SimpleNamespace(_undo=object(), _undo_chain=True)
         container = SimpleNamespace(caches=[SimpleNamespace(caches=[pool])])
@@ -110,7 +110,7 @@ class TestMtpBoundaryCommit:
     ):
         import mlx.core as mx
 
-        from omlx.patches.mlx_lm_mtp import batch_generator as bg
+        from sumire.patches.mlx_lm_mtp import batch_generator as bg
 
         cache = SimpleNamespace(offset=emitted - 1)
         model = SimpleNamespace(_omlx_mtp_commit_align=commit_align)
@@ -282,7 +282,7 @@ class TestMtpBoundaryCommit:
         assert all(int(mx.argmax(lp).item()) == token for token, lp in drafts)
 
     def test_boundary_emit_replaces_copied_drafts(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import batch_generator as bg
+        from sumire.patches.mlx_lm_mtp import batch_generator as bg
 
         copier = SimpleNamespace(
             extend=lambda history, committed: False,
@@ -321,7 +321,7 @@ class _RecordedControlPlane:
 
 class TestClusterMtpReplay:
     def test_follower_replays_rank_zero_inputs_acceptance_and_seed(self, monkeypatch):
-        from omlx.cluster.mtp_sync import ClusterMtpSync
+        from sumire.cluster.mtp_sync import ClusterMtpSync
 
         messages = []
         leader = SimpleNamespace(
@@ -405,9 +405,9 @@ class TestQwen35Model:
     @pytest.fixture(autouse=True)
     def _apply(self):
         try:
-            from omlx.patches.mlx_lm_mtp import qwen35_model
+            from sumire.patches.mlx_lm_mtp import qwen35_model
         except ImportError:
-            pytest.skip("omlx.patches.mlx_lm_mtp not importable")
+            pytest.skip("sumire.patches.mlx_lm_mtp not importable")
         applied = qwen35_model.apply()
         if not applied:
             pytest.skip("qwen35_model patch refused to apply (likely mlx_lm absent)")
@@ -486,7 +486,7 @@ class TestQwen35Model:
 
     def test_set_mtp_active_toggles_module_flag(self):
         """The active-flag controls whether subsequent loads attach self.mtp."""
-        from omlx.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
+        from sumire.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
 
         prev = is_mtp_active()
         try:
@@ -563,9 +563,9 @@ class TestQwen35MtpNormShift:
     @pytest.fixture(autouse=True)
     def _apply(self):
         try:
-            from omlx.patches.mlx_lm_mtp import qwen35_model
+            from sumire.patches.mlx_lm_mtp import qwen35_model
         except ImportError:
-            pytest.skip("omlx.patches.mlx_lm_mtp not importable")
+            pytest.skip("sumire.patches.mlx_lm_mtp not importable")
         if not qwen35_model.apply():
             pytest.skip("qwen35_model patch refused to apply")
 
@@ -656,7 +656,7 @@ class TestQwen35MtpNormShift:
         pre-converted source records no transform at all."""
         import mlx.core as mx
 
-        from omlx.oq import _discover_sanitize_plan
+        from sumire.oq import _discover_sanitize_plan
 
         m = self._model()
 
@@ -698,12 +698,12 @@ class TestQwen35MoeSanitize:
     @pytest.fixture(autouse=True)
     def _apply(self):
         try:
-            from omlx.patches.mlx_lm_mtp import qwen35_model
+            from sumire.patches.mlx_lm_mtp import qwen35_model
         except ImportError:
-            pytest.skip("omlx.patches.mlx_lm_mtp not importable")
+            pytest.skip("sumire.patches.mlx_lm_mtp not importable")
         if not qwen35_model.apply():
             pytest.skip("qwen35_model patch refused to apply")
-        from omlx.patches.mlx_lm_mtp.qwen35_model import _patch_qwen3_5_moe
+        from sumire.patches.mlx_lm_mtp.qwen35_model import _patch_qwen3_5_moe
 
         _patch_qwen3_5_moe()
 
@@ -859,7 +859,7 @@ class TestDeepseekV4Model:
     def test_skip_when_base_patch_not_applied(self, monkeypatch):
         """deepseek_v4 MTP patch must skip cleanly if the base
         DeepSeek-V4 module hasn't been registered (= non-DeepSeek model)."""
-        from omlx.patches.mlx_lm_mtp import deepseek_v4_model
+        from sumire.patches.mlx_lm_mtp import deepseek_v4_model
 
         # Simulate the base patch not having run by removing the module.
         # No module-level _PATCHED to reset anymore — sub-patcher does its
@@ -879,13 +879,13 @@ class TestDeepseekV4Model:
         not satisfied in this environment.
         """
         try:
-            from omlx.patches.deepseek_v4 import apply_deepseek_v4_patch
+            from sumire.patches.deepseek_v4 import apply_deepseek_v4_patch
         except ImportError:
-            pytest.skip("omlx.patches.deepseek_v4 not importable")
+            pytest.skip("sumire.patches.deepseek_v4 not importable")
         if not apply_deepseek_v4_patch():
             pytest.skip("DeepSeek-V4 base patch refused to apply in this env")
 
-        from omlx.patches.mlx_lm_mtp import deepseek_v4_model
+        from sumire.patches.mlx_lm_mtp import deepseek_v4_model
 
         applied = deepseek_v4_model.apply()
         assert applied is True
@@ -904,7 +904,7 @@ class TestDeepseekV4Model:
         """DeepSeek-V4 MTP override must keep the base Metal leak fix."""
         import inspect
 
-        from omlx.patches.mlx_lm_mtp import deepseek_v4_model
+        from sumire.patches.mlx_lm_mtp import deepseek_v4_model
 
         call_source = inspect.getsource(deepseek_v4_model._patch_deepseek_v4_model_call)
         model_source = inspect.getsource(deepseek_v4_model._patch_model)
@@ -916,7 +916,7 @@ class TestDeepseekV4Model:
 class TestBatchGeneratorDispatch:
     @pytest.fixture(autouse=True)
     def _apply(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         applied = batch_generator.apply()
         if not applied:
@@ -932,7 +932,7 @@ class TestBatchGeneratorDispatch:
         """Native MTP must not read stale row slots before scheduler realignment."""
         from mlx_lm.generate import GenerationBatch
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         calls = []
         batch = SimpleNamespace(
@@ -963,7 +963,7 @@ class TestBatchGeneratorDispatch:
     def test_realign_can_make_grammar_rows_disable_batch_mtp(self, monkeypatch):
         from mlx_lm.generate import GenerationBatch
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         processor = object()
         model = SimpleNamespace(
@@ -1011,11 +1011,11 @@ class TestBatchGeneratorDispatch:
         assert batch.logits_processors == [[processor], []]
 
     def test_decode_eligibility_reads_model_instance_flag_not_global(self):
-        from omlx.patches.mlx_lm_mtp import (
+        from sumire.patches.mlx_lm_mtp import (
             is_mtp_active,
             set_mtp_active,
         )
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         model = SimpleNamespace(
             mtp=object(),
@@ -1041,7 +1041,7 @@ class TestBatchGeneratorDispatch:
             set_mtp_active(prior_active)
 
     def test_decode_marker_is_found_on_wrapped_language_model(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         inner = SimpleNamespace(_omlx_mtp_decode_enabled=True)
 
@@ -1067,11 +1067,11 @@ class TestBatchGeneratorDispatch:
         )
 
     def test_is_mtp_eligible_requires_mtp_forward_and_solo_batch(self):
-        from omlx.patches.mlx_lm_mtp import (
+        from sumire.patches.mlx_lm_mtp import (
             is_mtp_active,
             set_mtp_active,
         )
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         _is_mtp_eligible = batch_generator._is_mtp_eligible
 
@@ -1132,11 +1132,11 @@ class TestBatchGeneratorDispatch:
             set_mtp_active(prior_active)
 
     def test_singleton_activation_waits_for_batch_generator_safe_point(self):
-        from omlx.patches.mlx_lm_mtp import (
+        from sumire.patches.mlx_lm_mtp import (
             is_mtp_active,
             set_mtp_active,
         )
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _MtpModel:
             def __init__(self):
@@ -1163,8 +1163,8 @@ class TestBatchGeneratorDispatch:
             set_mtp_active(prior_active)
 
     def test_singleton_activation_blocked_after_standard_multirow_decode(self):
-        from omlx.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _MtpModel:
             def __init__(self):
@@ -1194,7 +1194,7 @@ class TestBatchGeneratorDispatch:
     def test_batch_generator_activation_safe_helper(self):
         from collections import deque
 
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _batch_generator_allows_mtp_activation,
         )
 
@@ -1224,7 +1224,7 @@ class TestBatchGeneratorDispatch:
     ):
         from collections import deque
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _FakeGenerationBatch:
             def __init__(self, size, next_size, active_state):
@@ -1367,7 +1367,7 @@ class TestBatchGeneratorDispatch:
         assert bg.completion_batch_size == 4
 
     def test_empty_generation_batch_with_stale_mtp_state_does_not_defer(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _EmptyBatch:
             _omlx_mtp_state = batch_generator._MtpState(uid=1)
@@ -1380,7 +1380,7 @@ class TestBatchGeneratorDispatch:
     def test_handoff_ready_truth_table(self):
         from collections import deque
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         def make(queue_len=1, **overrides):
             batch = SimpleNamespace(
@@ -1415,7 +1415,7 @@ class TestBatchGeneratorDispatch:
 
         from mlx_lm.generate import GenerationBatch
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         state = batch_generator._MtpState(uid=1, queue=deque([(5, None, "draft")]))
         batch = SimpleNamespace(
@@ -1459,7 +1459,7 @@ class TestBatchGeneratorDispatch:
 
         from mlx_lm.generate import GenerationBatch
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         state = batch_generator._MtpState(uid=1, queue=deque([(5, None, "draft")]))
         batch = SimpleNamespace(
@@ -1490,7 +1490,7 @@ class TestBatchGeneratorDispatch:
     def test_patched_next_counts_parked_standard_tokens(self, monkeypatch):
         from mlx_lm.generate import GenerationBatch
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         batch = SimpleNamespace(
             uids=[7],
@@ -1528,7 +1528,7 @@ class TestBatchGeneratorDispatch:
         import mlx.core as mx
         import numpy as np
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         vocab = 8
         backbone_calls = []
@@ -1758,8 +1758,8 @@ class TestBatchGeneratorDispatch:
         assert batch._omlx_mtp_park_state.tokens_remaining == 256
 
     def test_batch_eligibility_requires_safe_activation(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _MtpModel:
             _omlx_mtp_multi_request = True
@@ -1804,8 +1804,8 @@ class TestBatchGeneratorDispatch:
         # cache offsets rarely align. Activation must not require alignment:
         # each row is seeded from its own extract_cache view and steady-state
         # row cycles diverge the offsets anyway (#2150).
-        from omlx.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _Offset:
             def __init__(self, values):
@@ -1843,8 +1843,8 @@ class TestBatchGeneratorDispatch:
         # only. A batch's first decode step is always standard (MTP has not
         # activated yet), so blocking batch activation on the marker would
         # permanently lock every batch out of row-wise MTP (#2150).
-        from omlx.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import is_mtp_active, set_mtp_active
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _MtpModel:
             _omlx_mtp_multi_request = True
@@ -1884,7 +1884,7 @@ class TestBatchGeneratorDispatch:
         # A batch that shrinks back to one row with no residual left padding
         # satisfies the singleton-init invariant again, so the multirow
         # marker must lift and the surviving request regains MTP (#2150).
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _Padding:
             def __init__(self, values):
@@ -1927,7 +1927,7 @@ class TestBatchGeneratorDispatch:
         # padding on their sub-caches, not on the container. The compactness
         # check must recurse into ``.caches`` instead of skipping the layer,
         # or the marker clears without verifying anything.
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _Padding:
             def __init__(self, values):
@@ -1964,7 +1964,7 @@ class TestBatchGeneratorDispatch:
         assert compact._omlx_mtp_saw_standard_multirow_decode is False
 
     def test_mtp_state_valid_requires_single_matching_uid(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _MtpState,
             _mtp_state_valid_for_batch,
         )
@@ -1978,7 +1978,7 @@ class TestBatchGeneratorDispatch:
         assert _mtp_state_valid_for_batch(SimpleNamespace(uids=[7]), None) is False
 
     def test_drop_invalid_mtp_state_after_batch_reshape(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _MtpState,
             _drop_invalid_mtp_state,
         )
@@ -1991,7 +1991,7 @@ class TestBatchGeneratorDispatch:
         assert not hasattr(batch, "_omlx_mtp_state")
 
     def test_drop_invalid_mtp_state_keeps_matching_singleton(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _MtpState,
             _drop_invalid_mtp_state,
         )
@@ -2005,7 +2005,7 @@ class TestBatchGeneratorDispatch:
         assert batch._omlx_mtp_state is state
 
     def test_prepare_mtp_state_lazy_activates_with_current_uid(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _MtpModel:
             def __init__(self):
@@ -2032,7 +2032,7 @@ class TestBatchGeneratorDispatch:
         assert state.uid == 42
 
     def test_prepare_mtp_state_drops_stale_owner_and_reinitializes(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class _MtpModel:
             def __init__(self):
@@ -2074,7 +2074,7 @@ class TestBatchGeneratorDispatch:
         import mlx.core as mx
         import numpy as np
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         vocab = 8
 
@@ -2393,7 +2393,7 @@ class TestResolveSampler:
 
     @pytest.fixture(autouse=True)
     def _apply(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         applied = batch_generator.apply()
         if not applied:
@@ -2406,21 +2406,21 @@ class TestResolveSampler:
         )
 
     def test_returns_first_sampler_when_present(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _resolve_sampler
+        from sumire.patches.mlx_lm_mtp.batch_generator import _resolve_sampler
 
         sampler = object()
         batch = self._make_batch(samplers=[sampler])
         assert _resolve_sampler(batch) is sampler
 
     def test_skips_none_sampler_and_uses_fallback(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _resolve_sampler
+        from sumire.patches.mlx_lm_mtp.batch_generator import _resolve_sampler
 
         fallback = object()
         batch = self._make_batch(samplers=[None], fallback_sampler=fallback)
         assert _resolve_sampler(batch) is fallback
 
     def test_uses_fallback_when_samplers_empty(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _resolve_sampler
+        from sumire.patches.mlx_lm_mtp.batch_generator import _resolve_sampler
 
         fallback = object()
         batch = self._make_batch(samplers=[], fallback_sampler=fallback)
@@ -2438,7 +2438,7 @@ class TestIsGreedy:
 
     @pytest.fixture(autouse=True)
     def _apply(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         applied = batch_generator.apply()
         if not applied:
@@ -2458,34 +2458,34 @@ class TestIsGreedy:
         return SimpleNamespace()
 
     def test_greedy_when_sampler_temp_is_zero(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _is_greedy
+        from sumire.patches.mlx_lm_mtp.batch_generator import _is_greedy
 
         batch = self._make_batch(samplers=[self._make_sampler(temp=0.0)])
         assert _is_greedy(batch) is True
 
     def test_not_greedy_when_sampler_temp_is_positive(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _is_greedy
+        from sumire.patches.mlx_lm_mtp.batch_generator import _is_greedy
 
         batch = self._make_batch(samplers=[self._make_sampler(temp=0.7)])
         assert _is_greedy(batch) is False
 
     def test_greedy_when_sampler_has_no_temp_attribute(self):
         """Missing ``temp`` defaults to 0.0 → greedy."""
-        from omlx.patches.mlx_lm_mtp.batch_generator import _is_greedy
+        from sumire.patches.mlx_lm_mtp.batch_generator import _is_greedy
 
         batch = self._make_batch(samplers=[self._make_sampler_no_temp()])
         assert _is_greedy(batch) is True
 
     def test_greedy_when_sampler_is_none(self):
         """No sampler → falls back to fallback_sampler → greedy."""
-        from omlx.patches.mlx_lm_mtp.batch_generator import _is_greedy
+        from sumire.patches.mlx_lm_mtp.batch_generator import _is_greedy
 
         batch = self._make_batch(samplers=[None], fallback_sampler=None)
         assert _is_greedy(batch) is True
 
     def test_not_greedy_via_fallback_sampler(self):
         """When samplers[0] is None, the fallback sampler's temp is checked."""
-        from omlx.patches.mlx_lm_mtp.batch_generator import _is_greedy
+        from sumire.patches.mlx_lm_mtp.batch_generator import _is_greedy
 
         batch = self._make_batch(
             samplers=[None],
@@ -2522,7 +2522,7 @@ class TestMTPPatchSelfHealing:
         """Apply MTP patch, simulate dflash overwriting __call__, then re-apply
         the MTP patch — the class must end up with an n_confirmed-aware __call__
         again."""
-        from omlx.patches.mlx_lm_mtp import qwen35_model
+        from sumire.patches.mlx_lm_mtp import qwen35_model
 
         assert qwen35_model.apply()
         from mlx_lm.models.qwen3_5 import GatedDeltaNet
@@ -2558,7 +2558,7 @@ class TestMTPPatchSelfHealing:
 
     def test_decoder_layer_reapplies_after_class_overwrite(self):
         """Same scenario for DecoderLayer.__call__."""
-        from omlx.patches.mlx_lm_mtp import qwen35_model
+        from sumire.patches.mlx_lm_mtp import qwen35_model
 
         assert qwen35_model.apply()
         from mlx_lm.models.qwen3_5 import DecoderLayer
@@ -2592,7 +2592,7 @@ class TestMTPPatchSelfHealing:
         """Top-level apply_mlx_lm_mtp_patch must also re-run sub-patches when
         the underlying classes have been clobbered by another patch (dflash).
         """
-        from omlx.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
+        from sumire.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
 
         assert apply_mlx_lm_mtp_patch() is True
         from mlx_lm.models.qwen3_5 import GatedDeltaNet
@@ -2625,7 +2625,7 @@ def _fresh_qwen35_module(monkeypatch, name):
 
 def test_gated_delta_net_body_matches_stock_qk_norm(monkeypatch):
     """The MTP body must normalize q/k like the stock body it replaces."""
-    from omlx.patches.mlx_lm_mtp import qwen35_model
+    from sumire.patches.mlx_lm_mtp import qwen35_model
 
     stock = _fresh_qwen35_module(monkeypatch, "_omlx_test_qwen35_stock")
     patched = _fresh_qwen35_module(monkeypatch, "_omlx_test_qwen35_mtp")
@@ -2684,7 +2684,7 @@ class TestRestoreOrTrimAtomicity:
     layer's cache)."""
 
     def test_partial_trim_is_rolled_back_to_noop(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _restore_or_trim_caches
+        from sumire.patches.mlx_lm_mtp.batch_generator import _restore_or_trim_caches
 
         good_a = _FakeTrimmable()
         bad = _FakeTrimmable(trimmable=False)
@@ -2694,7 +2694,7 @@ class TestRestoreOrTrimAtomicity:
         assert good_b.trimmed == 0
 
     def test_all_trimmable_trims_all(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _restore_or_trim_caches
+        from sumire.patches.mlx_lm_mtp.batch_generator import _restore_or_trim_caches
 
         caches = [_FakeTrimmable(), _FakeTrimmable()]
         assert _restore_or_trim_caches(caches) is True
@@ -2723,7 +2723,7 @@ class TestRotatingCacheMtpUndo:
     def _run_equivalence(self, make_cache, num_drafts=1):
         import mlx.core as mx
 
-        from omlx.patches.mlx_lm_mtp import cache_rollback
+        from sumire.patches.mlx_lm_mtp import cache_rollback
 
         cache_rollback.apply()
         cache = make_cache()
@@ -2798,7 +2798,7 @@ class TestRotatingCacheMtpUndo:
         import mlx.core as mx
 
         from mlx_lm.models.cache import RotatingKVCache
-        from omlx.patches.mlx_lm_mtp import cache_rollback
+        from sumire.patches.mlx_lm_mtp import cache_rollback
 
         cache_rollback.apply()
         cache = RotatingKVCache(max_size=8)
@@ -2812,7 +2812,7 @@ class TestRotatingCacheMtpUndo:
         import mlx.core as mx
 
         from mlx_lm.models.cache import RotatingKVCache
-        from omlx.patches.mlx_lm_mtp import cache_rollback
+        from sumire.patches.mlx_lm_mtp import cache_rollback
 
         cache_rollback.apply()
         cache = RotatingKVCache(max_size=64)
@@ -2842,7 +2842,7 @@ class TestReversiblePerformancePark:
         )
 
     def test_cooldown_blocks_then_releases_same_uid(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         gb = self._fake_batch([7])
         assert batch_generator._mtp_common_eligible(gb)
@@ -2856,7 +2856,7 @@ class TestReversiblePerformancePark:
         assert batch_generator._mtp_common_eligible(gb)
 
     def test_cooldown_does_not_leak_to_reused_batch(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         gb = self._fake_batch([7])
         gb._omlx_mtp_park_state = batch_generator._MtpParkState(uid=7)
@@ -2866,7 +2866,7 @@ class TestReversiblePerformancePark:
         assert not hasattr(gb, "_omlx_mtp_park_state")
 
     def test_failed_probe_uses_bounded_exponential_backoff(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         park = batch_generator._MtpParkState(uid=7)
         expected = [256, 512, 1024, 2048, 4096, 4096]
@@ -2877,7 +2877,7 @@ class TestReversiblePerformancePark:
         assert actual == expected
 
     def test_active_probe_stays_eligible_during_prefill_contention(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         gb = self._fake_batch([7])
         gb._omlx_mtp_park_state = batch_generator._MtpParkState(
@@ -2892,7 +2892,7 @@ class TestReversiblePerformancePark:
         assert batch_generator._mtp_common_eligible(gb)
 
     def test_singleton_park_does_not_gate_batch_eligibility(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         gb = self._fake_batch([7, 8])
         gb._omlx_mtp_park_state = batch_generator._MtpParkState(
@@ -2905,7 +2905,7 @@ class TestReversiblePerformancePark:
         assert batch_generator._mtp_common_eligible(gb)
 
     def test_due_cooldown_marks_new_state_as_reentry_probe(self, monkeypatch):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         gb = self._fake_batch([7])
         gb._omlx_mtp_park_state = batch_generator._MtpParkState(
@@ -2927,7 +2927,7 @@ class TestReversiblePerformancePark:
         assert state.reentry_probe is True
 
     def test_existing_controller_accepts_winning_reentry_probe(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         controller = batch_generator._DepthController(3)
         controller._warmup = []
@@ -2952,7 +2952,7 @@ class TestReversiblePerformancePark:
         assert not hasattr(gb, "_omlx_mtp_park_state")
 
     def test_losing_reentry_probe_keeps_cooldown_state(self):
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         controller = batch_generator._DepthController(3)
         controller._warmup = []
@@ -2975,7 +2975,7 @@ class TestReversiblePerformancePark:
         assert gb._omlx_mtp_park_state is park
 
     def test_tax_probe_discarded_when_batch_gains_rows(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _STD_TAX_SKIP,
             _arm_std_tax_probe,
             _record_std_tax_sample,
@@ -2999,7 +2999,7 @@ def _quiet_prefill_tracker():
     """Loop-tax probes consult the process-global prefill tracker; keep
     every test in this module hermetic against activity left behind by
     other suites (or by earlier tests here)."""
-    from omlx.prefill_progress import get_prefill_tracker
+    from sumire.prefill_progress import get_prefill_tracker
 
     get_prefill_tracker().clear()
     # Batch parking verdicts outlive a cohort (per model object); a model a
@@ -3024,12 +3024,12 @@ class TestLoopTaxHygiene:
         return SimpleNamespace(model=SimpleNamespace(), uids=list(uids))
 
     def _tracker(self):
-        from omlx.prefill_progress import get_prefill_tracker
+        from sumire.prefill_progress import get_prefill_tracker
 
         return get_prefill_tracker()
 
     def _drain_probe(self, gb, std_ms=10.0):
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _STD_TAX_SAMPLES,
             _STD_TAX_SKIP,
             _record_std_tax_sample,
@@ -3039,7 +3039,7 @@ class TestLoopTaxHygiene:
             _record_std_tax_sample(gb, std_ms)
 
     def test_probe_not_armed_while_prefill_live(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
+        from sumire.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
 
         self._tracker().update("r1", 10, 100, "modelA")
         gb = self._fake_batch([7])
@@ -3047,7 +3047,7 @@ class TestLoopTaxHygiene:
         assert not hasattr(gb, "_omlx_mtp_tax_probe")
 
     def test_probe_not_armed_right_after_prefill_end(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
+        from sumire.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
 
         tracker = self._tracker()
         tracker.update("r1", 10, 100, "modelA")
@@ -3057,7 +3057,7 @@ class TestLoopTaxHygiene:
         assert not hasattr(gb, "_omlx_mtp_tax_probe")
 
     def test_probe_discarded_when_prefill_ran_during_sampling(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _STD_TAX_SAMPLES,
             _STD_TAX_SKIP,
             _arm_std_tax_probe,
@@ -3077,7 +3077,7 @@ class TestLoopTaxHygiene:
         assert not hasattr(gb.model, "_omlx_mtp_loop_tax")
 
     def test_clean_probe_still_latches_with_timestamp(self):
-        from omlx.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
+        from sumire.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
 
         gb = self._fake_batch([7])
         _arm_std_tax_probe(gb, 15.0, uid=7)
@@ -3088,9 +3088,9 @@ class TestLoopTaxHygiene:
     def test_tax_log_level_by_threshold(self, caplog):
         import logging
 
-        from omlx.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
+        from sumire.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
 
-        logger_name = "omlx.patches.mlx_lm_mtp.batch_generator"
+        logger_name = "sumire.patches.mlx_lm_mtp.batch_generator"
         with caplog.at_level(logging.INFO, logger=logger_name):
             gb = self._fake_batch([7])
             _arm_std_tax_probe(gb, 15.0, uid=7)
@@ -3111,7 +3111,7 @@ class TestLoopTaxHygiene:
     def test_effective_loop_tax_decays_toward_default(self):
         import time
 
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _STD_TAX_DECAY_S,
             _DepthController,
             _effective_loop_tax,
@@ -3136,7 +3136,7 @@ class TestLoopTaxHygiene:
         the tax and keeps exiting against the 1.15 prior."""
         import time
 
-        from omlx.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
+        from sumire.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
 
         tracker = self._tracker()
         tracker.update("own", 10, 100, "modelA")
@@ -3151,7 +3151,7 @@ class TestLoopTaxHygiene:
     def test_probe_not_armed_when_other_prefill_ran_during_the_run(self):
         import time
 
-        from omlx.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
+        from sumire.patches.mlx_lm_mtp.batch_generator import _arm_std_tax_probe
 
         run_started = time.monotonic()
         tracker = self._tracker()
@@ -3164,7 +3164,7 @@ class TestLoopTaxHygiene:
     def test_run_scoped_probe_discarded_when_prefill_starts_while_sampling(self):
         import time
 
-        from omlx.patches.mlx_lm_mtp.batch_generator import (
+        from sumire.patches.mlx_lm_mtp.batch_generator import (
             _STD_TAX_SAMPLES,
             _STD_TAX_SKIP,
             _arm_std_tax_probe,
@@ -3214,7 +3214,7 @@ class TestReconcileChunked:
         import mlx.core as mx
         import numpy as np
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         shapes = []
 
@@ -3261,7 +3261,7 @@ class TestReconcileChunked:
         from mlx_lm.generate import BatchGenerator
         from mlx_lm.models.llama import Model, ModelArgs
 
-        from omlx.patches.mlx_lm_mtp import batch_generator
+        from sumire.patches.mlx_lm_mtp import batch_generator
 
         class ProbeModel(Model):
             def __init__(self):
@@ -3330,7 +3330,7 @@ class TestReconcileChunked:
 
 def test_chain_rollback_finds_the_method_behind_the_vlm_adapter():
     """Partial rollback reaches the language model through its adapter."""
-    from omlx.patches.mlx_lm_mtp import batch_generator as bg
+    from sumire.patches.mlx_lm_mtp import batch_generator as bg
 
     calls = []
 
@@ -3615,7 +3615,7 @@ def test_batched_handoff_restores_unequal_frontiers(monkeypatch, batch_size):
 
 
 def test_batch_cost_parking_and_reentry_preserve_tokens(monkeypatch, caplog):
-    from omlx.patches.mlx_lm_mtp.batch_policy import BatchPolicy
+    from sumire.patches.mlx_lm_mtp.batch_policy import BatchPolicy
 
     standard = BatchPolicy.observe_standard
     mtp = BatchPolicy.observe_mtp
@@ -3970,7 +3970,7 @@ def test_first_token_streams_before_mtp_init(monkeypatch, limit, align, fail, se
 
 @pytest.mark.parametrize("wrong", [None, 0, 3])
 def test_block_drafter_copies_keep_output_and_context(monkeypatch, wrong):
-    from omlx.patches.mlx_lm_mtp import context_copy
+    from sumire.patches.mlx_lm_mtp import context_copy
 
     prompt, limit = [1, 2], 30
     standard = CapturingCountingModel()
@@ -4040,7 +4040,7 @@ def test_block_drafter_proposals_are_verified_under_the_grammar(kind, sampled):
 
 def test_block_drafter_serves_sampled_rows_with_draft_distribution():
     """A sampled row rides Leviathan acceptance against the drafter's q."""
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     mx.random.seed(11)
     model = _drafted_counting_model(3)
@@ -4088,7 +4088,7 @@ def test_block_drafter_depth_controller_narrows_verify_window(adaptive, rows):
 
 def test_block_drafter_clips_sampled_draft_distributions():
     """A narrowed window verifies against the matching prefix of q."""
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     mx.random.seed(5)
     model = _drafted_counting_model(5, wrong_from=0, adaptive=True)
@@ -4179,8 +4179,8 @@ def _tiny_qwen35_text():
 
 
 def test_qwen35_dflash_preparation_preserves_recurrent_rollback(monkeypatch):
-    from omlx.engine.batched import BatchedEngine
-    from omlx.patches.mlx_lm_mtp import drafter_target
+    from sumire.engine.batched import BatchedEngine
+    from sumire.patches.mlx_lm_mtp import drafter_target
 
     model = _tiny_qwen35_text()
     engine = BatchedEngine.__new__(BatchedEngine)
@@ -4544,7 +4544,7 @@ def test_pooling_rollback_preserves_each_rows_window_phase(ratio, accepted):
 
     import numpy as np
 
-    from omlx.patches.deepseek_v4.cache_extras import BatchPoolingCache, PoolingCache
+    from sumire.patches.deepseek_v4.cache_extras import BatchPoolingCache, PoolingCache
 
     def update(cache, inputs):
         kv, gates, _ = cache.accumulate_windows(inputs, inputs * 0.1, 0)
@@ -4632,7 +4632,7 @@ def test_unrecoverable_batch_cache_failure_does_not_resume_decode(monkeypatch):
 def test_dspark_quantized_output_projection_keeps_each_batch_row():
     from mlx_lm.models.mla import MultiLinear
 
-    from omlx.patches.deepseek_v4 import apply_deepseek_v4_patch
+    from sumire.patches.deepseek_v4 import apply_deepseek_v4_patch
 
     apply_deepseek_v4_patch()
     from mlx_lm.models.deepseek_v4 import (
@@ -4750,7 +4750,7 @@ def test_shared_acceptance_preserves_different_prefix_lengths(monkeypatch):
 
 @pytest.mark.parametrize("batch_size", [2, 4])
 def test_stochastic_shared_acceptance_keeps_row_ownership(batch_size, monkeypatch):
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     monkeypatch.setattr(bg, "_DepthController", lambda *args, **kwargs: None)
     monkeypatch.setattr(bg, "_batch_policy_for_next", lambda batch: None)
@@ -4790,7 +4790,7 @@ def test_stochastic_shared_acceptance_keeps_row_ownership(batch_size, monkeypatc
     ],
 )
 def test_draft_distribution_matches_request_sampling(settings):
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     target = make_sampler(**settings)
     row = SimpleNamespace(samplers=[target], fallback_sampler=target)
@@ -4805,7 +4805,7 @@ def test_greedy_verify_targets_match_the_serial_greedy_sampler():
     """Two bf16 logits one ulp apart (3.0 at id 100, 2.984375 at id 5) below
     half the logsumexp round to one log-probability; serial greedy decoding
     then picks the lower id, and a verify row must pick the same token."""
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     row = mx.full((1, 4096), 2.0, dtype=mx.bfloat16)
     row[0, 5] = 2.984375
@@ -4819,7 +4819,7 @@ def test_greedy_verify_targets_match_the_serial_greedy_sampler():
 
 
 def test_stochastic_acceptance_preserves_target_marginal():
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     previous_device = mx.default_device()
     mx.set_default_device(mx.cpu)
@@ -4847,7 +4847,7 @@ def test_stochastic_acceptance_preserves_target_marginal():
 
 
 def test_sparse_stochastic_acceptance_preserves_filtered_target_marginal():
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     previous_device = mx.default_device()
     mx.set_default_device(mx.cpu)
@@ -4879,7 +4879,7 @@ def test_sparse_stochastic_acceptance_preserves_filtered_target_marginal():
 
 @pytest.mark.parametrize("top_k", [0, 3])
 def test_copied_drafts_preserve_filtered_target_marginal(top_k):
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     previous_device = mx.default_device()
     mx.set_default_device(mx.cpu)
@@ -4911,7 +4911,7 @@ def test_copied_drafts_preserve_filtered_target_marginal(top_k):
 @pytest.mark.parametrize("dtype", [mx.bfloat16, mx.float16])
 @pytest.mark.parametrize("temperature", [0.7, 1.0])
 def test_acceptance_density_matches_low_precision_sampler(dtype, temperature):
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     previous_device = mx.default_device()
     mx.set_default_device(mx.cpu)
@@ -4931,7 +4931,7 @@ def test_acceptance_density_matches_low_precision_sampler(dtype, temperature):
 
 
 def _adapter(language):
-    from omlx.models.vlm import VLMModelAdapter
+    from sumire.models.vlm import VLMModelAdapter
 
     return VLMModelAdapter(SimpleNamespace(language_model=language))
 
@@ -5014,7 +5014,7 @@ def _model(family):
         from mlx_vlm.models.qwen3_5.config import ModelConfig, TextConfig, VisionConfig
         from mlx_vlm.models.qwen3_5.language import LanguageModel
 
-        from omlx.patches.mlx_vlm_mtp import qwen35_vlm_runtime
+        from sumire.patches.mlx_vlm_mtp import qwen35_vlm_runtime
 
         qwen35_vlm_runtime.apply()
         config = TextConfig.from_dict(vars(_model("qwen").args))
@@ -5023,7 +5023,7 @@ def _model(family):
             LanguageModel(config, ModelConfig(config, VisionConfig(), "qwen3_5"))
         )
     if family == "qwen":
-        from omlx.patches.mlx_lm_mtp import qwen35_model
+        from sumire.patches.mlx_lm_mtp import qwen35_model
 
         qwen35_model.apply()
         from mlx_lm.models.qwen3_5 import TextModel, TextModelArgs
@@ -5058,8 +5058,8 @@ def _model(family):
     if family == "v4_dspark":
         from test_deepseek_v4_dspark import _tiny_config
 
-        from omlx.patches.deepseek_v4 import apply_deepseek_v4_patch
-        from omlx.patches.mlx_lm_mtp import deepseek_v4_model
+        from sumire.patches.deepseek_v4 import apply_deepseek_v4_patch
+        from sumire.patches.mlx_lm_mtp import deepseek_v4_model
 
         apply_deepseek_v4_patch()
         deepseek_v4_model.apply()
@@ -5067,7 +5067,7 @@ def _model(family):
 
         return dsv4.Model(_tiny_config(dsv4))
     if family == "inkling":
-        from omlx.patches.mlx_vlm_mtp import inkling_vlm_runtime
+        from sumire.patches.mlx_vlm_mtp import inkling_vlm_runtime
 
         inkling_vlm_runtime.apply()
         from test_inkling_vlm_mtp import _mtp_language_model
@@ -5080,7 +5080,7 @@ def _model(family):
             _text_config,
         )
 
-        from omlx.patches.mlx_vlm_mtp import gemma4_vlm_runtime
+        from sumire.patches.mlx_vlm_mtp import gemma4_vlm_runtime
 
         gemma4_vlm_runtime.apply()
         return _adapter(
@@ -5091,7 +5091,7 @@ def _model(family):
     if family == "nemotron":
         from test_nemotron_mtp_patch import TINY_CONFIG
 
-        from omlx.patches.mlx_lm_mtp import nemotron_h_chain, nemotron_h_model
+        from sumire.patches.mlx_lm_mtp import nemotron_h_chain, nemotron_h_model
 
         nemotron_h_model.apply()
         nemotron_h_chain.apply()
@@ -5102,8 +5102,8 @@ def _model(family):
         from test_glm_moe_dsa_patch import _glm_generate_patch_installed
         from test_glm_mtp_patch import TINY_CFG
 
-        from omlx.patches.glm_moe_dsa import apply_glm_moe_dsa_patch
-        from omlx.patches.mlx_lm_mtp import glm_moe_dsa_model
+        from sumire.patches.glm_moe_dsa import apply_glm_moe_dsa_patch
+        from sumire.patches.mlx_lm_mtp import glm_moe_dsa_model
 
         with _glm_generate_patch_installed():
             apply_glm_moe_dsa_patch()
@@ -5472,7 +5472,7 @@ def test_context_copy_drafts_keep_greedy_output(family, monkeypatch):
     at a position that moves every cycle, so the widest windows (16 rows, or
     the DSpark block depth) are verified with accepted lengths from none to all.
     """
-    from omlx.patches.mlx_lm_mtp import context_copy
+    from sumire.patches.mlx_lm_mtp import context_copy
 
     previous = mlx_lm_mtp.is_mtp_active()
     try:
@@ -5515,7 +5515,7 @@ def test_context_copy_drafts_keep_greedy_output(family, monkeypatch):
 
 def test_dspark_keeps_its_block_over_shorter_copies(monkeypatch):
     """A copy shorter than the DSpark block would replace a better draft."""
-    from omlx.patches.mlx_lm_mtp import context_copy
+    from sumire.patches.mlx_lm_mtp import context_copy
 
     previous = mlx_lm_mtp.is_mtp_active()
     try:
@@ -5544,8 +5544,8 @@ def test_dspark_keeps_its_block_over_shorter_copies(monkeypatch):
 
 def test_batch_policy_skips_copied_windows(monkeypatch):
     """Copied windows are not draft-depth decisions for the batch policy."""
-    from omlx.patches.mlx_lm_mtp import context_copy
-    from omlx.patches.mlx_lm_mtp.batch_policy import BatchPolicy
+    from sumire.patches.mlx_lm_mtp import context_copy
+    from sumire.patches.mlx_lm_mtp.batch_policy import BatchPolicy
 
     previous = mlx_lm_mtp.is_mtp_active()
     try:
@@ -5631,7 +5631,7 @@ def test_block_drafter_verifies_a_copy_past_its_block(monkeypatch):
     """On a target with 16-row windows a 15-token copy is verified whole past a
     block drafter's block of 5, and wrong copied tokens never change greedy
     output."""
-    from omlx.patches.mlx_lm_mtp import context_copy
+    from sumire.patches.mlx_lm_mtp import context_copy
 
     prompts, limits = [[1, 2]], [48]
     standard = CapturingCountingModel()
@@ -6039,7 +6039,7 @@ def test_cancel_restores_surviving_head_cache(monkeypatch, family):
     "mode", ["matching", "mixed", "unfiltered", "greedy", "custom"]
 )
 def test_draft_filter_batching_preserves_rows_and_rng(dtype, mode):
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     mx.random.seed(718)
     logits = (mx.random.normal((4, 257)) * 3).astype(dtype)
@@ -6198,8 +6198,8 @@ def test_batch_linear_matches_standard_projection(dtype, bits, batch, length):
 @pytest.mark.parametrize("bits,size", [(4, 4), (8, 2)])
 def test_quantized_qwen_batch_matches_standard(bits, size, monkeypatch):
 
-    from omlx.patches import mlx_lm_mtp
-    from omlx.patches.mlx_lm_mtp import batch_generator as bg
+    from sumire.patches import mlx_lm_mtp
+    from sumire.patches.mlx_lm_mtp import batch_generator as bg
 
     active = mlx_lm_mtp.is_mtp_active()
     mlx_lm_mtp.set_mtp_active(True)
@@ -6374,7 +6374,7 @@ def test_lightning_verify_preserves_quantized_linear_dispatch(monkeypatch, batch
     from mlx_vlm.models.qwen3_5 import speculative_verifier
     from mlx_vlm.speculative.ops import linear as ops
 
-    from omlx.patches import qwen35_verify_qmm
+    from sumire.patches import qwen35_verify_qmm
 
     qwen35_verify_linear.apply()
     monkeypatch.setattr(qwen35_verify_qmm, "_is_armed", lambda: True)
@@ -6398,7 +6398,7 @@ def test_lightning_verify_preserves_quantized_linear_dispatch(monkeypatch, batch
 
 def _nax_available() -> bool:
     try:
-        from omlx.custom_kernels.nax import is_nax_available
+        from sumire.custom_kernels.nax import is_nax_available
 
         return bool(is_nax_available())
     except Exception:
@@ -6434,7 +6434,7 @@ def _close(actual, expected, tol=1e-2):
 
 @pytest.mark.skipif(not _nax_available(), reason="needs the M5 tensor unit")
 def test_packed_linear_replaces_4bit_projections(monkeypatch):
-    from omlx.patches import qwen35_packed_linear as packed
+    from sumire.patches import qwen35_packed_linear as packed
 
     # GDN input projections: 4-bit qkv/z pack together, 5-bit b/a stay.
     gdn = nn.Module()
@@ -6504,7 +6504,7 @@ def test_verify_qmm_routes_batched_rows_through_mma_kernel(
     monkeypatch, batch, length, bits, dtype, group_size
 ):
     """rows = batch x block share one weight pass and match stock numerics."""
-    from omlx.patches import qwen35_verify_qmm
+    from sumire.patches import qwen35_verify_qmm
 
     qwen35_verify_qmm.apply_verify_qmm_patch()
     monkeypatch.setattr(qwen35_verify_qmm, "_is_armed", lambda: True)
@@ -6629,7 +6629,7 @@ def test_batched_decode_stops_at_sixteen_rows_on_nax(monkeypatch, rows, out, rou
 @pytest.mark.parametrize("mode", ["verify", "row_exact", "deepseek", "fp32_scales"])
 def test_batched_decode_leaves_exact_modes_on_stock(monkeypatch, mode):
     """Armed verify and one-row exactness modes own their (rows, 1, K) calls."""
-    from omlx.patches.deepseek_v4 import decode_consistency
+    from sumire.patches.deepseek_v4 import decode_consistency
 
     layer, calls = _batched_decode_spy(monkeypatch)
     if mode == "fp32_scales":
@@ -6667,7 +6667,7 @@ def test_batched_decode_leaves_exact_modes_on_stock(monkeypatch, mode):
 )
 def test_sg8_kernels_match_quantized_matmul(bits, rows, dtype):
     """Plain, gate/up swiglu and grouped sg8 launches against stock qmm."""
-    from omlx.patches import qwen35_verify_qmm as vq
+    from sumire.patches import qwen35_verify_qmm as vq
 
     x = (mx.random.normal((rows, 1024)) * 0.5).astype(dtype)
     # Producer-written per-64 sums replace the in-kernel accumulation.
@@ -6701,7 +6701,7 @@ def test_sg8_kernels_match_quantized_matmul(bits, rows, dtype):
 
 @pytest.mark.parametrize("dtype", [mx.bfloat16, mx.float16])
 def test_add_rms_norm_is_bitwise_add_then_rms_norm(dtype):
-    from omlx.patches import qwen35_verify_qmm as vq
+    from sumire.patches import qwen35_verify_qmm as vq
 
     mx.random.seed(3)
     a = (mx.random.normal((2, 8, 5120)) * 3).astype(dtype)
@@ -6719,7 +6719,7 @@ def test_add_rms_norm_is_bitwise_add_then_rms_norm(dtype):
 @pytest.mark.parametrize("top_p", [0.0, 0.9])
 def test_sparse_mtp_draft_density_matches_dense_sampler(top_p):
     """The top-k draft path draws from the dense sampler's distribution."""
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     sampler = make_sampler(temp=0.7, top_p=top_p, top_k=20)
     mx.random.seed(2)
@@ -6760,7 +6760,7 @@ def test_sparse_draft_q_matches_dense_rows_in_verify():
 
 @pytest.mark.parametrize("top_p", [0.0, 0.95])
 def test_fused_candidate_sampler_matches_sparse_sampler(top_p):
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     sampler = make_sampler(temp=0.8, top_p=top_p, top_k=20)
     mx.random.seed(4)
@@ -6776,7 +6776,7 @@ def test_fused_candidate_sampler_matches_sparse_sampler(top_p):
 @pytest.mark.parametrize("packed", [False, True])
 def test_coarse_draft_head_rescores_candidates_with_exact_weights(packed):
     """Candidates are rescored with the lm_head rows, also from M5's packed layout."""
-    from omlx.patches import qwen35_packed_linear
+    from sumire.patches import qwen35_packed_linear
 
     class Mtp(nn.Module):
         def __init__(self):
@@ -6853,7 +6853,7 @@ def test_coarse_draft_head_splits_qwen4_logits_source_from_chain_hidden():
 def test_batch_park_verdict_outlives_its_cohort():
     """MTP parked at k rows keeps new cohorts of k or more rows parked for what
     is left of the park, until a cohort where MTP holds up clears it."""
-    from omlx.patches.mlx_lm_mtp.batch_policy import ParkMemory
+    from sumire.patches.mlx_lm_mtp.batch_policy import ParkMemory
 
     memory = ParkMemory()
     lost = BatchPolicy(range(4), 3)
@@ -6891,7 +6891,7 @@ def test_batch_park_expires_while_cohorts_come_and_go():
     cohorts measure MTP after the park and keep running it."""
     import random
 
-    from omlx.patches.mlx_lm_mtp.batch_policy import ParkMemory
+    from sumire.patches.mlx_lm_mtp.batch_policy import ParkMemory
 
     memory = ParkMemory()
     lost = BatchPolicy(range(8), 3)
@@ -6925,7 +6925,7 @@ def test_batch_park_backoff_survives_cohort_changes():
     """A cohort that starts after a park ended measures MTP again, and when
     MTP loses again it parks for the doubled cooldown although the cohort that
     lost first is gone. A cohort where MTP holds up resets the backoff."""
-    from omlx.patches.mlx_lm_mtp.batch_policy import ParkMemory
+    from sumire.patches.mlx_lm_mtp.batch_policy import ParkMemory
 
     memory = ParkMemory()
     first = BatchPolicy(range(4), 3)

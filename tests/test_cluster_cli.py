@@ -7,11 +7,11 @@ import sys
 
 import pytest
 
-from omlx import cli
+from sumire import cli
 
 
 def _run_in_process(monkeypatch, *args):
-    monkeypatch.setattr(sys, "argv", ["omlx", "cluster", *args])
+    monkeypatch.setattr(sys, "argv", ["sumire", "cluster", *args])
     with pytest.raises(SystemExit) as exc:
         cli.main()
     return exc.value.code
@@ -19,7 +19,7 @@ def _run_in_process(monkeypatch, *args):
 
 def test_cluster_help_is_exposed():
     result = subprocess.run(
-        [sys.executable, "-m", "omlx.cli", "cluster", "--help"],
+        [sys.executable, "-m", "sumire.cli", "cluster", "--help"],
         capture_output=True,
         text=True,
         timeout=10,
@@ -47,7 +47,7 @@ def test_cluster_worker_smoke_json_is_runnable():
         [
             sys.executable,
             "-m",
-            "omlx.cli",
+            "sumire.cli",
             "cluster",
             "worker-smoke",
             "--json",
@@ -71,7 +71,7 @@ def test_cluster_pipeline_smoke_json_is_runnable():
         [
             sys.executable,
             "-m",
-            "omlx.cli",
+            "sumire.cli",
             "cluster",
             "pipeline-smoke",
             "--json",
@@ -92,7 +92,7 @@ def test_cluster_status_rejects_hostname_route_target():
         [
             sys.executable,
             "-m",
-            "omlx.cli",
+            "sumire.cli",
             "cluster",
             "status",
             "--route-to",

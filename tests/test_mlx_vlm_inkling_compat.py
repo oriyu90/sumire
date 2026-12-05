@@ -36,7 +36,7 @@ def strict_math_device():
 
 @pytest.fixture(scope="module")
 def applied():
-    from omlx.patches.mlx_vlm_inkling_compat import (
+    from sumire.patches.mlx_vlm_inkling_compat import (
         apply_mlx_vlm_inkling_compat_patch,
         is_applied,
     )
@@ -815,7 +815,7 @@ def test_sliding_window_slice_parity(applied):
 def test_attention_bias_transient_registration():
     """The banded-mask transient must be priced into the SDPA estimate of the
     model that registered it only, capped when it is built in blocks."""
-    from omlx.memory_monitor import MemoryMonitor
+    from sumire.memory_monitor import MemoryMonitor
 
     monitor, other = (MemoryMonitor.__new__(MemoryMonitor) for _ in range(2))
     for m in (monitor, other):

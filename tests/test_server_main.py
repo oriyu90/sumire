@@ -1,4 +1,4 @@
-"""Regression tests for the ``python -m omlx.server`` entry point.
+"""Regression tests for the ``python -m sumire.server`` entry point.
 
 This path has broken twice: #2241 (main() passed kwargs init_server() no
 longer accepts, TypeError at startup) and #2282 (the admin initial
@@ -25,16 +25,16 @@ import pytest
 
 @pytest.fixture
 def module_entry(monkeypatch, tmp_path):
-    """Run server.main() as ``python -m omlx.server --model-dir <tmp>``."""
-    from omlx import server
-    from omlx.settings import reset_settings
+    """Run server.main() as ``python -m sumire.server --model-dir <tmp>``."""
+    from sumire import server
+    from sumire.settings import reset_settings
 
     # main() loads GlobalSettings. OMLX_BASE_PATH is first in its base
     # path resolution order, so setting it (plus HOME for any other ~
     # expansion) keeps the test away from the real user configuration;
     # HOME alone is not enough when a macOS app bootstrap file exists.
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "omlx-base"))
+    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "sumire-base"))
     reset_settings()
 
     # Reset the middleware stack so init_server's add_middleware works
@@ -43,7 +43,7 @@ def module_entry(monkeypatch, tmp_path):
 
     model_dir = tmp_path / "models"
     model_dir.mkdir()
-    argv = ["omlx.server", "--model-dir", str(model_dir)]
+    argv = ["sumire.server", "--model-dir", str(model_dir)]
     with (
         patch.object(sys, "argv", argv),
         # Keep the process-wide allocator setting out of the test run.
@@ -57,7 +57,7 @@ def module_entry(monkeypatch, tmp_path):
     # in-process tests see main()'s state exactly as a fresh interpreter
     # would (the subprocess test below covers the fresh process for
     # real, wiring included).
-    from omlx.admin.routes import set_admin_getters
+    from sumire.admin.routes import set_admin_getters
 
     set_admin_getters(
         server.get_server_state,
@@ -81,17 +81,17 @@ def test_main_defaults_to_loopback(module_entry):
 
 
 def test_main_rejects_network_bind_without_api_key(monkeypatch, tmp_path, capsys):
-    from omlx import server
-    from omlx.settings import reset_settings
+    from sumire import server
+    from sumire.settings import reset_settings
 
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "omlx-base"))
+    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "sumire-base"))
     monkeypatch.delenv("OMLX_API_KEY", raising=False)
     reset_settings()
     model_dir = tmp_path / "models"
     model_dir.mkdir()
     argv = [
-        "omlx.server",
+        "sumire.server",
         "--model-dir",
         str(model_dir),
         "--host",
@@ -116,17 +116,17 @@ def test_main_rejects_network_bind_without_api_key(monkeypatch, tmp_path, capsys
 
 
 def test_main_accepts_network_bind_with_api_key(monkeypatch, tmp_path):
-    from omlx import server
-    from omlx.settings import reset_settings
+    from sumire import server
+    from sumire.settings import reset_settings
 
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "omlx-base"))
+    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "sumire-base"))
     monkeypatch.delenv("OMLX_API_KEY", raising=False)
     reset_settings()
     model_dir = tmp_path / "models"
     model_dir.mkdir()
     argv = [
-        "omlx.server",
+        "sumire.server",
         "--model-dir",
         str(model_dir),
         "--host",
@@ -152,8 +152,8 @@ def test_main_accepts_network_bind_with_api_key(monkeypatch, tmp_path):
 
 
 def test_init_server_rejects_network_bind_without_api_key(tmp_path):
-    from omlx import server
-    from omlx.settings import GlobalSettings
+    from sumire import server
+    from sumire.settings import GlobalSettings
 
     settings = GlobalSettings(base_path=tmp_path)
     settings.server.host = "0.0.0.0"
@@ -230,7 +230,7 @@ MODULE_ENTRY_PROBE = textwrap.dedent("""
 
 
     uvicorn.run = probe
-    runpy.run_module("omlx.server", run_name="__main__", alter_sys=True)
+    runpy.run_module("sumire.server", run_name="__main__", alter_sys=True)
     """)
 
 
@@ -262,28 +262,28 @@ def test_headless_module_entry_end_to_end(tmp_path):
 @pytest.fixture
 def wired_downloaders(monkeypatch, tmp_path):
     """Boot the real init_server() wiring with both downloaders present."""
-    from omlx import server
-    from omlx.settings import reset_settings
+    from sumire import server
+    from sumire.settings import reset_settings
 
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "omlx-base"))
+    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path / "sumire-base"))
     reset_settings()
     server.app.middleware_stack = None
 
     model_dir = tmp_path / "models"
     model_dir.mkdir()
-    argv = ["omlx.server", "--model-dir", str(model_dir)]
+    argv = ["sumire.server", "--model-dir", str(model_dir)]
     with (
         patch.object(sys, "argv", argv),
         patch("mlx.core.set_cache_limit"),
         # The MS downloader is optional and its SDK is not installed here;
         # the wiring under test only needs the constructor to run.
-        patch("omlx.admin.ms_downloader.MS_SDK_AVAILABLE", True),
+        patch("sumire.admin.ms_downloader.MS_SDK_AVAILABLE", True),
         patch("uvicorn.run"),
     ):
         server.main()
 
-    from omlx.admin.routes import set_admin_getters
+    from sumire.admin.routes import set_admin_getters
 
     set_admin_getters(
         server.get_server_state,
@@ -317,7 +317,7 @@ def test_download_queues_are_wired_for_restart_resume(wired_downloaders):
     hf.restore_tasks = AsyncMock()
     ms.restore_tasks = AsyncMock()
     with (
-        patch("omlx.utils.network.detect_server_aliases", return_value=[]),
+        patch("sumire.utils.network.detect_server_aliases", return_value=[]),
         TestClient(server.app),
     ):
         pass

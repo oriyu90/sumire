@@ -10,10 +10,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
-from omlx.admin.auth import validate_api_key, verify_any_api_key, verify_api_key
-from omlx.model_settings import ModelSettings
-import omlx.server  # noqa: F401 — ensure server module is imported first (triggers set_admin_getters)
-import omlx.admin.routes as admin_routes
+from sumire.admin.auth import validate_api_key, verify_any_api_key, verify_api_key
+from sumire.model_settings import ModelSettings
+import sumire.server  # noqa: F401 — ensure server module is imported first (triggers set_admin_getters)
+import sumire.admin.routes as admin_routes
 
 
 class TestListModelsSettings:
@@ -84,7 +84,7 @@ class TestListModelsSettings:
         assert settings_dict["temperature"] == 0.7
 
     def test_list_models_reports_forced_qwen4_ple_offload(self, tmp_path):
-        from omlx.patches.mlx_vlm_qwen4_exp_compat.residency import (
+        from sumire.patches.mlx_vlm_qwen4_exp_compat.residency import (
             Qwen4ExpResidencyEstimate,
         )
 
@@ -122,7 +122,7 @@ class TestListModelsSettings:
             patch.object(admin_routes, "_mtp_compat_for_model", return_value=(False, "")),
             patch.object(admin_routes, "_paroquant_compat_for_model", return_value=(False, "")),
             patch(
-                "omlx.patches.mlx_vlm_qwen4_exp_compat.residency."
+                "sumire.patches.mlx_vlm_qwen4_exp_compat.residency."
                 "qwen4_exp_residency_estimate",
                 return_value=estimate,
             ),
@@ -136,7 +136,7 @@ class TestListModelsSettings:
         assert model["qwen4_ple_mmap_bytes"] == 400
 
     def test_list_models_reports_forced_deepseek_v41_engram_offload(self, tmp_path):
-        from omlx.patches.deepseek_v41.residency import (
+        from sumire.patches.deepseek_v41.residency import (
             EngramResidencyEstimate,
         )
 
@@ -179,7 +179,7 @@ class TestListModelsSettings:
                 admin_routes, "_paroquant_compat_for_model", return_value=(False, "")
             ),
             patch(
-                "omlx.patches.deepseek_v41.residency."
+                "sumire.patches.deepseek_v41.residency."
                 "deepseek_v41_residency_estimate",
                 return_value=estimate,
             ),
@@ -388,31 +388,31 @@ class TestVerifyAnyApiKey:
     """Tests for verify_any_api_key() checking main key + sub keys."""
 
     def test_matches_main_key(self):
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         sub_keys = [SubKeyEntry(key="sub1"), SubKeyEntry(key="sub2")]
         assert verify_any_api_key("main-key", "main-key", sub_keys) is True
 
     def test_matches_sub_key(self):
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         sub_keys = [SubKeyEntry(key="sub1"), SubKeyEntry(key="sub2")]
         assert verify_any_api_key("sub2", "main-key", sub_keys) is True
 
     def test_no_match(self):
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         sub_keys = [SubKeyEntry(key="sub1")]
         assert verify_any_api_key("wrong", "main-key", sub_keys) is False
 
     def test_empty_api_key(self):
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         sub_keys = [SubKeyEntry(key="sub1")]
         assert verify_any_api_key("", "main-key", sub_keys) is False
 
     def test_no_main_key_matches_sub(self):
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         sub_keys = [SubKeyEntry(key="sub1")]
         assert verify_any_api_key("sub1", "", sub_keys) is True
@@ -427,13 +427,13 @@ class TestVerifyAnyApiKey:
         assert verify_any_api_key("anything", None, []) is False
 
     def test_none_main_key_matches_sub(self):
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         sub_keys = [SubKeyEntry(key="sub1")]
         assert verify_any_api_key("sub1", None, sub_keys) is True
 
     def test_matches_first_sub_key(self):
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
         sub_keys = [SubKeyEntry(key="sub1"), SubKeyEntry(key="sub2"), SubKeyEntry(key="sub3")]
         assert verify_any_api_key("sub1", "main-key", sub_keys) is True
 
@@ -447,7 +447,7 @@ class TestLoginRejectsSubKey:
 
         mock_settings = _mock_global_settings(api_key="main-key")
         mock_settings.auth.sub_keys = [
-            __import__("omlx.settings", fromlist=["SubKeyEntry"]).SubKeyEntry(
+            __import__("sumire.settings", fromlist=["SubKeyEntry"]).SubKeyEntry(
                 key="sub-key-1", name="Test"
             )
         ]
@@ -466,7 +466,7 @@ class TestLoginRejectsSubKey:
         """Main key should still work for admin login."""
         mock_settings = _mock_global_settings(api_key="main-key")
         mock_settings.auth.sub_keys = [
-            __import__("omlx.settings", fromlist=["SubKeyEntry"]).SubKeyEntry(
+            __import__("sumire.settings", fromlist=["SubKeyEntry"]).SubKeyEntry(
                 key="sub-key-1", name="Test"
             )
         ]
@@ -520,7 +520,7 @@ class TestSubKeyCRUD:
     def test_create_sub_key_duplicate_existing(self):
         """Creating a sub key that already exists should fail."""
         from fastapi import HTTPException
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         mock_settings = _mock_global_settings(api_key="main-key")
         mock_settings.auth.sub_keys = [SubKeyEntry(key="existing-sub")]
@@ -552,7 +552,7 @@ class TestSubKeyCRUD:
 
     def test_delete_sub_key_success(self):
         """Deleting an existing sub key should succeed."""
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         mock_settings = _mock_global_settings(api_key="main-key")
         mock_settings.auth.sub_keys = [SubKeyEntry(key="sub-to-delete", name="Test")]
@@ -591,7 +591,7 @@ class TestSubKeyCRUD:
         import json
 
         from fastapi import HTTPException
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         mock_settings = _mock_global_settings(api_key="main-key")
         mock_settings.auth.sub_keys = [SubKeyEntry(key="real-sub-key")]
@@ -814,7 +814,7 @@ class TestSetupApiKeyEndpoint:
 
         original = _patch_getter(mock_settings)
         try:
-            with patch("omlx.server._server_state", mock_server_state):
+            with patch("sumire.server._server_state", mock_server_state):
                 request = admin_routes.SetupApiKeyRequest(
                     api_key="validkey123", api_key_confirm="validkey123"
                 )
@@ -906,7 +906,7 @@ class TestStatsSecurity:
 
         with (
             patch.object(admin_routes, "_get_global_settings", return_value=mock_settings),
-            patch("omlx.server_metrics.get_server_metrics", return_value=mock_metrics),
+            patch("sumire.server_metrics.get_server_metrics", return_value=mock_metrics),
             patch.object(admin_routes, "_get_engine_info", return_value={}),
             patch.object(admin_routes, "_build_active_models_data", return_value={"models": []}),
             patch.object(admin_routes, "_build_runtime_cache_observability", return_value={"models": []}),
@@ -981,8 +981,8 @@ class TestStatsSecurity:
 
         with (
             patch.object(admin_routes, "_get_global_settings", return_value=mock_settings),
-            patch("omlx.server_metrics.get_server_metrics", return_value=mock_metrics),
-            patch("omlx.server.resolve_model_id", return_value="real-id"),
+            patch("sumire.server_metrics.get_server_metrics", return_value=mock_metrics),
+            patch("sumire.server.resolve_model_id", return_value="real-id"),
             patch.object(admin_routes, "_get_engine_info", return_value={}),
             patch.object(admin_routes, "_build_active_models_data", return_value={"models": []}),
             patch.object(admin_routes, "_build_runtime_cache_observability", return_value={"models": []}),
@@ -1012,8 +1012,8 @@ class TestStatsSecurity:
 
         with (
             patch.object(admin_routes, "_get_global_settings", return_value=mock_settings),
-            patch("omlx.server_metrics.get_server_metrics", return_value=mock_metrics),
-            patch("omlx.server.resolve_model_id") as mock_resolve,
+            patch("sumire.server_metrics.get_server_metrics", return_value=mock_metrics),
+            patch("sumire.server.resolve_model_id") as mock_resolve,
             patch.object(admin_routes, "_get_engine_info", return_value={}),
             patch.object(admin_routes, "_build_active_models_data", return_value={"models": []}),
             patch.object(admin_routes, "_build_runtime_cache_observability", return_value={"models": []}),
@@ -1031,11 +1031,11 @@ class TestRuntimeCacheObservability:
 
     def test_runtime_cache_uses_model_scoped_ssd_stats(self):
         """Rows stay model-scoped; the header counts each shared file once."""
-        cache_dir = Path("/tmp/omlx-cache")
+        cache_dir = Path("/tmp/sumire-cache")
         unloaded_block = {cache_dir / "f" / "unloaded.safetensors": 100_000}
 
         mock_settings = MagicMock()
-        mock_settings.base_path = Path("/tmp/omlx-base")
+        mock_settings.base_path = Path("/tmp/sumire-base")
         mock_settings.cache.get_ssd_cache_dir.return_value = cache_dir
         mock_settings.cache.ssd_cache_max_size = "auto"
         mock_settings.cache.get_ssd_cache_max_size_bytes.return_value = 0
@@ -1143,11 +1143,11 @@ class TestRuntimeCacheObservability:
 
     def test_runtime_cache_uses_global_hot_cache_cap_not_sum(self):
         """Aggregate hot cache max is a shared cap, not per-loaded-model sum."""
-        cache_dir = Path("/tmp/omlx-cache")
+        cache_dir = Path("/tmp/sumire-cache")
         hot_cap = 10 * 1024**3
 
         mock_settings = MagicMock()
-        mock_settings.base_path = Path("/tmp/omlx-base")
+        mock_settings.base_path = Path("/tmp/sumire-base")
         mock_settings.cache.get_ssd_cache_dir.return_value = cache_dir
         mock_settings.cache.get_ssd_cache_max_size_bytes.return_value = 0
 
@@ -1212,10 +1212,10 @@ class TestRuntimeCacheObservability:
 
     def test_runtime_cache_ignores_single_model_stats_failure(self):
         """One model failing stats collection should not break the whole payload."""
-        cache_dir = Path("/tmp/omlx-cache")
+        cache_dir = Path("/tmp/sumire-cache")
 
         mock_settings = MagicMock()
-        mock_settings.base_path = Path("/tmp/omlx-base")
+        mock_settings.base_path = Path("/tmp/sumire-base")
         mock_settings.cache.get_ssd_cache_dir.return_value = cache_dir
         mock_settings.cache.get_ssd_cache_max_size_bytes.return_value = 0
 
@@ -1272,10 +1272,10 @@ class TestRuntimeCacheObservability:
 
     def test_runtime_cache_marks_sub_block_cached_when_indexed_blocks_zero(self):
         """Show <block_size indicator only when sub-block cache evidence exists."""
-        cache_dir = Path("/tmp/omlx-cache")
+        cache_dir = Path("/tmp/sumire-cache")
 
         mock_settings = MagicMock()
-        mock_settings.base_path = Path("/tmp/omlx-base")
+        mock_settings.base_path = Path("/tmp/sumire-base")
         mock_settings.cache.get_ssd_cache_dir.return_value = cache_dir
         mock_settings.cache.get_ssd_cache_max_size_bytes.return_value = 0
 

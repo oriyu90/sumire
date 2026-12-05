@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for omlx.settings module."""
+"""Tests for sumire.settings module."""
 
 import json
 import os
@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from omlx.settings import (
+from sumire.settings import (
     BURST_DECODE_MODES,
     DEFAULT_BURST_DECODE_MODE,
     AuthSettings,
@@ -269,20 +269,20 @@ class TestModelSettings:
     def test_get_model_dirs_default(self):
         """Test default model directories."""
         settings = ModelSettings()
-        base_path = Path("/tmp/omlx")
-        assert settings.get_model_dirs(base_path) == [Path("/tmp/omlx/models")]
-        assert settings.get_model_dir(base_path) == Path("/tmp/omlx/models")
+        base_path = Path("/tmp/sumire")
+        assert settings.get_model_dirs(base_path) == [Path("/tmp/sumire/models")]
+        assert settings.get_model_dir(base_path) == Path("/tmp/sumire/models")
 
     def test_get_model_dirs_custom(self):
         """Test custom model directories."""
         settings = ModelSettings(model_dirs=["/custom/models"])
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         assert settings.get_model_dirs(base_path) == [Path("/custom/models")]
 
     def test_get_model_dirs_multiple(self):
         """Test multiple model directories."""
         settings = ModelSettings(model_dirs=["/path/a", "/path/b"])
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         result = settings.get_model_dirs(base_path)
         assert len(result) == 2
         assert result[0] == Path("/path/a")
@@ -293,14 +293,14 @@ class TestModelSettings:
     def test_get_model_dirs_with_tilde(self):
         """Test model directory with tilde expansion."""
         settings = ModelSettings(model_dirs=["~/models"])
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         result = settings.get_model_dirs(base_path)
         assert "~" not in str(result[0])  # Should be expanded
 
     def test_get_model_dirs_backward_compat(self):
         """Test backward compatibility: model_dir fallback when model_dirs is empty."""
         settings = ModelSettings(model_dir="/legacy/models")
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         assert settings.get_model_dirs(base_path) == [Path("/legacy/models")]
 
     def test_to_dict(self):
@@ -458,13 +458,13 @@ class TestCacheSettings:
     def test_get_ssd_cache_dir_default(self):
         """Test default SSD cache directory."""
         settings = CacheSettings(ssd_cache_dir=None)
-        base_path = Path("/tmp/omlx")
-        assert settings.get_ssd_cache_dir(base_path) == Path("/tmp/omlx/cache")
+        base_path = Path("/tmp/sumire")
+        assert settings.get_ssd_cache_dir(base_path) == Path("/tmp/sumire/cache")
 
     def test_get_ssd_cache_dir_custom(self):
         """Test custom SSD cache directory."""
         settings = CacheSettings(ssd_cache_dir="/custom/cache")
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         assert settings.get_ssd_cache_dir(base_path) == Path("/custom/cache")
 
     def test_get_ssd_cache_max_size_bytes_auto(self, tmp_path):
@@ -476,7 +476,7 @@ class TestCacheSettings:
         sidecars.mkdir(parents=True)
         (sidecars / "state.safetensors").write_bytes(b"x" * 40)
         (cache_dir / "unrelated").write_bytes(b"x" * 100)
-        with patch("omlx.settings.shutil.disk_usage") as usage:
+        with patch("sumire.settings.shutil.disk_usage") as usage:
             usage.return_value.free = 200
             assert settings.get_ssd_cache_max_size_bytes(tmp_path) == 150
             config = GlobalSettings(base_path=tmp_path).to_scheduler_config()
@@ -486,7 +486,7 @@ class TestCacheSettings:
     def test_get_ssd_cache_max_size_bytes_explicit(self):
         """Test explicit SSD cache size."""
         settings = CacheSettings(ssd_cache_max_size="100GB")
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         assert settings.get_ssd_cache_max_size_bytes(base_path) == 100 * 1024**3
 
     def test_to_dict(self):
@@ -699,7 +699,7 @@ class TestAuthSettings:
 
     def test_to_dict_with_sub_keys(self):
         """Test conversion to dictionary with sub keys."""
-        from omlx.settings import SubKeyEntry
+        from sumire.settings import SubKeyEntry
 
         settings = AuthSettings(
             api_key="my-key",
@@ -1014,19 +1014,19 @@ class TestLoggingSettings:
     def test_get_log_dir_default(self):
         """Test default log directory."""
         settings = LoggingSettings(log_dir=None)
-        base_path = Path("/tmp/omlx")
-        assert settings.get_log_dir(base_path) == Path("/tmp/omlx/logs")
+        base_path = Path("/tmp/sumire")
+        assert settings.get_log_dir(base_path) == Path("/tmp/sumire/logs")
 
     def test_get_log_dir_custom(self):
         """Test custom log directory."""
         settings = LoggingSettings(log_dir="/custom/logs")
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         assert settings.get_log_dir(base_path) == Path("/custom/logs")
 
     def test_get_log_dir_with_tilde(self):
         """Test log directory with tilde expansion."""
         settings = LoggingSettings(log_dir="~/logs")
-        base_path = Path("/tmp/omlx")
+        base_path = Path("/tmp/sumire")
         result = settings.get_log_dir(base_path)
         assert "~" not in str(result)  # Should be expanded
 
@@ -1120,8 +1120,8 @@ class TestMemorySettings:
 
         from fastapi import HTTPException
 
-        from omlx.admin import routes as admin_routes
-        from omlx.server import _server_state
+        from sumire.admin import routes as admin_routes
+        from sumire.server import _server_state
 
         gs = GlobalSettings(base_path=tmp_path)
         enforcer = MagicMock()
@@ -1217,7 +1217,7 @@ class TestGlobalSettings:
         hf_cache.mkdir(parents=True)
         monkeypatch.setenv("HF_HUB_CACHE", str(hf_cache))
 
-        settings = GlobalSettings(base_path=tmp_path / "omlx")
+        settings = GlobalSettings(base_path=tmp_path / "sumire")
         settings.model.model_dirs = [str(primary), str(additional)]
 
         assert settings.get_effective_model_dirs() == [
@@ -1236,7 +1236,7 @@ class TestGlobalSettings:
         hf_cache.mkdir(parents=True)
         monkeypatch.setenv("HF_HUB_CACHE", str(hf_cache))
 
-        settings = GlobalSettings(base_path=tmp_path / "omlx")
+        settings = GlobalSettings(base_path=tmp_path / "sumire")
         settings.model.model_dirs = [str(primary)]
         settings.huggingface.hf_cache_enabled = False
 
@@ -1487,7 +1487,7 @@ class TestGlobalSettings:
     def test_save_creates_directory(self):
         """Test save creates base directory if needed."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            base = Path(tmpdir) / "nested" / "omlx"
+            base = Path(tmpdir) / "nested" / "sumire"
             settings = GlobalSettings(base_path=base)
             settings.save()
 
@@ -1497,7 +1497,7 @@ class TestGlobalSettings:
     def test_ensure_directories(self):
         """Test directory creation."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            base = Path(tmpdir) / "omlx"
+            base = Path(tmpdir) / "sumire"
             settings = GlobalSettings(base_path=base)
             settings.ensure_directories()
 
@@ -1509,7 +1509,7 @@ class TestGlobalSettings:
     def test_ensure_directories_custom_paths(self):
         """Test directory creation with custom paths."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            base = Path(tmpdir) / "omlx"
+            base = Path(tmpdir) / "sumire"
             custom_models = Path(tmpdir) / "custom_models"
             custom_cache = Path(tmpdir) / "custom_cache"
             custom_logs = Path(tmpdir) / "custom_logs"
@@ -1530,14 +1530,14 @@ class TestGlobalSettings:
         not_a_dir = tmp_path / "not-a-dir"
         not_a_dir.write_text("")
         configured = not_a_dir / "cache"
-        settings = GlobalSettings(base_path=tmp_path / "omlx")
+        settings = GlobalSettings(base_path=tmp_path / "sumire")
         settings.cache.ssd_cache_dir = str(configured)
         settings.cache.ssd_cache_max_size = "180GB"
 
         settings.ensure_directories()
         settings.ensure_directories()  # e.g. save() keeps the SSD cache off
 
-        assert not (tmp_path / "omlx" / "cache").exists()
+        assert not (tmp_path / "sumire" / "cache").exists()
         assert settings.cache.to_dict()["ssd_cache_dir"] == str(configured)
         assert settings.cache.is_ssd_cache_dir_unavailable()
         assert settings.to_scheduler_config().paged_ssd_cache_dir is None
@@ -1553,7 +1553,7 @@ class TestGlobalSettings:
         self, tmp_path, monkeypatch
     ):
         """Unavailable model dirs stay configured and are stored resolved."""
-        base = tmp_path / "omlx"
+        base = tmp_path / "sumire"
         unavailable = Path("/Volumes/NonExistentDrive/Models")
         monkeypatch.chdir(tmp_path)
 
@@ -1569,7 +1569,7 @@ class TestGlobalSettings:
 
     def test_ensure_directories_keeps_unreadable_model_dir(self, tmp_path, monkeypatch):
         """Existing but unreadable model dirs stay configured."""
-        base = tmp_path / "omlx"
+        base = tmp_path / "sumire"
         valid_models = tmp_path / "valid_models"
         unreadable = tmp_path / "unreadable_models"
         unreadable.mkdir()
@@ -2449,9 +2449,9 @@ class TestHelperFunctions:
             raise ValueError(name)
 
         with (
-            patch("omlx.settings.os.sysconf", side_effect=fake_sysconf),
+            patch("sumire.settings.os.sysconf", side_effect=fake_sysconf),
             patch(
-                "omlx.utils.psutil_compat.get_total_memory",
+                "sumire.utils.psutil_compat.get_total_memory",
                 side_effect=AssertionError("compat should not be called"),
             ),
         ):
@@ -2459,9 +2459,9 @@ class TestHelperFunctions:
 
     def test_get_system_memory_falls_back_to_compat_when_sysconf_fails(self):
         with (
-            patch("omlx.settings.os.sysconf", side_effect=ValueError("unsupported")),
+            patch("sumire.settings.os.sysconf", side_effect=ValueError("unsupported")),
             patch(
-                "omlx.utils.psutil_compat.get_total_memory",
+                "sumire.utils.psutil_compat.get_total_memory",
                 return_value=32 * 1024**3,
             ),
         ):
@@ -2501,17 +2501,17 @@ class TestResolveDefaultBasePath:
     def test_falls_back_to_default_when_nothing_configured(self, monkeypatch):
         monkeypatch.delenv("OMLX_BASE_PATH", raising=False)
         monkeypatch.setattr(
-            "omlx.settings.BASE_PATH_BOOTSTRAP_FILE",
+            "sumire.settings.BASE_PATH_BOOTSTRAP_FILE",
             Path("/nonexistent/oMLX/base-path"),
         )
-        assert resolve_default_base_path() == Path.home() / ".omlx"
+        assert resolve_default_base_path() == Path.home() / "\.omlx"
 
     def test_uses_bootstrap_file_when_present(self, monkeypatch, tmp_path):
         monkeypatch.delenv("OMLX_BASE_PATH", raising=False)
-        custom_base = tmp_path / "external-ssd" / "omlx-data"
+        custom_base = tmp_path / "external-ssd" / "sumire-data"
         bootstrap_file = tmp_path / "base-path"
         bootstrap_file.write_text(f"{custom_base}\n", encoding="utf-8")
-        monkeypatch.setattr("omlx.settings.BASE_PATH_BOOTSTRAP_FILE", bootstrap_file)
+        monkeypatch.setattr("sumire.settings.BASE_PATH_BOOTSTRAP_FILE", bootstrap_file)
 
         assert resolve_default_base_path() == custom_base.resolve()
 
@@ -2520,7 +2520,7 @@ class TestResolveDefaultBasePath:
         bootstrap_base = tmp_path / "bootstrap-base"
         bootstrap_file = tmp_path / "base-path"
         bootstrap_file.write_text(str(bootstrap_base), encoding="utf-8")
-        monkeypatch.setattr("omlx.settings.BASE_PATH_BOOTSTRAP_FILE", bootstrap_file)
+        monkeypatch.setattr("sumire.settings.BASE_PATH_BOOTSTRAP_FILE", bootstrap_file)
         monkeypatch.setenv("OMLX_BASE_PATH", str(env_base))
 
         assert resolve_default_base_path() == env_base.resolve()
@@ -2529,15 +2529,15 @@ class TestResolveDefaultBasePath:
         monkeypatch.delenv("OMLX_BASE_PATH", raising=False)
         bootstrap_file = tmp_path / "base-path"
         bootstrap_file.write_text("   \n", encoding="utf-8")
-        monkeypatch.setattr("omlx.settings.BASE_PATH_BOOTSTRAP_FILE", bootstrap_file)
+        monkeypatch.setattr("sumire.settings.BASE_PATH_BOOTSTRAP_FILE", bootstrap_file)
 
-        assert resolve_default_base_path() == Path.home() / ".omlx"
+        assert resolve_default_base_path() == Path.home() / "\.omlx"
 
     def test_global_settings_load_uses_resolver_when_no_base_path_given(
         self, monkeypatch, tmp_path
     ):
         resolved = tmp_path / "resolved-base"
-        monkeypatch.setattr("omlx.settings.resolve_default_base_path", lambda: resolved)
+        monkeypatch.setattr("sumire.settings.resolve_default_base_path", lambda: resolved)
 
         settings = GlobalSettings.load()
 
@@ -3008,7 +3008,7 @@ class TestClaudeCodeRouteIntegration:
         GlobalSettingsRequest.model_validate with explicit null must include
         the field in model_fields_set so the POST handler can clear it.
         """
-        from omlx.admin.routes import GlobalSettingsRequest
+        from sumire.admin.routes import GlobalSettingsRequest
 
         r = GlobalSettingsRequest.model_validate({"claude_code_opus_model": None})
         assert "claude_code_opus_model" in r.model_fields_set
@@ -3019,7 +3019,7 @@ class TestClaudeCodeRouteIntegration:
         GlobalSettingsRequest() with no claude_code_opus_model must NOT include it
         in model_fields_set — POST handler must not apply it (leave server value alone).
         """
-        from omlx.admin.routes import GlobalSettingsRequest
+        from sumire.admin.routes import GlobalSettingsRequest
 
         r = GlobalSettingsRequest()
         assert "claude_code_opus_model" not in r.model_fields_set
@@ -3029,7 +3029,7 @@ class TestClaudeCodeRouteIntegration:
         GlobalSettingsRequest with an explicit model ID must include the field
         in model_fields_set and carry the value.
         """
-        from omlx.admin.routes import GlobalSettingsRequest
+        from sumire.admin.routes import GlobalSettingsRequest
 
         r = GlobalSettingsRequest(
             claude_code_opus_model="mlx-community/Qwen3-30B-A3B-4bit"
@@ -3046,8 +3046,8 @@ class TestClaudeCodeRouteIntegration:
     ):
         import asyncio
 
-        from omlx.admin import routes as admin_routes
-        from omlx.integrations import claude_desktop
+        from sumire.admin import routes as admin_routes
+        from sumire.integrations import claude_desktop
 
         gs = GlobalSettings(base_path=tmp_path)
         gs.claude_code.desktop_enabled = before
@@ -3076,8 +3076,8 @@ class TestClaudeCodeRouteIntegration:
     def test_desktop_restore_endpoint_clears_toggle(self, tmp_path, monkeypatch):
         import asyncio
 
-        from omlx.admin import routes as admin_routes
-        from omlx.integrations import claude_desktop
+        from sumire.admin import routes as admin_routes
+        from sumire.integrations import claude_desktop
 
         gs = GlobalSettings(base_path=tmp_path)
         gs.claude_code.desktop_enabled = True
@@ -3104,7 +3104,7 @@ class TestCORSMiddleware:
         """Test that CORS preflight requests get proper response headers."""
         from fastapi.testclient import TestClient
 
-        from omlx.server import _server_state, app, init_server
+        from sumire.server import _server_state, app, init_server
 
         # Reset middleware stack so add_middleware works even if app was
         # already started by another test in the same process.
@@ -3138,14 +3138,14 @@ class TestUISettings:
     """UISettings carries the admin dashboard layout next to the language."""
 
     def test_defaults(self):
-        from omlx.settings import UISettings
+        from sumire.settings import UISettings
 
         settings = UISettings()
         assert settings.language == "en"
         assert settings.dashboard_layout is None
 
     def test_to_dict_includes_layout(self):
-        from omlx.settings import UISettings
+        from sumire.settings import UISettings
 
         layout = {"version": 1, "width": "wide", "blocks": []}
         result = UISettings(language="ko", dashboard_layout=layout).to_dict()
@@ -3156,14 +3156,14 @@ class TestUISettings:
         }
 
     def test_from_dict_legacy_without_layout(self):
-        from omlx.settings import UISettings
+        from sumire.settings import UISettings
 
         settings = UISettings.from_dict({"language": "ko"})
         assert settings.language == "ko"
         assert settings.dashboard_layout is None
 
     def test_from_dict_ignores_non_dict_layout(self):
-        from omlx.settings import UISettings
+        from sumire.settings import UISettings
 
         assert UISettings.from_dict({"dashboard_layout": "x"}).dashboard_layout is None
         assert UISettings.from_dict({"dashboard_layout": []}).dashboard_layout is None
@@ -3188,7 +3188,7 @@ class TestCustomThemeRoute:
     def _post(self, gs, monkeypatch, body):
         import asyncio
 
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         monkeypatch.setattr(admin_routes, "_get_global_settings", lambda: gs)
         request = admin_routes.GlobalSettingsRequest.model_validate(body)
@@ -3197,7 +3197,7 @@ class TestCustomThemeRoute:
         )
 
     def test_post_persists_and_null_restores(self, tmp_path, monkeypatch):
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         gs = GlobalSettings(base_path=tmp_path)
         theme = {"light": {"bg-primary": "#FDF6E3"}, "dark": {}}
@@ -3216,7 +3216,7 @@ class TestCustomThemeRoute:
     def test_rejects_malformed_colors(self, colors):
         from pydantic import ValidationError
 
-        from omlx.admin.routes import CustomThemeRequest
+        from sumire.admin.routes import CustomThemeRequest
 
         with pytest.raises(ValidationError):
             CustomThemeRequest.model_validate({"light": colors})
@@ -3242,7 +3242,7 @@ class TestDashboardLayoutRoute:
     def test_get_exposes_layout(self, tmp_path, monkeypatch):
         import asyncio
 
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         gs = GlobalSettings(base_path=tmp_path)
         gs.ui.dashboard_layout = self._layout()
@@ -3254,7 +3254,7 @@ class TestDashboardLayoutRoute:
     def test_post_persists_layout(self, tmp_path, monkeypatch):
         import asyncio
 
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         gs = GlobalSettings(base_path=tmp_path)
         monkeypatch.setattr(admin_routes, "_get_global_settings", lambda: gs)
@@ -3275,7 +3275,7 @@ class TestDashboardLayoutRoute:
     def test_post_explicit_null_restores_default(self, tmp_path, monkeypatch):
         import asyncio
 
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         gs = GlobalSettings(base_path=tmp_path)
         gs.ui.dashboard_layout = self._layout()
@@ -3290,7 +3290,7 @@ class TestDashboardLayoutRoute:
     def test_post_without_layout_keeps_current(self, tmp_path, monkeypatch):
         import asyncio
 
-        from omlx.admin import routes as admin_routes
+        from sumire.admin import routes as admin_routes
 
         gs = GlobalSettings(base_path=tmp_path)
         gs.ui.dashboard_layout = self._layout()
@@ -3304,7 +3304,7 @@ class TestDashboardLayoutRoute:
         assert gs.ui.dashboard_layout == self._layout()
 
     def test_unknown_and_duplicate_blocks_are_dropped(self):
-        from omlx.admin.routes import DashboardLayoutRequest
+        from sumire.admin.routes import DashboardLayoutRequest
 
         layout = DashboardLayoutRequest.model_validate(
             self._layout(
@@ -3319,7 +3319,7 @@ class TestDashboardLayoutRoute:
         assert layout.blocks[0].w == 24
 
     def test_serving_stats_tiles_keep_order_and_drop_unknown(self):
-        from omlx.admin.routes import DashboardLayoutRequest
+        from sumire.admin.routes import DashboardLayoutRequest
 
         layout = DashboardLayoutRequest.model_validate(
             self._layout(
@@ -3345,7 +3345,7 @@ class TestDashboardLayoutRoute:
     def test_more_than_four_serving_stats_tiles_is_rejected(self):
         import pydantic
 
-        from omlx.admin.routes import DASHBOARD_SERVING_TILE_IDS, DashboardLayoutRequest
+        from sumire.admin.routes import DASHBOARD_SERVING_TILE_IDS, DashboardLayoutRequest
 
         with pytest.raises(pydantic.ValidationError):
             DashboardLayoutRequest.model_validate(
@@ -3364,7 +3364,7 @@ class TestDashboardLayoutRoute:
     def test_invalid_block_geometry_is_rejected(self, block):
         import pydantic
 
-        from omlx.admin.routes import DashboardLayoutRequest
+        from sumire.admin.routes import DashboardLayoutRequest
 
         with pytest.raises(pydantic.ValidationError):
             DashboardLayoutRequest.model_validate(self._layout(blocks=[block]))
@@ -3372,7 +3372,7 @@ class TestDashboardLayoutRoute:
     def test_invalid_width_is_rejected(self):
         import pydantic
 
-        from omlx.admin.routes import DashboardLayoutRequest
+        from sumire.admin.routes import DashboardLayoutRequest
 
         with pytest.raises(pydantic.ValidationError):
             DashboardLayoutRequest.model_validate(self._layout(width="huge"))

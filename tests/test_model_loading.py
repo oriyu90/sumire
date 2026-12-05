@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for omlx.utils.model_loading.maybe_load_custom_quantization."""
+"""Tests for sumire.utils.model_loading.maybe_load_custom_quantization."""
 
 import json
 import logging
@@ -12,8 +12,8 @@ import mlx_lm.utils as mlx_lm_utils
 import mlx_vlm.utils as mlx_vlm_utils
 import pytest
 
-from omlx.utils import model_loading
-from omlx.utils.model_loading import (
+from sumire.utils import model_loading
+from sumire.utils.model_loading import (
     dflash_draft_for,
     ensure_model_code_trusted,
     maybe_apply_pre_load_patches,
@@ -276,13 +276,13 @@ class TestLlama4PreLoadDispatch:
         monkeypatch.setattr(model_loading, "_patch_mlx_lm_load_config", lambda: None)
         monkeypatch.setitem(
             sys.modules,
-            "omlx.patches.mlx_lm_mtp",
+            "sumire.patches.mlx_lm_mtp",
             MagicMock(set_mtp_active=MagicMock()),
         )
         apply_mock = MagicMock(return_value=True)
         monkeypatch.setitem(
             sys.modules,
-            "omlx.patches.llama4_attention",
+            "sumire.patches.llama4_attention",
             MagicMock(apply_llama4_attention_patch=apply_mock),
         )
 
@@ -348,7 +348,7 @@ class TestVlmMtpPreLoadDispatch:
         monkeypatch.setattr(model_loading, "_patch_mlx_lm_load_config", lambda: None)
         monkeypatch.setitem(
             sys.modules,
-            "omlx.patches.mlx_lm_mtp",
+            "sumire.patches.mlx_lm_mtp",
             MagicMock(
                 set_mtp_active=MagicMock(),
                 apply_mlx_lm_mtp_patch=MagicMock(return_value=True),
@@ -356,7 +356,7 @@ class TestVlmMtpPreLoadDispatch:
         )
         monkeypatch.setitem(
             sys.modules,
-            "omlx.patches.mlx_vlm_mtp",
+            "sumire.patches.mlx_vlm_mtp",
             MagicMock(
                 apply_mlx_vlm_mtp_patch=sanitize_mock,
                 apply_mlx_vlm_mtp_runtime_patch=runtime_mock,
@@ -370,11 +370,11 @@ class TestVlmMtpPreLoadDispatch:
     def test_qwen_ssm_mask_patch_runs_without_speculation(
         self, tmp_path, monkeypatch, model_type, for_vlm
     ):
-        from omlx.patches import qwen35_ssm_mask
+        from sumire.patches import qwen35_ssm_mask
 
         self._stub_patches(monkeypatch)
         monkeypatch.setitem(
-            sys.modules, "omlx.patches.mlx_vlm_qwen4_exp_compat", MagicMock()
+            sys.modules, "sumire.patches.mlx_vlm_qwen4_exp_compat", MagicMock()
         )
         apply_mask = MagicMock()
         monkeypatch.setattr(qwen35_ssm_mask, "apply_qwen35_ssm_mask_patch", apply_mask)
@@ -558,7 +558,7 @@ class TestVlmMtpPreLoadDispatch:
 
         maybe_apply_pre_load_patches(path, model_settings=settings, for_vlm=True)
 
-        stub = sys.modules["omlx.patches.mlx_lm_mtp"]
+        stub = sys.modules["sumire.patches.mlx_lm_mtp"]
         stub.set_mtp_depth.assert_called_once_with(8)
 
     def test_gemma4_unified_merged_assistant_dispatch(self, tmp_path, monkeypatch):
@@ -594,7 +594,7 @@ class TestVlmMtpPreLoadDispatch:
 
         maybe_apply_pre_load_patches(path, model_settings=settings, for_vlm=True)
 
-        stub = sys.modules["omlx.patches.mlx_lm_mtp"]
+        stub = sys.modules["sumire.patches.mlx_lm_mtp"]
         stub.set_mtp_depth.assert_called_once_with(2)
 
     def test_fixed_depth_takes_precedence_over_adaptive_max(
@@ -613,7 +613,7 @@ class TestVlmMtpPreLoadDispatch:
 
         maybe_apply_pre_load_patches(path, model_settings=settings, for_vlm=True)
 
-        stub = sys.modules["omlx.patches.mlx_lm_mtp"]
+        stub = sys.modules["sumire.patches.mlx_lm_mtp"]
         stub.set_mtp_depth.assert_called_once_with(2, fixed=True)
 
     @pytest.mark.parametrize(
@@ -635,7 +635,7 @@ class TestVlmMtpPreLoadDispatch:
 
         maybe_apply_pre_load_patches(path, model_settings=settings, for_vlm=True)
 
-        stub = sys.modules["omlx.patches.mlx_lm_mtp"]
+        stub = sys.modules["sumire.patches.mlx_lm_mtp"]
         stub.set_mtp_depth.assert_called_once_with(expected)
 
     @pytest.mark.parametrize(
@@ -647,7 +647,7 @@ class TestVlmMtpPreLoadDispatch:
     ):
         self._stub_patches(monkeypatch)
         monkeypatch.setitem(
-            sys.modules, "omlx.patches.deepseek_v41", MagicMock(apply_patch=MagicMock())
+            sys.modules, "sumire.patches.deepseek_v41", MagicMock(apply_patch=MagicMock())
         )
         text = {"num_nextn_predict_layers": 3, "dspark_block_size": 5}
         path = _write_config(
@@ -659,7 +659,7 @@ class TestVlmMtpPreLoadDispatch:
 
         maybe_apply_pre_load_patches(path, model_settings=settings, for_vlm=True)
 
-        stub = sys.modules["omlx.patches.mlx_lm_mtp"]
+        stub = sys.modules["sumire.patches.mlx_lm_mtp"]
         stub.set_mtp_depth.assert_called_once_with(expected)
 
     @pytest.mark.parametrize("nax", [True, False])
@@ -686,7 +686,7 @@ class TestVlmMtpPreLoadDispatch:
 
         maybe_apply_pre_load_patches(path, model_settings=settings, for_vlm=for_vlm)
 
-        stub = sys.modules["omlx.patches.mlx_lm_mtp"]
+        stub = sys.modules["sumire.patches.mlx_lm_mtp"]
         stub.set_mtp_depth.assert_called_once_with(max(4, depth or 4))
 
     def test_gemma4_without_mtp_heads_skips_mtp_patches(self, tmp_path, monkeypatch):
@@ -753,7 +753,7 @@ class TestSpeculativeBackendLog:
     def _load(tmp_path, monkeypatch, *, has_mtp: bool) -> None:
         monkeypatch.setattr(model_loading, "_patch_mlx_lm_load_config", lambda: None)
         stub = MagicMock(apply_mlx_lm_mtp_patch=MagicMock(return_value=True))
-        monkeypatch.setitem(sys.modules, "omlx.patches.mlx_lm_mtp", stub)
+        monkeypatch.setitem(sys.modules, "sumire.patches.mlx_lm_mtp", stub)
         path = _write_config(
             tmp_path, '{"model_type": "qwen3_5", "num_nextn_predict_layers": 1}'
         )
@@ -1266,7 +1266,7 @@ class TestMaterializeLazyState:
         import mlx.core as mx
         import mlx.nn as nn
 
-        from omlx.utils.model_loading import materialize_lazy_state
+        from sumire.utils.model_loading import materialize_lazy_state
 
         class _PlainRotary:
             def __init__(self):

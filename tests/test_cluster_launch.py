@@ -16,10 +16,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from omlx.cluster import launch, memory_guard
-from omlx.cluster.deployment import ClusterDeployment, ClusterHost
-from omlx.cluster.inference_worker import _execution_settings, _tensor_shard_options
-from omlx.cluster.launch import (
+from sumire.cluster import launch, memory_guard
+from sumire.cluster.deployment import ClusterDeployment, ClusterHost
+from sumire.cluster.inference_worker import _execution_settings, _tensor_shard_options
+from sumire.cluster.launch import (
     DistributedLaunchError,
     _available_launch_ports,
     _cluster_ssh_argv,
@@ -34,8 +34,8 @@ from omlx.cluster.launch import (
     probe_remote_host,
     probe_remote_system_host,
 )
-from omlx.cluster.models import CLUSTER_PROTOCOL_VERSION
-from omlx.cluster.planner import PipelineAssignment
+from sumire.cluster.models import CLUSTER_PROTOCOL_VERSION
+from sumire.cluster.planner import PipelineAssignment
 
 
 def _deployment(model: str = "org/model") -> ClusterDeployment:
@@ -135,15 +135,15 @@ def test_launcher_argv_keeps_model_as_one_argument(tmp_path):
         hostfile=hostfile,
         api_port=32100,
         collective_port=32120,
-        python_executable="/opt/omlx/bin/python",
-        cwd=Path("/opt/omlx"),
+        python_executable="/opt/sumire/bin/python",
+        cwd=Path("/opt/sumire"),
         control_host="10.0.0.1",
         control_port=32140,
         control_token="e" * 64,
         load_timeout=2400.0,
     )
 
-    assert argv[0] == "/opt/omlx/bin/python"
+    assert argv[0] == "/opt/sumire/bin/python"
     assert argv[argv.index("--model") + 1] == model
     assert argv[argv.index("--backend") + 1] == "ring"
     assert argv[argv.index("--starting-port") + 1] == "32120"
@@ -169,7 +169,7 @@ def test_launcher_rejects_overlapping_api_and_collective_ports(tmp_path):
             hostfile=(tmp_path / "hosts.json").resolve(),
             api_port=32100,
             collective_port=32100,
-            python_executable="/opt/omlx/bin/python",
+            python_executable="/opt/sumire/bin/python",
         )
 
 
@@ -178,7 +178,7 @@ def test_launcher_requires_an_explicit_random_control_token(tmp_path):
         "hostfile": (tmp_path / "hosts.json").resolve(),
         "api_port": 32100,
         "collective_port": 32120,
-        "python_executable": "/opt/omlx/bin/python",
+        "python_executable": "/opt/sumire/bin/python",
         "control_host": "10.0.0.1",
         "control_port": 32140,
     }
@@ -198,7 +198,7 @@ def test_launcher_selects_the_probed_python_path_for_each_rank(tmp_path):
         deployment,
         hosts=(
             replace(deployment.hosts[0], python_executable="/Applications/oMLX/python"),
-            replace(deployment.hosts[1], python_executable="/opt/omlx/bin/python"),
+            replace(deployment.hosts[1], python_executable="/opt/sumire/bin/python"),
         ),
     )
 
@@ -214,11 +214,11 @@ def test_launcher_selects_the_probed_python_path_for_each_rank(tmp_path):
     assert worker[:2] == ["/bin/sh", "-c"]
     assert "${MLX_RANK:-}" in worker[2]
     assert "/Applications/oMLX/python" in worker[2]
-    assert "/opt/omlx/bin/python" in worker[2]
+    assert "/opt/sumire/bin/python" in worker[2]
     assert worker[3:6] == [
-        "omlx-rank-python",
+        "sumire-rank-python",
         "-m",
-        "omlx.cluster.inference_worker",
+        "sumire.cluster.inference_worker",
     ]
 
 
@@ -591,7 +591,7 @@ def test_remote_preflight_uses_prompt_free_noninteractive_ssh(monkeypatch):
 
     result = preflight_remote_hosts(
         _deployment(),
-        python_executable="/opt/omlx/bin/python",
+        python_executable="/opt/sumire/bin/python",
         runner=runner,
     )
 
@@ -612,9 +612,9 @@ def test_remote_preflight_uses_prompt_free_noninteractive_ssh(monkeypatch):
     # A source wrapper can import oMLX without having wheel/editable metadata.
     # Preflight must accept that supported deployment shape and read the
     # package's canonical source version instead.
-    assert "from omlx._version import __version__" in argv[-1]
+    assert "from sumire._version import __version__" in argv[-1]
     assert "package_version(n)" in argv[-1]
-    assert "import omlx.adapter.output_parser" in argv[-1]
+    assert "import sumire.adapter.output_parser" in argv[-1]
     assert kwargs["timeout"] == 8.0
     assert kwargs["check"] is False
 
@@ -625,16 +625,16 @@ def test_local_runtime_version_ignores_stale_installed_metadata(monkeypatch):
 
     def stale_metadata(name):
         metadata_lookups.append(name)
-        if name == "omlx":
+        if name == "sumire":
             return "0.0.0-stale"
         return real_version(name)
 
     monkeypatch.setattr(launch.importlib.metadata, "version", stale_metadata)
 
-    from omlx._version import __version__
+    from sumire._version import __version__
 
-    assert launch._local_runtime_versions()["omlx"] == __version__
-    assert "omlx" not in metadata_lookups
+    assert launch._local_runtime_versions()["sumire"] == __version__
+    assert "sumire" not in metadata_lookups
 
 
 def test_remote_memory_probe_is_fast_and_uses_prompt_free_ssh():
@@ -651,7 +651,7 @@ def test_remote_memory_probe_is_fast_and_uses_prompt_free_ssh():
 
     ceiling = launch.probe_remote_admission_ceiling(
         "user@studio.local",
-        python_executable="/opt/omlx/bin/python",
+        python_executable="/opt/sumire/bin/python",
         runner=runner,
     )
 
@@ -724,7 +724,7 @@ def test_remote_preflight_rejects_runtime_drift():
     with pytest.raises(DistributedLaunchError, match="runtime mismatch.*mlx"):
         preflight_remote_hosts(
             _deployment(),
-            python_executable="/opt/omlx/bin/python",
+            python_executable="/opt/sumire/bin/python",
             runner=runner,
         )
 
@@ -747,7 +747,7 @@ def test_remote_preflight_requires_same_model_path():
     with pytest.raises(DistributedLaunchError, match="model directory is missing"):
         preflight_remote_hosts(
             _deployment("/models/nemotron"),
-            python_executable="/opt/omlx/bin/python",
+            python_executable="/opt/sumire/bin/python",
             runner=runner,
         )
 
@@ -785,7 +785,7 @@ def test_remote_preflight_requires_matching_model_identity(
     with pytest.raises(DistributedLaunchError, match="model identity differs"):
         preflight_remote_hosts(
             _deployment(str(model)),
-            python_executable="/opt/omlx/bin/python",
+            python_executable="/opt/sumire/bin/python",
             runner=runner,
         )
 
@@ -824,7 +824,7 @@ def test_remote_preflight_rejects_an_incomplete_rank_stage(
     with pytest.raises(DistributedLaunchError, match="model stage is incomplete"):
         preflight_remote_hosts(
             _deployment(str(model)),
-            python_executable="/opt/omlx/bin/python",
+            python_executable="/opt/sumire/bin/python",
             runner=runner,
         )
 
@@ -836,7 +836,7 @@ def test_peer_probe_is_prompt_free_and_reports_runtime_compatibility():
         "protocol_version": "1.0",
         "node": {"hostname": "studio", "recommended_working_set_bytes": 123},
         "runtime": {
-            "omlx_version": versions["omlx"],
+            "omlx_version": versions["sumire"],
             "mlx_version": versions["mlx"],
             "mlx_lm_version": versions["mlx-lm"],
             "python_version": platform.python_version(),
@@ -858,7 +858,7 @@ def test_peer_probe_is_prompt_free_and_reports_runtime_compatibility():
     result = probe_remote_host(
         "user@studio.local",
         route_to="192.168.5.1",
-        python_executable="/opt/omlx/bin/python",
+        python_executable="/opt/sumire/bin/python",
         runner=runner,
     )
 
@@ -878,7 +878,7 @@ def test_peer_probe_rejects_protocol_drift():
         "protocol_version": "future",
         "node": {},
         "runtime": {
-            "omlx_version": versions["omlx"],
+            "omlx_version": versions["sumire"],
             "mlx_version": versions["mlx"],
             "mlx_lm_version": versions["mlx-lm"],
             "python_version": platform.python_version(),
@@ -897,7 +897,7 @@ def test_peer_probe_rejects_protocol_drift():
     with pytest.raises(DistributedLaunchError, match="protocol mismatch"):
         probe_remote_host(
             "studio.local",
-            python_executable="/opt/omlx/bin/python",
+            python_executable="/opt/sumire/bin/python",
             runner=runner,
         )
 
@@ -908,7 +908,7 @@ def test_peer_probe_preserves_packaged_cluster_wrapper_path():
         "protocol_version": CLUSTER_PROTOCOL_VERSION,
         "node": {"hostname": "studio"},
         "runtime": {
-            "omlx_version": versions["omlx"],
+            "omlx_version": versions["sumire"],
             "mlx_version": versions["mlx"],
             "mlx_lm_version": versions["mlx-lm"],
             "python_version": platform.python_version(),
@@ -920,16 +920,16 @@ def test_peer_probe_preserves_packaged_cluster_wrapper_path():
     def runner(argv, **_kwargs):
         command = argv[-1]
         if (
-            command.startswith("~/.omlx/bin/omlx-cluster-python")
-            and "import os,omlx" in command
+            command.startswith("~/\.omlx/bin/sumire-cluster-python")
+            and "import os,sumire" in command
         ):
             return subprocess.CompletedProcess(
                 argv,
                 0,
-                "/Users/test/.omlx/bin/omlx-cluster-python\n",
+                "/Users/test/\.omlx/bin/sumire-cluster-python\n",
                 "",
             )
-        if command.startswith("/Users/test/.omlx/bin/omlx-cluster-python"):
+        if command.startswith("/Users/test/\.omlx/bin/sumire-cluster-python"):
             return subprocess.CompletedProcess(argv, 0, json.dumps(status), "")
         return subprocess.CompletedProcess(argv, 127, "", "not found")
 
@@ -941,7 +941,7 @@ def test_peer_probe_preserves_packaged_cluster_wrapper_path():
 
     assert result["runtime_compatible"] is True
     assert result["status"]["runtime"]["python_executable"] == (
-        "/Users/test/.omlx/bin/omlx-cluster-python"
+        "/Users/test/\.omlx/bin/sumire-cluster-python"
     )
 
 
@@ -951,11 +951,11 @@ def test_remote_python_discovery_prefers_packaged_cluster_launcher():
     def runner(argv, **_kwargs):
         command = argv[-1]
         commands.append(command)
-        if command.startswith("~/.omlx/bin/omlx-cluster-python"):
+        if command.startswith("~/\.omlx/bin/sumire-cluster-python"):
             return subprocess.CompletedProcess(
                 argv,
                 0,
-                "/Users/test/.omlx/bin/omlx-cluster-python\n",
+                "/Users/test/\.omlx/bin/sumire-cluster-python\n",
                 "",
             )
         return subprocess.CompletedProcess(argv, 127, "", "not found")
@@ -966,7 +966,7 @@ def test_remote_python_discovery_prefers_packaged_cluster_launcher():
         runner=runner,
     )
 
-    assert discovered == "/Users/test/.omlx/bin/omlx-cluster-python"
+    assert discovered == "/Users/test/\.omlx/bin/sumire-cluster-python"
     assert "os.path.expanduser" in commands[1]
 
 
@@ -976,11 +976,11 @@ def test_remote_python_discovery_falls_back_to_packaged_source_launcher():
     def runner(argv, **_kwargs):
         command = argv[-1]
         commands.append(command)
-        if command.startswith("~/.omlx/bin/omlx-source-python"):
+        if command.startswith("~/\.omlx/bin/sumire-source-python"):
             return subprocess.CompletedProcess(
                 argv,
                 0,
-                "/Users/test/.omlx/bin/omlx-source-python\n",
+                "/Users/test/\.omlx/bin/sumire-source-python\n",
                 "",
             )
         return subprocess.CompletedProcess(argv, 127, "", "not found")
@@ -991,9 +991,9 @@ def test_remote_python_discovery_falls_back_to_packaged_source_launcher():
         runner=runner,
     )
 
-    assert discovered == "/Users/test/.omlx/bin/omlx-source-python"
+    assert discovered == "/Users/test/\.omlx/bin/sumire-source-python"
     assert any(
-        command.startswith("~/.omlx/bin/omlx-source-python") for command in commands
+        command.startswith("~/\.omlx/bin/sumire-source-python") for command in commands
     )
 
 
@@ -1059,7 +1059,7 @@ def test_peer_probe_falls_back_to_preinstall_hardware_inventory(monkeypatch):
         "studio",
         python_executable="/Applications/oMLX/python",
         runner=lambda argv, **_kwargs: subprocess.CompletedProcess(
-            argv, 1, "", "No module named 'omlx'"
+            argv, 1, "", "No module named 'sumire'"
         ),
     )
 
@@ -1081,7 +1081,7 @@ def test_peer_probe_keeps_legacy_packaged_worker_visible(monkeypatch):
     monkeypatch.setattr(
         launch,
         "discover_remote_python_executable",
-        lambda *_args, **_kwargs: "/Users/test/.omlx/bin/omlx-source-python",
+        lambda *_args, **_kwargs: "/Users/test/\.omlx/bin/sumire-source-python",
     )
     monkeypatch.setattr(
         launch,
@@ -1096,7 +1096,7 @@ def test_peer_probe_keeps_legacy_packaged_worker_visible(monkeypatch):
             argv,
             2,
             "",
-            "omlx: error: invalid choice: 'cluster'",
+            "sumire: error: invalid choice: 'cluster'",
         ),
     )
 
@@ -1115,13 +1115,13 @@ def test_peer_probe_keeps_legacy_packaged_worker_visible(monkeypatch):
 # The coordinator runs inside the .app, so sys.executable is the bundled
 # interpreter.  That exact path exists on the peer too and is therefore tried
 # first, but without the launcher's PYTHONHOME/PYTHONPATH it cannot import
-# omlx.  The peer was then declared "worker runtime is not installed" while the
+# sumire.  The peer was then declared "worker runtime is not installed" while the
 # app sat in /Applications.  These reproduce the reported host exactly.
 
 _BUNDLED_PYTHON = (
     "/Applications/oMLX.app/Contents/Resources/Python/cpython-3.11/bin/python3.11"
 )
-_PEER_SHIM = "/Users/test/.omlx/bin/omlx-cluster-python"
+_PEER_SHIM = "/Users/test/\.omlx/bin/sumire-cluster-python"
 
 
 def _packaged_app_peer_runner(status: dict) -> tuple[list[str], object]:
@@ -1134,9 +1134,9 @@ def _packaged_app_peer_runner(status: dict) -> tuple[list[str], object]:
         commands.append(command)
         if command.startswith(_BUNDLED_PYTHON):
             return subprocess.CompletedProcess(
-                argv, 1, "", "ModuleNotFoundError: No module named 'omlx'"
+                argv, 1, "", "ModuleNotFoundError: No module named 'sumire'"
             )
-        if command.startswith("~/.omlx/bin/omlx-cluster-python"):
+        if command.startswith("~/\.omlx/bin/sumire-cluster-python"):
             return subprocess.CompletedProcess(argv, 0, f"{_PEER_SHIM}\n", "")
         if command.startswith(_PEER_SHIM):
             return subprocess.CompletedProcess(argv, 0, json.dumps(status), "")
@@ -1151,7 +1151,7 @@ def test_packaged_app_peer_is_runtime_ready_without_a_hand_made_shim():
         "protocol_version": CLUSTER_PROTOCOL_VERSION,
         "node": {"hostname": "studio", "distributed_backends": ["ring", "jaccl"]},
         "runtime": {
-            "omlx_version": versions["omlx"],
+            "omlx_version": versions["sumire"],
             "mlx_version": versions["mlx"],
             "mlx_lm_version": versions["mlx-lm"],
             "python_version": platform.python_version(),
@@ -1228,7 +1228,7 @@ def test_admission_ceiling_probe_rediscovers_when_the_known_interpreter_broke():
 def test_admission_ceiling_probe_reports_the_original_failure_when_no_peer_python():
     def runner(argv, **_kwargs):
         return subprocess.CompletedProcess(
-            argv, 1, "", "ModuleNotFoundError: No module named 'omlx'"
+            argv, 1, "", "ModuleNotFoundError: No module named 'sumire'"
         )
 
     with pytest.raises(DistributedLaunchError, match="memory ceiling probe failed"):
@@ -1251,7 +1251,7 @@ def _system_probe_runner(payload: dict, *, evidence: list[str]):
             body = json.loads(json.dumps(payload))
             body["node"]["worker_runtime_evidence"] = evidence
             return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
-        return subprocess.CompletedProcess(argv, 1, "", "No module named 'omlx'")
+        return subprocess.CompletedProcess(argv, 1, "", "No module named 'sumire'")
 
     return runner
 
@@ -1299,7 +1299,7 @@ def test_preinstall_probe_measures_installation_instead_of_hardcoding_it():
 
     assert "worker_runtime_evidence" in launch._REMOTE_SYSTEM_PROBE
     assert "/Applications/oMLX.app" in launch._REMOTE_SYSTEM_PROBE
-    assert ".omlx/bin/omlx" in launch._REMOTE_SYSTEM_PROBE
+    assert "\.omlx/bin/sumire" in launch._REMOTE_SYSTEM_PROBE
     assert "find_spec" in launch._REMOTE_SYSTEM_PROBE
 
 
@@ -1318,18 +1318,18 @@ def test_preinstall_probe_reports_its_own_failures_on_stderr():
     assert body.count("except ") == body.count("note(")
     assert "except (OSError, ValueError) as exc" in body
     assert "cannot test %s" in body
-    assert "cannot look up the omlx package" in body
+    assert "cannot look up the sumire package" in body
     assert "sys.stderr.write" in script
 
 
 def test_preinstall_probe_keeps_stdout_clean_when_every_lookup_fails():
-    """Run the real script under an interpreter that cannot import omlx."""
+    """Run the real script under an interpreter that cannot import sumire."""
 
     completed = subprocess.run(
         [sys.executable, "-c", launch._REMOTE_SYSTEM_PROBE],
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent-omlx-home"},
+        env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent-sumire-home"},
     )
 
     assert completed.returncode == 0, completed.stderr
@@ -1403,7 +1403,7 @@ def _worker_argv(deployment: ClusterDeployment, tmp_path) -> list[str]:
         hostfile=(tmp_path / "hosts.json").resolve(),
         api_port=32100,
         collective_port=32120,
-        python_executable="/opt/omlx/bin/python",
+        python_executable="/opt/sumire/bin/python",
     )
     return argv[argv.index("--") + 1 :]
 
@@ -1411,8 +1411,8 @@ def _worker_argv(deployment: ClusterDeployment, tmp_path) -> list[str]:
 def _parsed_plan(deployment: ClusterDeployment, tmp_path):
     """Decode the plan exactly as a rank does: parser first, then --plan."""
 
-    from omlx.cluster.deployment import decode_worker_contract
-    from omlx.cluster.inference_worker import build_parser
+    from sumire.cluster.deployment import decode_worker_contract
+    from sumire.cluster.inference_worker import build_parser
 
     worker_argv = _worker_argv(deployment, tmp_path)
     # argv[0..2] are the interpreter, -m and the module; argparse sees the rest.
@@ -1422,7 +1422,7 @@ def _parsed_plan(deployment: ClusterDeployment, tmp_path):
 
 
 def test_prompt_cache_ssd_reaches_the_rank_and_scopes_its_directory(tmp_path):
-    from omlx.cluster.inference_worker import (
+    from sumire.cluster.inference_worker import (
         _drop_other_numerics_snapshots,
         _prompt_cache_ssd_dir,
     )
@@ -1461,7 +1461,7 @@ def test_prompt_cache_ssd_reaches_the_rank_and_scopes_its_directory(tmp_path):
 def test_prompt_cache_ssd_can_be_turned_off(tmp_path):
     from types import SimpleNamespace
 
-    from omlx.cluster.inference_worker import _prompt_cache_ssd_dir
+    from sumire.cluster.inference_worker import _prompt_cache_ssd_dir
 
     off = SimpleNamespace(
         prompt_cache_ssd=False, state_dir=str(tmp_path), deployment_id="d"
@@ -1470,7 +1470,7 @@ def test_prompt_cache_ssd_can_be_turned_off(tmp_path):
 
 
 def test_lightning_mtp_reaches_the_rank_load_settings(tmp_path):
-    from omlx.cluster.inference_worker import _mtp_load_settings
+    from sumire.cluster.inference_worker import _mtp_load_settings
 
     deployment = _deployment()
     args, _plan_hash, _assignments = _parsed_plan(deployment, tmp_path)
@@ -1550,8 +1550,8 @@ def test_the_launched_argv_resolves_a_different_budget_for_each_rank(tmp_path):
     working on, from nothing but the argv the launcher produced.
     """
 
-    from omlx.cluster.memory_guard import admission_budget
-    from omlx.cluster.node_role import HEADLESS, WORKSTATION, role_for
+    from sumire.cluster.memory_guard import admission_budget
+    from sumire.cluster.node_role import HEADLESS, WORKSTATION, role_for
 
     _args, _plan_hash, assignments = _parsed_plan(_mixed_role_deployment(), tmp_path)
 
@@ -1580,12 +1580,12 @@ def test_the_stage_that_took_the_macbook_down_is_refused_off_the_launched_argv(
     here supplies a role by hand; it comes out of the argv.
     """
 
-    from omlx.cluster.memory_guard import (
+    from sumire.cluster.memory_guard import (
         admission_budget,
         check_rank_fits,
         load_peak_bytes,
     )
-    from omlx.exceptions import InsufficientMemoryError
+    from sumire.exceptions import InsufficientMemoryError
 
     _args, _plan_hash, assignments = _parsed_plan(_mixed_role_deployment(), tmp_path)
     macbook = assignments[0]
@@ -1628,7 +1628,7 @@ def test_the_stage_that_took_the_macbook_down_is_refused_off_the_launched_argv(
 def test_a_plan_with_no_role_still_launches_and_reads_as_headless(tmp_path):
     """Older plans, and callers that never chose: unchanged behaviour."""
 
-    from omlx.cluster.node_role import HEADLESS, role_for
+    from sumire.cluster.node_role import HEADLESS, role_for
 
     _args, _plan_hash, assignments = _parsed_plan(_deployment(), tmp_path)
 
@@ -1646,8 +1646,8 @@ def test_a_planned_workstation_reaches_the_rank_as_a_workstation(tmp_path):
     other stayed invisible.
     """
 
-    from omlx.cluster.node_role import HEADLESS, WORKSTATION, role_for
-    from omlx.cluster.planner import (
+    from sumire.cluster.node_role import HEADLESS, WORKSTATION, role_for
+    from sumire.cluster.planner import (
         ModelLayout,
         NodeBudget,
         plan_unequal_pipeline,
@@ -1722,13 +1722,13 @@ def test_supervisor_reaps_remote_ranks_via_ssh_sigterm(monkeypatch, tmp_path):
 
     monkeypatch.setattr(launch, "_run_cluster_ssh", fake_ssh)
 
-    marker_dir = tmp_path / ".omlx" / "cluster" / "runtime"
+    marker_dir = tmp_path / "\.omlx" / "cluster" / "runtime"
     marker_dir.mkdir(parents=True)
     marker_file = marker_dir / "cluster-test-rank-1.json"
 
     victim_code = (
         "import sys, time\n"
-        "sys.argv = ['omlx.cluster.inference_worker', '--deployment-id', 'cluster-test']\n"
+        "sys.argv = ['sumire.cluster.inference_worker', '--deployment-id', 'cluster-test']\n"
         "time.sleep(30)\n"
     )
     victim = subprocess.Popen(
@@ -1791,14 +1791,14 @@ def test_supervisor_reaps_remote_ranks_escalates_to_sigkill(monkeypatch, tmp_pat
 
     monkeypatch.setattr(launch, "_run_cluster_ssh", fake_ssh)
 
-    marker_dir = tmp_path / ".omlx" / "cluster" / "runtime"
+    marker_dir = tmp_path / "\.omlx" / "cluster" / "runtime"
     marker_dir.mkdir(parents=True)
     marker_file = marker_dir / "cluster-test-rank-1.json"
 
     # Process that ignores SIGTERM
     victim_code = (
         "import sys, signal, time\n"
-        "sys.argv = ['omlx.cluster.inference_worker', '--deployment-id', 'cluster-test']\n"
+        "sys.argv = ['sumire.cluster.inference_worker', '--deployment-id', 'cluster-test']\n"
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         "time.sleep(30)\n"
     )
@@ -1859,7 +1859,7 @@ def test_supervisor_reap_rejects_pid_reuse_command_mismatch(monkeypatch, tmp_pat
 
     monkeypatch.setattr(launch, "_run_cluster_ssh", fake_ssh)
 
-    marker_dir = tmp_path / ".omlx" / "cluster" / "runtime"
+    marker_dir = tmp_path / "\.omlx" / "cluster" / "runtime"
     marker_dir.mkdir(parents=True)
     marker_file = marker_dir / "cluster-test-rank-1.json"
 
@@ -1915,13 +1915,13 @@ def test_supervisor_reap_rejects_mismatched_deployment_or_plan(monkeypatch, tmp_
 
     monkeypatch.setattr(launch, "_run_cluster_ssh", fake_ssh)
 
-    marker_dir = tmp_path / ".omlx" / "cluster" / "runtime"
+    marker_dir = tmp_path / "\.omlx" / "cluster" / "runtime"
     marker_dir.mkdir(parents=True)
     marker_file = marker_dir / "cluster-test-rank-1.json"
 
     victim_code = (
         "import sys, time\n"
-        "sys.argv = ['omlx.cluster.inference_worker', '--deployment-id', 'cluster-test']\n"
+        "sys.argv = ['sumire.cluster.inference_worker', '--deployment-id', 'cluster-test']\n"
         "time.sleep(30)\n"
     )
     victim = subprocess.Popen(
@@ -2175,7 +2175,7 @@ def test_teardown_sweep_kills_leftover_local_rank_by_marker_pid(tmp_path, monkey
         424242,
         "S",
         1024,
-        "python -m omlx.cluster.inference_worker --deployment-id cluster-test",
+        "python -m sumire.cluster.inference_worker --deployment-id cluster-test",
     )
     monkeypatch.setattr(
         launch,
@@ -2223,7 +2223,7 @@ def test_teardown_sweep_reports_an_unkillable_rank(tmp_path, monkeypatch):
         424242,
         "D",
         1024,
-        "python -m omlx.cluster.inference_worker --deployment-id cluster-test",
+        "python -m sumire.cluster.inference_worker --deployment-id cluster-test",
     )
     monkeypatch.setattr(
         launch,
@@ -2343,7 +2343,7 @@ def test_reap_orphaned_launches_reaps_ranks_of_a_dead_coordinator(
         424243,
         "S",
         1024,
-        "python -m omlx.cluster.inference_worker --deployment-id cluster-test",
+        "python -m sumire.cluster.inference_worker --deployment-id cluster-test",
     )
     monkeypatch.setattr(
         launch,

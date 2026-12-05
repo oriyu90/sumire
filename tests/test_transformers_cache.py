@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 import pytest
 
-from omlx.cache.paged_cache import PagedCacheManager
-from omlx.cache.paged_ssd_cache import PagedSSDCacheManager
-from omlx.cache.prefix_cache import BlockAwarePrefixCache
-from omlx.cache.transformers_cache import (
+from sumire.cache.paged_cache import PagedCacheManager
+from sumire.cache.paged_ssd_cache import PagedSSDCacheManager
+from sumire.cache.prefix_cache import BlockAwarePrefixCache
+from sumire.cache.transformers_cache import (
     UnsupportedCacheLayoutError,
     describe_cache_layout,
     export_cache_states,
@@ -14,8 +14,8 @@ from omlx.cache.transformers_cache import (
     states_to_mlx,
     verify_cache_round_trip,
 )
-from omlx.engine.transformers_engine import pytorch_version
-from omlx.scheduler import Scheduler
+from sumire.engine.transformers_engine import pytorch_version
+from sumire.scheduler import Scheduler
 
 try:
     import torch

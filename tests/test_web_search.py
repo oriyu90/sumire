@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for omlx/websearch.py, omlx/api/websearch_routes.py and the Claude
-Code WebSearch handler in omlx/api/anthropic_web_search.py.
+"""Tests for sumire/websearch.py, sumire/api/websearch_routes.py and the Claude
+Code WebSearch handler in sumire/api/anthropic_web_search.py.
 
 Covers result sanitization, provider adapters (ddgs is monkeypatched,
 brave/searxng use httpx.MockTransport), backend selection for the ddgs
@@ -18,11 +18,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import omlx.websearch as websearch
-from omlx.api import anthropic_web_search, websearch_routes
-from omlx.api.anthropic_models import MessagesRequest
-from omlx.settings import IntegrationSettings
-from omlx.websearch import (
+import sumire.websearch as websearch
+from sumire.api import anthropic_web_search, websearch_routes
+from sumire.api.anthropic_models import MessagesRequest
+from sumire.settings import IntegrationSettings
+from sumire.websearch import (
     BraveProvider,
     SearXNGProvider,
     WebSearchError,
@@ -744,8 +744,8 @@ class TestWebRoutes:
 
 class TestAdminWebSearchTest:
     def _client(self):
-        from omlx.admin import routes as admin_routes
-        from omlx.admin.auth import require_admin
+        from sumire.admin import routes as admin_routes
+        from sumire.admin.auth import require_admin
 
         app = FastAPI()
         app.include_router(admin_routes.router)

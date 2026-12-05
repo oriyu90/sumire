@@ -16,13 +16,13 @@ import numpy as np
 import pytest
 from mlx_lm.server import ToolCallFormatter
 
-from omlx.api.utils import extract_text_content, uses_native_reasoning_content
-from omlx.cache.deepseek_v41_delta import compact_state
-from omlx.patches.deepseek_v41.cache import DeepseekV41Cache
-from omlx.patches.deepseek_v41.config import ModelConfig
-from omlx.patches.deepseek_v41.encoding import IMAGE_PLACEHOLDER, encode_messages
-from omlx.patches.deepseek_v41.language import LanguageModel
-from omlx.patches.deepseek_v41.processing import Processor
+from sumire.api.utils import extract_text_content, uses_native_reasoning_content
+from sumire.cache.deepseek_v41_delta import compact_state
+from sumire.patches.deepseek_v41.cache import DeepseekV41Cache
+from sumire.patches.deepseek_v41.config import ModelConfig
+from sumire.patches.deepseek_v41.encoding import IMAGE_PLACEHOLDER, encode_messages
+from sumire.patches.deepseek_v41.language import LanguageModel
+from sumire.patches.deepseek_v41.processing import Processor
 
 
 def tiny(**kwargs):
@@ -148,7 +148,7 @@ def test_official_prefill_decode(expected, length):
 
 
 def test_in_place_cache_growth_matches_concatenation(monkeypatch):
-    from omlx.patches.deepseek_v41 import growth
+    from sumire.patches.deepseek_v41 import growth
 
     model = LanguageModel(tiny())
     load_reference_weights(model)
@@ -329,7 +329,7 @@ def test_left_padding():
 
 
 def test_engram_hash_history_and_image_boundary(expected):
-    from omlx.patches.deepseek_v41.engram import NgramHash
+    from sumire.patches.deepseek_v41.engram import NgramHash
 
     c = tiny(
         engram_layer_ids=(1,),
@@ -354,7 +354,7 @@ def test_engram_hash_history_and_image_boundary(expected):
 
 
 def test_vision_and_aligner_reference(expected):
-    from omlx.patches.deepseek_v41.vision import Aligner, ViT
+    from sumire.patches.deepseek_v41.vision import Aligner, ViT
 
     c = tiny(
         vision_n_layers=2,
@@ -381,7 +381,7 @@ def test_vision_and_aligner_reference(expected):
 def test_image_processor_matches_reference(expected, shape):
     from PIL import Image
 
-    from omlx.patches.deepseek_v41.processing import image_patches
+    from sumire.patches.deepseek_v41.processing import image_patches
 
     c = tiny(
         vision_n_layers=1,
@@ -400,7 +400,7 @@ def test_image_processor_matches_reference(expected, shape):
 
 
 def test_fp8_and_fp4_roundtrip():
-    from omlx.patches.deepseek_v41.quantization import quantize_activation
+    from sumire.patches.deepseek_v41.quantization import quantize_activation
 
     rng = np.random.default_rng(8)
     raw = np.concatenate([rng.normal(0, 4, (4, 32)), np.zeros((1, 32))]).astype(
@@ -419,7 +419,7 @@ def test_fp8_and_fp4_roundtrip():
 
 
 def test_mmap_engram_selected_rows_and_close(tmp_path):
-    from omlx.patches.deepseek_v41.storage import DiskEngramEmbedding
+    from sumire.patches.deepseek_v41.storage import DiskEngramEmbedding
 
     path = tmp_path / "table.safetensors"
     # Byte-compatible E4M3 data and E8M0 scales represented by source dtypes.
@@ -436,8 +436,8 @@ def test_mmap_engram_selected_rows_and_close(tmp_path):
 
 
 def test_cache_handler_restores_type_and_continuation():
-    from omlx.cache.type_registry import CacheTypeRegistry
-    from omlx.patches.deepseek_v41 import apply_patch
+    from sumire.cache.type_registry import CacheTypeRegistry
+    from sumire.patches.deepseek_v41 import apply_patch
 
     apply_patch()
     model = LanguageModel(tiny())
@@ -464,7 +464,7 @@ def write_checkpoint(tmp_path, vision=True, **config_overrides):
     from tokenizers import Tokenizer, models, pre_tokenizers
     from transformers import PreTrainedTokenizerFast
 
-    from omlx.patches.deepseek_v41.model import Model
+    from sumire.patches.deepseek_v41.model import Model
 
     vision_defaults = dict(
         vision_n_layers=1 if vision else 0,
@@ -658,8 +658,8 @@ def test_convert_preserves_complete_dspark(tmp_path, preserve):
 
     from mlx.utils import tree_flatten
 
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.patches.deepseek_v41.loading import load
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.loading import load
 
     source, before = write_checkpoint(
         tmp_path,
@@ -695,9 +695,9 @@ def test_convert_preserves_complete_dspark(tmp_path, preserve):
 def test_conversion_loading_and_image_path(tmp_path):
     from PIL import Image
 
-    from omlx.models.vlm import VLMModelAdapter
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.patches.deepseek_v41.loading import load
+    from sumire.models.vlm import VLMModelAdapter
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.loading import load
 
     source, before = write_checkpoint(tmp_path)
     target = tmp_path / "converted"
@@ -766,9 +766,9 @@ def test_batch_generator_ragged_prefill_and_admission():
 
 
 def test_dsml_and_reasoning_encoding(tmp_path):
-    from omlx.api.tool_calling import ToolCallStreamFilter, parse_tool_calls
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.patches.deepseek_v41.loading import load
+    from sumire.api.tool_calling import ToolCallStreamFilter, parse_tool_calls
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.loading import load
 
     source, _ = write_checkpoint(tmp_path, vision=False)
     convert(source, tmp_path / "mlx")
@@ -788,7 +788,7 @@ def test_dsml_and_reasoning_encoding(tmp_path):
 
 
 def test_mxfp_repacking_has_exact_source_values():
-    from omlx.patches.deepseek_v41.convert import repack_weight
+    from sumire.patches.deepseek_v41.convert import repack_weight
 
     raw = np.arange(128, dtype=np.uint8).reshape(4, 32)
     scale = np.full((1, 1), 125, np.uint8)
@@ -808,7 +808,7 @@ def test_mxfp_repacking_has_exact_source_values():
 
 
 def test_engram_gate_matches_official(expected):
-    from omlx.patches.deepseek_v41.engram import Engram
+    from sumire.patches.deepseek_v41.engram import Engram
 
     c = tiny(
         engram_layer_ids=(1,),
@@ -832,7 +832,7 @@ def test_engram_gate_matches_official(expected):
 def test_engram_dedupes_prefill_rows_but_not_request_batches():
     """Rows of several requests (batched decode, shared verify blocks, up to DECODE_ROWS)
     stay one per request; a single request's prefill chunk dedupes repeated tuples."""
-    from omlx.patches.deepseek_v41.storage import DECODE_ROWS, dedupe_tuple_ids
+    from sumire.patches.deepseek_v41.storage import DECODE_ROWS, dedupe_tuple_ids
 
     rng = np.random.default_rng(5)
     batch = rng.integers(0, 97, (DECODE_ROWS, 1, 24))
@@ -847,9 +847,9 @@ def test_engram_dedupes_prefill_rows_but_not_request_batches():
 def test_prefill_engram_dedupe_matches_undeduped(monkeypatch):
     from mlx.nn import Module
 
-    from omlx.patches.deepseek_v41 import engram as engram_mod
-    from omlx.patches.deepseek_v41.quantization import QuantizedProjection
-    from omlx.patches.deepseek_v41.storage import dedupe_tuple_ids
+    from sumire.patches.deepseek_v41 import engram as engram_mod
+    from sumire.patches.deepseek_v41.quantization import QuantizedProjection
+    from sumire.patches.deepseek_v41.storage import dedupe_tuple_ids
 
     class RecordingWkv(Module):
         def __init__(self, inner):
@@ -909,9 +909,9 @@ async def _run_vlm_engine(tmp_path):
 
     from PIL import Image
 
-    from omlx.engine.vlm import VLMBatchedEngine
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.scheduler import SchedulerConfig
+    from sumire.engine.vlm import VLMBatchedEngine
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.scheduler import SchedulerConfig
 
     source, _ = write_checkpoint(tmp_path)
     target = tmp_path / "mlx"
@@ -983,7 +983,7 @@ def raw_safetensors(path, tensors):
 
 
 def test_mmap_fp8_rows_use_per_channel_scales(tmp_path):
-    from omlx.patches.deepseek_v41.storage import DiskEngramEmbedding
+    from sumire.patches.deepseek_v41.storage import DiskEngramEmbedding
 
     raw = np.arange(5 * 64, dtype=np.uint8).reshape(5, 64) % 120
     scales = np.arange(10, dtype=np.uint8).reshape(5, 2) + 120
@@ -1002,9 +1002,9 @@ def test_mmap_fp8_rows_use_per_channel_scales(tmp_path):
 def test_quantized_conversion_and_loaded_projection(tmp_path):
     import json
 
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.patches.deepseek_v41.loading import load
-    from omlx.patches.deepseek_v41.quantization import QuantizedProjection
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.loading import load
+    from sumire.patches.deepseek_v41.quantization import QuantizedProjection
 
     source, _ = write_checkpoint(tmp_path, vision=False)
     name = "layers.0.attn.wq_a"
@@ -1073,7 +1073,7 @@ asyncio.run(asyncio.wait_for(t._run_vlm_engine(Path(sys.argv[2])), timeout=60))
 )
 @pytest.mark.parametrize("dtype", [mx.float32, mx.bfloat16])
 def test_packed_cache_arithmetic_and_bytes(bits, group, e4, dtype):
-    from omlx.patches.deepseek_v41.quantization import (
+    from sumire.patches.deepseek_v41.quantization import (
         pack_activation,
         quantize_activation,
         unpack_activation,
@@ -1100,7 +1100,7 @@ def test_persistent_cache_is_packed_and_decode_only_unpacks_selected_rows(monkey
         for slot, width in [(1, 33), (2, 18), (3, 17)]:
             assert state[slot].dtype == mx.uint8
             assert state[slot].shape[-1] == width
-    from omlx.patches.deepseek_v41 import quantization
+    from sumire.patches.deepseek_v41 import quantization
 
     def no_expansion(*args, **kwargs):
         raise AssertionError("Production attention must decode inside Metal")
@@ -1119,7 +1119,7 @@ def test_persistent_cache_is_packed_and_decode_only_unpacks_selected_rows(monkey
     "bits,group,e4m3", [(8, 32, False), (4, 32, False), (4, 16, True)]
 )
 def test_compiled_activation_is_exact(dtype, bits, group, e4m3):
-    from omlx.patches.deepseek_v41.quantization import (
+    from sumire.patches.deepseek_v41.quantization import (
         _quantize_activation,
         quantize_activation,
     )
@@ -1139,8 +1139,8 @@ def test_compiled_activation_is_exact(dtype, bits, group, e4m3):
 
 @pytest.mark.parametrize("quantized", [False, True])
 def test_sorted_prefill_preserves_weighted_expert_output(quantized):
-    from omlx.patches.deepseek_v41.language import MoE
-    from omlx.patches.deepseek_v41.quantization import QuantizedProjection
+    from sumire.patches.deepseek_v41.language import MoE
+    from sumire.patches.deepseek_v41.quantization import QuantizedProjection
 
     mx.random.seed(1204)
     layer = MoE(tiny())
@@ -1183,8 +1183,8 @@ def test_sorted_prefill_preserves_weighted_expert_output(quantized):
 
 
 def test_load_preserves_bf16_head_without_changing_prefill_logits(tmp_path):
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.patches.deepseek_v41.loading import load
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.loading import load
 
     source, _ = write_checkpoint(tmp_path, vision=False)
     filename = source / "model.safetensors"
@@ -1320,7 +1320,7 @@ import numpy as np
 group = mx.distributed.init(backend="ring", strict=True)
 sys.path.insert(0, sys.argv[1])
 import test_deepseek_v41 as t
-from omlx.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
+from sumire.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
 
 # Engram layer 3 opens rank 0's stage, which keeps its own n-gram history.
 config = t.tiny(**t._ENGRAM)
@@ -1419,10 +1419,10 @@ _ENGRAM = dict(
 def test_cluster_stage_loads_only_its_text_weights(tmp_path):
     from mlx.utils import tree_flatten
 
-    from omlx.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.patches.deepseek_v41.loading import load
-    from omlx.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
+    from sumire.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.loading import load
+    from sumire.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
 
     # Converted Engram tables live in their own file under unprefixed keys.
     source, _ = write_checkpoint(tmp_path, **_ENGRAM)
@@ -1475,10 +1475,10 @@ def test_cluster_stage_loads_only_its_text_weights(tmp_path):
 def test_cluster_lightning_mtp_head_loads_on_rank_zero_only(tmp_path):
     from mlx.utils import tree_flatten
 
-    from omlx.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
-    from omlx.patches import mlx_lm_mtp
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
+    from sumire.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
+    from sumire.patches import mlx_lm_mtp
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
 
     source, _ = write_checkpoint(
         tmp_path,
@@ -1528,11 +1528,11 @@ def test_cluster_lightning_mtp_head_loads_on_rank_zero_only(tmp_path):
 
 
 def test_cluster_layout_of_converted_and_source_checkpoints(tmp_path, monkeypatch):
-    from omlx.cluster.autoconfigure import choose_parallelism
-    from omlx.cluster.catalogue import assess_model_path
-    from omlx.cluster.planner import NodeBudget, PlanningError, complete_model_layout
-    from omlx.patches.deepseek_v41.convert import convert
-    from omlx.prefill_helper.adapters import adapter_for_model
+    from sumire.cluster.autoconfigure import choose_parallelism
+    from sumire.cluster.catalogue import assess_model_path
+    from sumire.cluster.planner import NodeBudget, PlanningError, complete_model_layout
+    from sumire.patches.deepseek_v41.convert import convert
+    from sumire.prefill_helper.adapters import adapter_for_model
 
     source, _ = write_checkpoint(tmp_path, **_ENGRAM)
     target = tmp_path / "converted"
@@ -1579,8 +1579,8 @@ import mlx.core as mx
 import numpy as np
 
 group = mx.distributed.init(backend="ring", strict=True)
-from omlx.patches.deepseek_v41.config import TensorSplit
-from omlx.patches.deepseek_v41.loading import load
+from sumire.patches.deepseek_v41.config import TensorSplit
+from sumire.patches.deepseek_v41.loading import load
 
 split = TensorSplit.from_dict(json.loads(sys.argv[2]))
 ids = np.random.default_rng(16).integers(3, 60, (2, 14), dtype=np.int32)
@@ -1649,7 +1649,7 @@ def pack_split_projections(target):
     ],
 )
 def test_tensor_parallel_ranks_match_single_process(tmp_path, shape, split):
-    from omlx.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.convert import convert
 
     # Some random weights put a discrete choice (routing, top-k) within
     # rounding of a tie, so even an equal split differs. Fix the weights.
@@ -1663,7 +1663,7 @@ def test_tensor_parallel_ranks_match_single_process(tmp_path, shape, split):
 
 
 def test_uneven_tensor_shard_shapes():
-    from omlx.patches.deepseek_v41.config import TensorSplit
+    from sumire.patches.deepseek_v41.config import TensorSplit
 
     config = ModelConfig(n_heads=64, o_groups=8, moe_inter_dim=2304)
     shard = config.tensor_shard(2, 1, TensorSplit((5, 3), (12, 6)))
@@ -1686,8 +1686,8 @@ def test_uneven_tensor_shard_shapes():
     ],
 )
 def test_uneven_tensor_slices_partition_each_split_axis(key, shape, axis, first):
-    from omlx.patches.deepseek_v41.config import TensorSplit
-    from omlx.patches.deepseek_v41.loading import tensor_slice
+    from sumire.patches.deepseek_v41.config import TensorSplit
+    from sumire.patches.deepseek_v41.loading import tensor_slice
 
     split = TensorSplit((5, 3), (25, 11))
     value = mx.arange(int(np.prod(shape))).reshape(shape)
@@ -1716,11 +1716,11 @@ import numpy as np
 
 group = mx.distributed.init(backend="ring", strict=True)
 from mlx_lm.generate import BatchGenerator
-from omlx.cluster.inference_worker import _cache_only_prompt_prefill
-from omlx.custom_kernels.quant_matmul import fast as quant_fast
-from omlx.patches.deepseek_v41 import language
-from omlx.patches.deepseek_v41.loading import load
-from omlx.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
+from sumire.cluster.inference_worker import _cache_only_prompt_prefill
+from sumire.custom_kernels.quant_matmul import fast as quant_fast
+from sumire.patches.deepseek_v41 import language
+from sumire.patches.deepseek_v41.loading import load
+from sumire.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
 
 assert apply_deepseek_v41_mlx_lm_patch()
 from mlx_lm.models import deepseek_v41
@@ -1802,7 +1802,7 @@ print(json.dumps({"rank": group.rank(), "ok": True}), flush=True)
 
 @pytest.mark.slow
 def test_tensor_parallel_ranks_run_ced_prefill(tmp_path):
-    from omlx.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.convert import convert
 
     source, _ = write_checkpoint(
         tmp_path,
@@ -1823,7 +1823,7 @@ def test_tensor_parallel_ranks_run_ced_prefill(tmp_path):
 def test_mlx_lm_tokenizer_gets_the_v41_protocol(tmp_path):
     from mlx_lm.utils import load_tokenizer
 
-    from omlx.patches.deepseek_v41.processing import install_tokenizer_protocol
+    from sumire.patches.deepseek_v41.processing import install_tokenizer_protocol
 
     source, model = write_checkpoint(tmp_path)
     config = {"model_type": "deepseek_v41", "text_config": asdict(model.config)}
@@ -1861,19 +1861,19 @@ import mlx.core as mx
 
 group = mx.distributed.init(backend="ring", strict=True)
 from mlx_lm.generate import BatchGenerator
-from omlx.cluster.control_plane import RankControlPlane
-from omlx.cluster.inference_worker import _cache_only_prompt_prefill
-from omlx.cluster.mtp_sync import ClusterMtpSync
-from omlx.cluster.performance import execution_profile
-from omlx.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
-from omlx.cluster.runtime_optimizations import (
+from sumire.cluster.control_plane import RankControlPlane
+from sumire.cluster.inference_worker import _cache_only_prompt_prefill
+from sumire.cluster.mtp_sync import ClusterMtpSync
+from sumire.cluster.performance import execution_profile
+from sumire.cluster.planner import PipelineAssignment, install_unequal_pipeline_plan
+from sumire.cluster.runtime_optimizations import (
     install_runtime_optimizations,
     wait_for_pipeline_peers_on_host,
 )
-from omlx.patches import mlx_lm_mtp
-from omlx.patches.deepseek_v41.loading import load
-from omlx.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
-from omlx.patches.mlx_lm_mtp import batch_generator as bg
+from sumire.patches import mlx_lm_mtp
+from sumire.patches.deepseek_v41.loading import load
+from sumire.patches.deepseek_v41_mlx_lm import apply_deepseek_v41_mlx_lm_patch
+from sumire.patches.mlx_lm_mtp import batch_generator as bg
 
 assert apply_deepseek_v41_mlx_lm_patch() and mlx_lm_mtp.apply_mlx_lm_mtp_patch()
 from mlx_lm.models import deepseek_v41
@@ -1986,7 +1986,7 @@ print(json.dumps({"rank": rank, "ok": True, "cycles": len(cycles)}), flush=True)
 def test_cluster_lightning_mtp_matches_greedy_decoding(tmp_path, drafts, split, ced):
     import socket
 
-    from omlx.patches.deepseek_v41.convert import convert
+    from sumire.patches.deepseek_v41.convert import convert
 
     tensor = {"moe_inter_dim": 64, "o_lora_rank": 32} if split == "tensor" else {}
     # CED needs the midpoint layer to start the ratio-1 half; the DSpark targets

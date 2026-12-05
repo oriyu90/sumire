@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from omlx.utils import model_loading
-from omlx.utils.model_loading import maybe_apply_pre_load_patches
+from sumire.utils import model_loading
+from sumire.utils.model_loading import maybe_apply_pre_load_patches
 
 
 def _write_config(tmp_path, body: str) -> str:
@@ -21,7 +21,7 @@ def _write_config(tmp_path, body: str) -> str:
 
 
 def _load_patched_glm_module():
-    from omlx.patches.glm_moe_dsa import apply_glm_moe_dsa_patch
+    from sumire.patches.glm_moe_dsa import apply_glm_moe_dsa_patch
 
     with _glm_generate_patch_installed():
         apply_glm_moe_dsa_patch()
@@ -83,13 +83,13 @@ def test_pre_load_dispatch_applies_glm_patch(tmp_path, monkeypatch):
     monkeypatch.setattr(model_loading, "_patch_mlx_lm_load_config", lambda: None)
     monkeypatch.setitem(
         sys.modules,
-        "omlx.patches.mlx_lm_mtp",
+        "sumire.patches.mlx_lm_mtp",
         MagicMock(set_mtp_active=MagicMock()),
     )
     apply_mock = MagicMock(return_value=True)
     monkeypatch.setitem(
         sys.modules,
-        "omlx.patches.glm_moe_dsa",
+        "sumire.patches.glm_moe_dsa",
         MagicMock(apply_glm_moe_dsa_patch=apply_mock),
     )
 
@@ -199,7 +199,7 @@ def test_glm_mxfp4_fused_gate_up_quant_spec_avoids_bias_parameter():
 
 
 def test_glm_adaptive_prefill_config_defaults_and_gates(monkeypatch):
-    from omlx.patches.glm_moe_dsa.generate_patch import (
+    from sumire.patches.glm_moe_dsa.generate_patch import (
         _glm_dsa_adaptive_prefill_config,
         _prefill_step_size_for_progress,
     )
@@ -234,7 +234,7 @@ def test_glm_adaptive_prefill_config_defaults_and_gates(monkeypatch):
 
 
 def test_glm_adaptive_prefill_config_env_overrides(monkeypatch):
-    from omlx.patches.glm_moe_dsa.generate_patch import (
+    from sumire.patches.glm_moe_dsa.generate_patch import (
         _glm_dsa_adaptive_prefill_config,
         _prefill_step_size_for_progress,
     )
@@ -259,7 +259,7 @@ def test_glm_adaptive_prefill_config_env_overrides(monkeypatch):
 def test_glm_patch_keeps_vendored_helpers_private():
     glm_moe_dsa = _load_patched_glm_module()
 
-    from omlx.patches.glm_moe_dsa import deepseek_v32 as vendored_deepseek_v32
+    from sumire.patches.glm_moe_dsa import deepseek_v32 as vendored_deepseek_v32
     from mlx_lm.models import deepseek_v32 as upstream_deepseek_v32
 
     assert getattr(glm_moe_dsa, "_OMLX_GLM_DSA_OPTIMIZED", False)
@@ -300,7 +300,7 @@ def test_glm_patch_installs_native_indexer_schedule():
 def test_glm_indexer_rope_interleave_matches_upstream_contract(monkeypatch):
     glm_moe_dsa = _load_patched_glm_module()
 
-    from omlx.patches.glm_moe_dsa import deepseek_v32 as vendored_deepseek_v32
+    from sumire.patches.glm_moe_dsa import deepseek_v32 as vendored_deepseek_v32
 
     glm_fields = glm_moe_dsa.ModelArgs.__dataclass_fields__
     dsv32_fields = vendored_deepseek_v32.ModelArgs.__dataclass_fields__
@@ -324,7 +324,7 @@ def test_glm_indexer_rope_interleave_matches_upstream_contract(monkeypatch):
 
 
 def test_glm_direct_sparse_mla_uses_fork_default_threshold(monkeypatch):
-    from omlx.patches.glm_moe_dsa import glm_moe_dsa_model
+    from sumire.patches.glm_moe_dsa import glm_moe_dsa_model
 
     monkeypatch.setattr(
         glm_moe_dsa_model.glm_fast,
@@ -340,11 +340,11 @@ def test_glm_native_fused_kernels_match_reference(monkeypatch):
     mx = pytest.importorskip("mlx.core")
 
     try:
-        from omlx.custom_kernels.attention import fast as attention_fast
-        from omlx.custom_kernels.quant_matmul import fast as quant_fast
-        from omlx.custom_kernels.sparse_index import fast as index_fast
+        from sumire.custom_kernels.attention import fast as attention_fast
+        from sumire.custom_kernels.quant_matmul import fast as quant_fast
+        from sumire.custom_kernels.sparse_index import fast as index_fast
     except Exception as exc:  # pragma: no cover - depends on local native build
-        pytest.skip(f"omlx.custom_kernels is unavailable: {exc}")
+        pytest.skip(f"sumire.custom_kernels is unavailable: {exc}")
 
     if not attention_fast.is_native_available():
         pytest.skip("GLM MoE DSA native extension is unavailable")
@@ -396,7 +396,7 @@ def test_glm_native_fused_kernels_match_reference(monkeypatch):
     mx.eval(y_native, y_ref)
     assert float(mx.max(mx.abs(y_native - y_ref)).item()) <= 0.125
 
-    from omlx.patches.glm_moe_dsa.sparse_mla import fused_indexer_scores
+    from sumire.patches.glm_moe_dsa.sparse_mla import fused_indexer_scores
 
     def assert_padded_indexer_scores_match(L, K, offset_view=False):
         B, H, D = 1, 32, 128
@@ -585,7 +585,7 @@ def test_glm_native_fused_kernels_match_reference(monkeypatch):
     if not attention_fast.has_symbol("block_mask_attention"):
         pytest.skip("GLM exact block-token attention native kernel is unavailable")
 
-    from omlx.patches.glm_moe_dsa.sparse_mla import topk_indices_to_block_masks
+    from sumire.patches.glm_moe_dsa.sparse_mla import topk_indices_to_block_masks
 
     batch, heads, q_len, k_len, dims, topk = 1, 2, 32, 32, 256, 8
     scale = dims**-0.5
@@ -646,23 +646,23 @@ def test_deepseek_affine_block_moe_kernels_match_gather_qmm():
     mx = pytest.importorskip("mlx.core")
 
     try:
-        from omlx.custom_kernels.quant_matmul import fast as quant_fast
+        from sumire.custom_kernels.quant_matmul import fast as quant_fast
     except Exception as exc:  # pragma: no cover - depends on local native build
-        pytest.skip(f"omlx.custom_kernels is unavailable: {exc}")
+        pytest.skip(f"sumire.custom_kernels is unavailable: {exc}")
 
     if not quant_fast.is_native_available():
         pytest.skip("GLM MoE DSA native extension is unavailable")
     if not quant_fast.has_symbol("affine_gather_qmm_blocks"):
         pytest.skip("DeepSeek affine block-list kernels are unavailable")
 
-    from omlx.custom_kernels.nax import is_nax_available
+    from sumire.custom_kernels.nax import is_nax_available
 
     if is_nax_available():
         # Stock gather_qmm runs the NAX kernels here, whose accumulation
         # order differs from the simdgroup block kernels.
         pytest.skip("reference gather_qmm is not bit-comparable on NAX GPUs")
 
-    from omlx.patches.deepseek_v4.switch_layers import (
+    from sumire.patches.deepseek_v4.switch_layers import (
         _block_config,
         _build_mxfp4_blocks,
     )
@@ -774,7 +774,7 @@ def test_deepseek_block_thresholds_are_scoped_by_native_kind(
 ):
     pytest.importorskip("mlx.core")
 
-    from omlx.patches.deepseek_v4 import switch_layers
+    from sumire.patches.deepseek_v4 import switch_layers
 
     monkeypatch.setattr(
         switch_layers,
@@ -789,17 +789,17 @@ def test_deepseek_switchglu_uses_affine_block_kernels(monkeypatch):
     mx = pytest.importorskip("mlx.core")
 
     try:
-        from omlx.custom_kernels.quant_matmul import fast as quant_fast
+        from sumire.custom_kernels.quant_matmul import fast as quant_fast
     except Exception as exc:  # pragma: no cover - depends on local native build
-        pytest.skip(f"omlx.custom_kernels is unavailable: {exc}")
+        pytest.skip(f"sumire.custom_kernels is unavailable: {exc}")
 
     if not quant_fast.is_native_available():
         pytest.skip("GLM MoE DSA native extension is unavailable")
     if not quant_fast.has_symbol("affine_gather_qmm_pair_concat_blocks"):
         pytest.skip("DeepSeek affine block-list kernels are unavailable")
 
-    from omlx.patches.deepseek_v4 import switch_layers
-    from omlx.patches.deepseek_v4.switch_layers import SwitchGLU
+    from sumire.patches.deepseek_v4 import switch_layers
+    from sumire.patches.deepseek_v4.switch_layers import SwitchGLU
 
     # NAX GPUs send prefill-sized calls to stock gather_qmm instead.
     monkeypatch.setattr(switch_layers, "_nax_prefers_stock", lambda num_routes: False)
@@ -853,17 +853,17 @@ def test_deepseek_switchglu_uses_fp16_affine_blocks_for_bf16_inputs(monkeypatch)
     mx = pytest.importorskip("mlx.core")
 
     try:
-        from omlx.custom_kernels.quant_matmul import fast as quant_fast
+        from sumire.custom_kernels.quant_matmul import fast as quant_fast
     except Exception as exc:  # pragma: no cover - depends on local native build
-        pytest.skip(f"omlx.custom_kernels is unavailable: {exc}")
+        pytest.skip(f"sumire.custom_kernels is unavailable: {exc}")
 
     if not quant_fast.is_native_available():
         pytest.skip("GLM MoE DSA native extension is unavailable")
     if not quant_fast.has_symbol("affine_gather_qmm_pair_concat_blocks"):
         pytest.skip("DeepSeek affine block-list kernels are unavailable")
 
-    from omlx.patches.deepseek_v4 import switch_layers
-    from omlx.patches.deepseek_v4.switch_layers import SwitchGLU
+    from sumire.patches.deepseek_v4 import switch_layers
+    from sumire.patches.deepseek_v4.switch_layers import SwitchGLU
 
     # NAX GPUs send prefill-sized calls to stock gather_qmm instead.
     monkeypatch.setattr(switch_layers, "_nax_prefers_stock", lambda num_routes: False)
@@ -924,8 +924,8 @@ def test_deepseek_switchglu_uses_fp16_affine_blocks_for_bf16_inputs(monkeypatch)
 def test_deepseek_switchglu_does_not_use_native_weighted_sum(monkeypatch):
     mx = pytest.importorskip("mlx.core")
 
-    from omlx.custom_kernels.quant_matmul import fast as quant_fast
-    from omlx.patches.deepseek_v4.switch_layers import SwitchGLU
+    from sumire.custom_kernels.quant_matmul import fast as quant_fast
+    from sumire.patches.deepseek_v4.switch_layers import SwitchGLU
 
     orig_has_symbol = quant_fast.has_symbol
     calls = {"weighted_sum": 0}
@@ -965,7 +965,7 @@ def test_glm_moe_sums_routes_when_weighted_sum_declines(monkeypatch):
     """The SwitchGLU returns unsummed routes when the kernel rejects a shape."""
     mx = pytest.importorskip("mlx.core")
 
-    from omlx.patches.glm_moe_dsa import deepseek_v32
+    from sumire.patches.glm_moe_dsa import deepseek_v32
 
     B, L, K, D = 1, 64, 8, 16
     x = mx.random.normal((B, L, D), dtype=mx.bfloat16)
@@ -1122,10 +1122,10 @@ def test_glm_cachelist_hot_and_cold_round_trip(tmp_path):
     mx = pytest.importorskip("mlx.core")
     glm_moe_dsa = _load_patched_glm_module()
 
-    from omlx.cache.paged_cache import PagedCacheManager
-    from omlx.cache.paged_ssd_cache import PagedSSDCacheManager
-    from omlx.cache.prefix_cache import BlockAwarePrefixCache
-    from omlx.scheduler import Scheduler
+    from sumire.cache.paged_cache import PagedCacheManager
+    from sumire.cache.paged_ssd_cache import PagedSSDCacheManager
+    from sumire.cache.prefix_cache import BlockAwarePrefixCache
+    from sumire.scheduler import Scheduler
 
     args = _small_glm_args(glm_moe_dsa)
     model = glm_moe_dsa.Model(args)
@@ -1222,7 +1222,7 @@ def test_glm_indexer_decode_rows_skip_fused_scores_kernel(monkeypatch):
 
     from mlx_lm.models.cache import KVCache
 
-    from omlx.patches.glm_moe_dsa import deepseek_v32 as dsv32
+    from sumire.patches.glm_moe_dsa import deepseek_v32 as dsv32
 
     assert dsv32._FUSED_SCORES_MIN_S == 16
 
@@ -1283,7 +1283,7 @@ def _glm_generate_patch_installed():
     out of other tests. Re-entry is safe: when the patch is already installed
     the apply call is a no-op and the saved originals are the patched ones.
     """
-    from omlx.patches.glm_moe_dsa import generate_patch as patch_mod
+    from sumire.patches.glm_moe_dsa import generate_patch as patch_mod
 
     gen = importlib.import_module("mlx_lm.generate")
     saved_methods = {
@@ -1333,7 +1333,7 @@ def _decode_only_batch_generator(stream) -> SimpleNamespace:
             return ["generation"]
 
     from mlx_lm.generate import BatchCounters
-    from omlx.patches.glm_moe_dsa.generate_patch import _AdaptivePrefillConfig
+    from sumire.patches.glm_moe_dsa.generate_patch import _AdaptivePrefillConfig
 
     return SimpleNamespace(
         _omlx_glm_dsa_adaptive_prefill=_AdaptivePrefillConfig(
@@ -1359,7 +1359,7 @@ def test_glm_adaptive_decode_periodic_clear_drains_generator_stream():
     generation_stream.
     """
     mx = pytest.importorskip("mlx.core")
-    from omlx.patches.glm_moe_dsa import generate_patch as patch_mod
+    from sumire.patches.glm_moe_dsa import generate_patch as patch_mod
 
     engine_stream = mx.new_thread_local_stream(mx.default_device())
     bg = _decode_only_batch_generator(engine_stream)
@@ -1389,7 +1389,7 @@ def test_glm_adaptive_decode_clears_only_on_the_512_step_cadence():
     """Off-cadence steps must not clear at all — the fix keeps the cadence the
     memory-bounding commit chose, it only adds the drain."""
     mx = pytest.importorskip("mlx.core")
-    from omlx.patches.glm_moe_dsa import generate_patch as patch_mod
+    from sumire.patches.glm_moe_dsa import generate_patch as patch_mod
 
     bg = _decode_only_batch_generator(mx.new_thread_local_stream(mx.default_device()))
     bg._counters.generation_steps = 0
@@ -1413,9 +1413,9 @@ def test_deepseek_switchglu_keeps_small_windows_off_the_block_kernels(monkeypatc
     """Small affine windows use stock gather_qmm after sorting."""
     mx = pytest.importorskip("mlx.core")
     pytest.importorskip("mlx.nn")
-    from omlx.custom_kernels.quant_matmul import fast as quant_fast
-    from omlx.patches.deepseek_v4 import switch_layers as sl
-    from omlx.patches.deepseek_v4.switch_layers import SwitchGLU
+    from sumire.custom_kernels.quant_matmul import fast as quant_fast
+    from sumire.patches.deepseek_v4 import switch_layers as sl
+    from sumire.patches.deepseek_v4.switch_layers import SwitchGLU
 
     if not quant_fast.is_native_available() or not quant_fast.has_symbol(
         "affine_gather_qmm_blocks"

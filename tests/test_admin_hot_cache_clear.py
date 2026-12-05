@@ -13,8 +13,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import omlx.admin.routes as admin_routes
-import omlx.server  # noqa: F401 — triggers set_admin_getters
+import sumire.admin.routes as admin_routes
+import sumire.server  # noqa: F401 — triggers set_admin_getters
 
 MODEL_ID = "test-model"
 
@@ -62,8 +62,8 @@ class _reclaim_env:
         self._patches = [
             patch("mlx.core.clear_cache", self.clear_cache),
             patch("mlx.core.synchronize", self.synchronize),
-            patch("omlx.engine_core.get_mlx_executor", self.get_mlx_executor),
-            patch("omlx.utils.proc_memory.get_phys_footprint", self.footprint),
+            patch("sumire.engine_core.get_mlx_executor", self.get_mlx_executor),
+            patch("sumire.utils.proc_memory.get_phys_footprint", self.footprint),
         ]
         for p in self._patches:
             p.start()

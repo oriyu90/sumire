@@ -7,8 +7,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from omlx.patches import m1_verify_mma, m1_verify_qmv, qwen35_verify_qmm
-from omlx.utils import hardware
+from sumire.patches import m1_verify_mma, m1_verify_qmv, qwen35_verify_qmm
+from sumire.utils import hardware
 
 pytestmark = pytest.mark.skipif(not mx.metal.is_available(), reason="requires Metal")
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for omlx/mcp/config.py — config file discovery, JSON/YAML
+"""Tests for sumire/mcp/config.py — config file discovery, JSON/YAML
 loading, schema validation, and the example-config helper.
 
 MCPConfig / MCPServerConfig / MCPTransport themselves are covered in
@@ -12,20 +12,20 @@ import json
 
 import pytest
 
-from omlx.mcp import config as mcp_config
-from omlx.mcp.config import (
+from sumire.mcp import config as mcp_config
+from sumire.mcp.config import (
     CONFIG_ENV_VAR,
     create_example_config,
     load_mcp_config,
     validate_config,
 )
-from omlx.mcp.types import MCPConfig, MCPServerConfig, MCPTransport
+from sumire.mcp.types import MCPConfig, MCPServerConfig, MCPTransport
 
 
 @pytest.fixture
 def isolated_env(monkeypatch, tmp_path):
     """Run each test in a clean directory with no env var and an empty
-    search-path list. Prevents real ~/.config/omlx/mcp.json or a stray
+    search-path list. Prevents real ~/.config/sumire/mcp.json or a stray
     ./mcp.json from leaking into the test."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv(CONFIG_ENV_VAR, raising=False)
@@ -277,7 +277,7 @@ class TestEnvVarPath:
         logs a warning but continues to the search-path fallback rather
         than aborting — broken env vars must not kill the server."""
         monkeypatch.setenv(CONFIG_ENV_VAR, str(isolated_env / "missing.json"))
-        with caplog.at_level("WARNING", logger="omlx.mcp.config"):
+        with caplog.at_level("WARNING", logger="sumire.mcp.config"):
             cfg = load_mcp_config()
         assert isinstance(cfg, MCPConfig)
         assert cfg.servers == {}
@@ -379,7 +379,7 @@ class TestCreateExampleConfig:
         assert isinstance(data, dict)
 
     def test_example_round_trips_through_validate(self):
-        """The example written to disk by ``omlx mcp init`` (or similar)
+        """The example written to disk by ``sumire mcp init`` (or similar)
         must be a valid config — otherwise the bootstrap UX is broken."""
         example = create_example_config()
         data = json.loads(example)

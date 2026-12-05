@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from omlx import gguf
-from omlx.model_discovery import (
+from sumire import gguf
+from sumire.model_discovery import (
     DiscoveredModel,
     _is_adapter_dir,
     _is_causal_lm_reranker,

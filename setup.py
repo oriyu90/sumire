@@ -37,7 +37,7 @@ def _custom_kernel_build_kwargs() -> dict:
 
     extension._HOST_SOURCE_SUFFIXES.add(".mm")
 
-    root = "omlx/custom_kernels"
+    root = "sumire/custom_kernels"
     shared = f"{root}/include"
     attention = f"{root}/attention/csrc"
     lowbit = f"{root}/lowbit/csrc"
@@ -78,7 +78,7 @@ def _custom_kernel_build_kwargs() -> dict:
     return {
         "ext_modules": [
             extension.MetalExtension(
-                "omlx.custom_kernels.attention._ext",
+                "sumire.custom_kernels.attention._ext",
                 sources=[
                     f"{attention}/bindings.cpp",
                     f"{attention}/block_mask_attention.cpp",
@@ -110,7 +110,7 @@ def _custom_kernel_build_kwargs() -> dict:
                 ],
             ),
             extension.MetalExtension(
-                "omlx.custom_kernels.lowbit._ext",
+                "sumire.custom_kernels.lowbit._ext",
                 sources=[f"{lowbit}/bindings.cpp", f"{lowbit}/lowbit_qmv.cpp"],
                 include_dirs=[lowbit, shared],
                 metal_libraries=[
@@ -123,7 +123,7 @@ def _custom_kernel_build_kwargs() -> dict:
                 ],
             ),
             extension.MetalExtension(
-                "omlx.custom_kernels.oqh._ext",
+                "sumire.custom_kernels.oqh._ext",
                 sources=[f"{oqh}/bindings.cpp", f"{oqh}/oqh.cpp"],
                 include_dirs=[oqh, shared],
                 metal_libraries=[
@@ -134,7 +134,7 @@ def _custom_kernel_build_kwargs() -> dict:
                 ],
             ),
             extension.MetalExtension(
-                "omlx.custom_kernels.quant_matmul._ext",
+                "sumire.custom_kernels.quant_matmul._ext",
                 sources=[
                     f"{quant}/bindings.cpp",
                     f"{quant}/affine_qmm.cpp",
@@ -158,7 +158,7 @@ def _custom_kernel_build_kwargs() -> dict:
                 ],
             ),
             extension.MetalExtension(
-                "omlx.custom_kernels.sparse_index._ext",
+                "sumire.custom_kernels.sparse_index._ext",
                 sources=[
                     f"{sparse}/bindings.cpp",
                     f"{sparse}/dsa_indexer.cpp",

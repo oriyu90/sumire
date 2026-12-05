@@ -144,7 +144,7 @@ def test_jina_v35_matches_reference_single_chunk():
     """Baseline parity: everything fits in one chunk on both sides."""
     model_path = _model_path_from_environment()
 
-    from omlx.models.reranker import MLXRerankerModel
+    from sumire.models.reranker import MLXRerankerModel
 
     model = MLXRerankerModel(str(model_path))
     model.load()
@@ -163,7 +163,7 @@ def test_jina_v35_matches_reference_forced_multi_chunk():
     sides, exercising the real block-fusion path against real weights."""
     model_path = _model_path_from_environment()
 
-    from omlx.models.reranker import MLXRerankerModel
+    from sumire.models.reranker import MLXRerankerModel
 
     model = MLXRerankerModel(str(model_path))
     model.load()

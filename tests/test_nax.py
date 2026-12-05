@@ -7,9 +7,9 @@ import types
 
 import pytest
 
-import omlx.custom_kernels.quant_matmul.ane as ane
-import omlx.custom_kernels.quant_matmul.fast as fast
-from omlx.custom_kernels.nax import is_nax_available
+import sumire.custom_kernels.quant_matmul.ane as ane
+import sumire.custom_kernels.quant_matmul.fast as fast
+from sumire.custom_kernels.nax import is_nax_available
 
 
 @pytest.fixture(autouse=True)

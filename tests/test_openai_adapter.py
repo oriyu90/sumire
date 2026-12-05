@@ -9,15 +9,15 @@ between OpenAI API format and internal oMLX format.
 import json
 import pytest
 
-from omlx.api.adapters.base import (
+from sumire.api.adapters.base import (
     BaseAdapter,
     InternalMessage,
     InternalRequest,
     InternalResponse,
     StreamChunk,
 )
-from omlx.api.adapters.openai import OpenAIAdapter
-from omlx.api.openai_models import (
+from sumire.api.adapters.openai import OpenAIAdapter
+from sumire.api.openai_models import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ContentPart,
@@ -456,7 +456,7 @@ class TestOpenAIAdapter:
 
     def test_parse_request_with_response_format(self, adapter):
         """Test parsing request with response_format."""
-        from omlx.api.openai_models import ResponseFormat
+        from sumire.api.openai_models import ResponseFormat
 
         request = ChatCompletionRequest(
             model="test-model",
@@ -532,7 +532,7 @@ class TestOpenAIAdapter:
 
     def test_format_response_with_tool_calls(self, adapter):
         """Test formatting response with tool calls."""
-        from omlx.api.openai_models import FunctionCall, ToolCall
+        from sumire.api.openai_models import FunctionCall, ToolCall
 
         request = ChatCompletionRequest(
             model="test-model",

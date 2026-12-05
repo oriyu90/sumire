@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omlx.admin import routes as admin_routes
+from sumire.admin import routes as admin_routes
 
 
 class _FakeEntry:
@@ -56,7 +56,7 @@ def _clean_bench_state():
     _benchmark_runs (a leftover status=="running" run makes /start queue
     instead of start).
     """
-    from omlx.admin import accuracy_benchmark, benchmark
+    from sumire.admin import accuracy_benchmark, benchmark
 
     benchmark._benchmark_runs.clear()
     benchmark.clear_queue()
@@ -69,7 +69,7 @@ def _clean_bench_state():
 
 class TestExternalThroughputRoutes:
     def test_start_external_skips_local_model_validation(self, client):
-        with patch("omlx.admin.benchmark.run_benchmark", AsyncMock()):
+        with patch("sumire.admin.benchmark.run_benchmark", AsyncMock()):
             r = client.post(
                 "/admin/api/bench/start",
                 json={
@@ -97,7 +97,7 @@ class TestExternalThroughputRoutes:
         pool = admin_routes._get_engine_pool()
         pool._entries["local-model"].deployment = object()
         run = AsyncMock()
-        with patch("omlx.admin.benchmark.run_benchmark", run):
+        with patch("sumire.admin.benchmark.run_benchmark", run):
             r = client.post(
                 "/admin/api/bench/start",
                 json={
@@ -110,7 +110,7 @@ class TestExternalThroughputRoutes:
         run.assert_not_called()
 
     def test_active_reports_external_flag(self, client):
-        with patch("omlx.admin.benchmark.run_benchmark", AsyncMock()):
+        with patch("sumire.admin.benchmark.run_benchmark", AsyncMock()):
             r = client.post(
                 "/admin/api/bench/start",
                 json={
@@ -131,7 +131,7 @@ class TestExternalThroughputRoutes:
         assert "api_key" not in active
 
     def test_active_reports_external_false_for_local(self, client):
-        with patch("omlx.admin.benchmark.run_benchmark", AsyncMock()):
+        with patch("sumire.admin.benchmark.run_benchmark", AsyncMock()):
             r = client.post(
                 "/admin/api/bench/start",
                 json={"model_id": "local-model", "prompt_lengths": [1024]},
@@ -142,7 +142,7 @@ class TestExternalThroughputRoutes:
         assert active["external"] is False
 
     def test_context_profile_round_trips_through_active_and_results(self, client):
-        with patch("omlx.admin.benchmark.run_benchmark", AsyncMock()):
+        with patch("sumire.admin.benchmark.run_benchmark", AsyncMock()):
             started = client.post(
                 "/admin/api/bench/start",
                 json={
@@ -175,7 +175,7 @@ class TestExternalThroughputRoutes:
 class TestExternalAccuracyRoutes:
     def test_queue_add_external_skips_local_model_validation(self, client):
         with patch(
-            "omlx.admin.accuracy_benchmark.start_next_from_queue",
+            "sumire.admin.accuracy_benchmark.start_next_from_queue",
             MagicMock(return_value=None),
         ):
             r = client.post(

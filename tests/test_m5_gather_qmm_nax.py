@@ -20,19 +20,19 @@ import mlx.nn as nn
 import numpy as np
 import pytest
 
-import omlx.patches.m5_gather_qmm as patch_mod
-import omlx.patches.m5_gather_qmm_nax as nax
-from omlx.patches import mlx_vlm_minimax_m3_compat as minimax_compat
-from omlx.patches import moe_gate_up_fusion as fusion
-from omlx.patches.m5_gather_qmm import apply_m5_gather_qmm_workaround
-from omlx.patches.moe_routes import sort_routes
+import sumire.patches.m5_gather_qmm as patch_mod
+import sumire.patches.m5_gather_qmm_nax as nax
+from sumire.patches import mlx_vlm_minimax_m3_compat as minimax_compat
+from sumire.patches import moe_gate_up_fusion as fusion
+from sumire.patches.m5_gather_qmm import apply_m5_gather_qmm_workaround
+from sumire.patches.moe_routes import sort_routes
 
 
 def _on_nax() -> bool:
     if not mx.metal.is_available():
         return False
     try:
-        from omlx.custom_kernels.nax import is_nax_available
+        from sumire.custom_kernels.nax import is_nax_available
 
         return bool(is_nax_available())
     except Exception:  # noqa: BLE001
@@ -721,7 +721,7 @@ def test_epilogue_non_finite_projections(limit):
 
 
 def _glm5_language():
-    from omlx.patches import mlx_vlm_glm5_next_compat as compat
+    from sumire.patches import mlx_vlm_glm5_next_compat as compat
 
     compat.apply_mlx_vlm_glm5_next_compat_patch()
     return importlib.import_module("mlx_vlm.models.glm5_next.language")
@@ -733,8 +733,8 @@ def test_reference_activation_matches_the_model_activations():
     from mlx_lm.models.switch_layers import SwiGLU as LmSwiGLU
     from mlx_vlm.models.switch_layers import SwiGLU as VlmSwiGLU
 
-    from omlx.patches.deepseek_v4.switch_layers import SwiGLU as V4SwiGLU
-    from omlx.patches.glm_moe_dsa.switch_layers import SwiGLU as DsaSwiGLU
+    from sumire.patches.deepseek_v4.switch_layers import SwiGLU as V4SwiGLU
+    from sumire.patches.glm_moe_dsa.switch_layers import SwiGLU as DsaSwiGLU
 
     lang = _glm5_language()
     gate_up = (mx.random.normal((3000, 1, 256), key=mx.random.key(3)) * 8).astype(
@@ -821,8 +821,8 @@ def test_activation_classes():
     from mlx_lm.models.switch_layers import SwiGLU as LmSwiGLU
     from mlx_vlm.models.switch_layers import SwiGLU as VlmSwiGLU
 
-    from omlx.patches.deepseek_v4.switch_layers import SwiGLU as V4SwiGLU
-    from omlx.patches.glm_moe_dsa.switch_layers import SwiGLU as DsaSwiGLU
+    from sumire.patches.deepseek_v4.switch_layers import SwiGLU as V4SwiGLU
+    from sumire.patches.glm_moe_dsa.switch_layers import SwiGLU as DsaSwiGLU
 
     lang = _glm5_language()
     for act in (LmSwiGLU(), VlmSwiGLU(), V4SwiGLU(), DsaSwiGLU()):
@@ -838,7 +838,7 @@ def test_activation_classes():
 
 
 def _dsa_gate_up(mode="affine", gs=64, E=16, n=64, K=128, bias=False):
-    from omlx.patches.glm_moe_dsa import switch_layers as dsa
+    from sumire.patches.glm_moe_dsa import switch_layers as dsa
 
     lin = dsa.SwitchLinear(K, 2 * n, E, bias=bias)
     w = mx.random.normal(lin.weight.shape, key=mx.random.key(9)) * 0.05
@@ -852,7 +852,7 @@ def _dsa_gate_up(mode="affine", gs=64, E=16, n=64, K=128, bias=False):
 
 @needs_nax
 def test_fused_gate_up_activation_routing(installed, epilogue_calls):
-    from omlx.patches.glm_moe_dsa.switch_layers import SwiGLU
+    from sumire.patches.glm_moe_dsa.switch_layers import SwiGLU
 
     proj = _dsa_gate_up()
     x, idx = _routed_rows(96, 8, 16, 128, mx.bfloat16, 0.5, x_scale=4.0)
@@ -1011,7 +1011,7 @@ def _dsa_problem(tokens=96, E=16, n=64, K=128, top_k=8):
 
 @needs_nax
 def test_failed_row_map_self_test_falls_back(monkeypatch, installed, launches):
-    from omlx.patches.glm_moe_dsa.switch_layers import SwiGLU
+    from sumire.patches.glm_moe_dsa.switch_layers import SwiGLU
 
     proj, h, inds = _dsa_problem()
     x_tok, row_map, idx, _ = sort_routes(mx.expand_dims(h, (-2, -3)), inds)
@@ -1031,7 +1031,7 @@ def test_failed_row_map_self_test_falls_back(monkeypatch, installed, launches):
 
 @needs_nax
 def test_fused_gate_up_activation_reads_token_rows(installed, launches, monkeypatch):
-    from omlx.patches.glm_moe_dsa.switch_layers import SwiGLU
+    from sumire.patches.glm_moe_dsa.switch_layers import SwiGLU
 
     proj, h, inds = _dsa_problem()
     x_tok, row_map, idx, _ = sort_routes(mx.expand_dims(h, (-2, -3)), inds)
@@ -1250,7 +1250,7 @@ def test_glm_dsa_switch_glu_epilogue_bit_exact(
 ):
     """MiMo V2's experts (GLM DSA SwitchGLU): fused gate/up + epilogue vs
     the original separate gate and up projections."""
-    from omlx.patches.glm_moe_dsa import switch_layers as dsa
+    from sumire.patches.glm_moe_dsa import switch_layers as dsa
 
     reference = _make_glu(dsa, quant)
     fused = _fused_twin(dsa, reference, quant, "mimo_v2")
@@ -1263,7 +1263,7 @@ def test_deepseek_v4_switch_glu_clamped_epilogue_bit_exact(
     installed, epilogue_calls, monkeypatch, quant
 ):
     """GLM-5.3's experts (DeepSeek V4 SwitchGLU, Glm5NextClampedSwiGLU)."""
-    from omlx.patches.deepseek_v4 import switch_layers as v4
+    from sumire.patches.deepseek_v4 import switch_layers as v4
 
     act = _glm5_language().Glm5NextClampedSwiGLU(10.0)
     reference = _make_glu(v4, quant, activation=act)
@@ -1273,7 +1273,7 @@ def test_deepseek_v4_switch_glu_clamped_epilogue_bit_exact(
 
 @needs_nax
 def test_decode_and_short_blocks_keep_the_unfused_path(installed, epilogue_calls):
-    from omlx.patches.glm_moe_dsa import switch_layers as dsa
+    from sumire.patches.glm_moe_dsa import switch_layers as dsa
 
     quant = (32, 4, "mxfp4")
     reference = _make_glu(dsa, quant)
@@ -1294,7 +1294,7 @@ def test_decode_and_short_blocks_keep_the_unfused_path(installed, epilogue_calls
 
 
 def _mimo_moe(T):
-    from omlx.patches.mimo_v2 import apply_mimo_v2_patch
+    from sumire.patches.mimo_v2 import apply_mimo_v2_patch
 
     apply_mimo_v2_patch()
     mimo = importlib.import_module("mlx_lm.models.mimo_v2")
@@ -1364,7 +1364,7 @@ def test_mimo_moe_block_epilogue_matches_unfused(installed, epilogue_calls, T):
 @pytest.mark.parametrize("quant", [(32, 4, "mxfp4"), (64, 4, "affine")])
 def test_glm_dsa_switch_glu_row_map(installed, launches, monkeypatch, quant):
     """MiMo V2's experts (GLM DSA SwitchGLU), both inverse-order variants."""
-    from omlx.patches.glm_moe_dsa import switch_layers as dsa
+    from sumire.patches.glm_moe_dsa import switch_layers as dsa
 
     glu = _fused_glu(dsa, quant, "mimo_v2")
     for tokens in (96, 300):
@@ -1382,7 +1382,7 @@ def test_glm_dsa_switch_glu_row_map(installed, launches, monkeypatch, quant):
 @needs_nax
 def test_deepseek_v4_switch_glu_row_map(installed, launches, monkeypatch):
     """GLM-5.3's experts (DeepSeek V4 SwitchGLU, clamped SwiGLU)."""
-    from omlx.patches.deepseek_v4 import switch_layers as v4
+    from sumire.patches.deepseek_v4 import switch_layers as v4
 
     act = _glm5_language().Glm5NextClampedSwiGLU(10.0)
     glu = _fused_glu(v4, (64, 4, "affine"), "glm5_next", activation=act)
@@ -1419,7 +1419,7 @@ def qwen_regroup(monkeypatch):
     from mlx_vlm.models.qwen3_5.speculative_verifier import Qwen3_5BatchInvariantForward
     from mlx_vlm.models.switch_layers import SwitchGLU as VLMSwitchGLU
 
-    import omlx.patches.qwen35_moe_gate_up as gate_up
+    import sumire.patches.qwen35_moe_gate_up as gate_up
 
     verifier = Qwen3_5BatchInvariantForward
     monkeypatch.setattr(verifier, "_switch_glu", verifier._switch_glu)
@@ -1447,7 +1447,7 @@ def _regrouped(gate_up_mod, glu):
 
 
 def _qwen_weighted_sum_kernel():
-    from omlx.custom_kernels.quant_matmul import fast
+    from sumire.custom_kernels.quant_matmul import fast
 
     if not fast.has_symbol("moe_weighted_sum"):
         pytest.skip("moe_weighted_sum native kernel unavailable")
@@ -1458,7 +1458,7 @@ def _qwen_weighted_sum_kernel():
 def test_qwen_weighted_sum_prefill_epilogue_bit_exact(
     installed, epilogue_calls, qwen_regroup
 ):
-    import omlx.patches.qwen35_moe_weighted_sum as ws
+    import sumire.patches.qwen35_moe_weighted_sum as ws
 
     kernel = _qwen_weighted_sum_kernel()
     reference = _qwen_glu()
@@ -1493,7 +1493,7 @@ def test_qwen_regrouped_call_epilogue_bit_exact(
 def test_qwen_weighted_sum_prefill_row_map(
     installed, launches, monkeypatch, qwen_regroup
 ):
-    import omlx.patches.qwen35_moe_weighted_sum as ws
+    import sumire.patches.qwen35_moe_weighted_sum as ws
 
     kernel = _qwen_weighted_sum_kernel()
     glu = _regrouped(qwen_regroup, _qwen_glu())

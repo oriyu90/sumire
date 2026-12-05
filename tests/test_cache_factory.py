@@ -12,14 +12,14 @@ from unittest.mock import MagicMock, patch, PropertyMock
 
 import pytest
 
-from omlx.cache.factory import CacheConfig, CacheFactory
-from omlx.cache.recovery import CacheRecoveryManager
-from omlx.cache.hybrid_cache import (
+from sumire.cache.factory import CacheConfig, CacheFactory
+from sumire.cache.recovery import CacheRecoveryManager
+from sumire.cache.hybrid_cache import (
     LayerCacheConfig,
     ModelCacheConfig,
     create_default_kvcache_config,
 )
-from omlx.cache.type_handlers import CacheType
+from sumire.cache.type_handlers import CacheType
 
 
 class TestCacheConfig:

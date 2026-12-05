@@ -143,7 +143,7 @@ class TestMLXLanguageModel:
 
     def test_model_loading(self, test_model_path: Path):
         """Test that model loads correctly."""
-        from omlx.models.llm import MLXLanguageModel
+        from sumire.models.llm import MLXLanguageModel
 
         model = MLXLanguageModel(str(test_model_path))
         model.load()
@@ -165,7 +165,7 @@ class TestMLXLanguageModel:
 
     def test_basic_generation(self, test_model_path: Path):
         """Test basic text generation."""
-        from omlx.models.llm import MLXLanguageModel
+        from sumire.models.llm import MLXLanguageModel
 
         model = MLXLanguageModel(str(test_model_path))
         model.load()
@@ -187,7 +187,7 @@ class TestMLXLanguageModel:
 
     def test_streaming_generation(self, test_model_path: Path):
         """Test streaming text generation."""
-        from omlx.models.llm import MLXLanguageModel
+        from sumire.models.llm import MLXLanguageModel
 
         model = MLXLanguageModel(str(test_model_path))
         model.load()
@@ -213,7 +213,7 @@ class TestMLXLanguageModel:
 
     def test_chat_completion(self, test_model_path: Path):
         """Test chat completion with message format."""
-        from omlx.models.llm import MLXLanguageModel
+        from sumire.models.llm import MLXLanguageModel
 
         model = MLXLanguageModel(str(test_model_path))
         model.load()
@@ -239,7 +239,7 @@ class TestMLXLanguageModel:
 
     def test_utf8_generation_cjk(self, test_model_path: Path):
         """Test UTF-8 streaming for CJK characters."""
-        from omlx.models.llm import MLXLanguageModel
+        from sumire.models.llm import MLXLanguageModel
 
         model = MLXLanguageModel(str(test_model_path))
         model.load()
@@ -275,7 +275,7 @@ class TestSchedulerWithRealModel:
         """Set up scheduler with real model."""
         from mlx_lm import load
 
-        from omlx.scheduler import Scheduler, SchedulerConfig
+        from sumire.scheduler import Scheduler, SchedulerConfig
 
         # Load model
         model, tokenizer = load(str(test_model_path))
@@ -304,7 +304,7 @@ class TestSchedulerWithRealModel:
     def test_single_request(self, scheduler_setup):
         """Test single request through scheduler."""
         scheduler, tokenizer = scheduler_setup
-        from omlx.request import Request, SamplingParams
+        from sumire.request import Request, SamplingParams
 
         request = Request(
             request_id="test-001",
@@ -332,7 +332,7 @@ class TestSchedulerWithRealModel:
     def test_batch_requests(self, scheduler_setup):
         """Test multiple concurrent requests."""
         scheduler, tokenizer = scheduler_setup
-        from omlx.request import Request, SamplingParams
+        from sumire.request import Request, SamplingParams
 
         prompts = [
             "The capital of Japan is",
@@ -366,7 +366,7 @@ class TestSchedulerWithRealModel:
     def test_cancel_request(self, scheduler_setup):
         """Test request cancellation."""
         scheduler, tokenizer = scheduler_setup
-        from omlx.request import Request, SamplingParams
+        from sumire.request import Request, SamplingParams
 
         request = Request(
             request_id="to-cancel",
@@ -398,7 +398,7 @@ class TestMemoryHandling:
         """Test that model loading doesn't cause memory issues."""
         import mlx.core as mx
 
-        from omlx.models.llm import MLXLanguageModel
+        from sumire.models.llm import MLXLanguageModel
 
         # Get initial memory state
         mx.clear_cache()
@@ -433,7 +433,7 @@ class TestMemoryHandling:
         """Test that repeated generations don't leak memory."""
         import mlx.core as mx
 
-        from omlx.models.llm import MLXLanguageModel
+        from sumire.models.llm import MLXLanguageModel
 
         model = MLXLanguageModel(str(test_model_path))
         model.load()
@@ -536,7 +536,7 @@ class TestEngineIntegration:
         """Test BatchedEngine with real model."""
         import asyncio
 
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         async def run_generation():
             engine = BatchedEngine(

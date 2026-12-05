@@ -5,21 +5,21 @@ import mlx.core as mx
 import pytest
 from mlx_vlm.turboquant import TurboQuantKVCache, _state_length
 
-from omlx.affine4 import (
+from sumire.affine4 import (
     Affine4KVCache,
     Affine8KVCache,
     BatchAffine4KVCache,
 )
-from omlx.cache.hybrid_cache import ModelCacheConfig
-from omlx.cache.paged_cache import BlockTable, PagedCacheManager
-from omlx.cache.paged_ssd_cache import (
+from sumire.cache.hybrid_cache import ModelCacheConfig
+from sumire.cache.paged_cache import BlockTable, PagedCacheManager
+from sumire.cache.paged_ssd_cache import (
     PagedSSDCacheManager,
     _cache_compat_signature,
     _canonicalize_layer_cache_types,
 )
-from omlx.cache.prefix_cache import BlockAwarePrefixCache
-from omlx.cache.type_registry import CacheTypeRegistry
-from omlx.turboquant_kv import _slice_state_range
+from sumire.cache.prefix_cache import BlockAwarePrefixCache
+from sumire.cache.type_registry import CacheTypeRegistry
+from sumire.turboquant_kv import _slice_state_range
 
 
 def _cache(length=8, key_dim=13, value_dim=21, cls=Affine4KVCache):

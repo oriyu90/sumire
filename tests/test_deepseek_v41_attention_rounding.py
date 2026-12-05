@@ -4,9 +4,9 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from omlx.custom_kernels.attention import fast
-from omlx.patches.deepseek_v41.kernels import packed_sparse_attention
-from omlx.patches.deepseek_v41.quantization import pack_activation, unpack_activation
+from sumire.custom_kernels.attention import fast
+from sumire.patches.deepseek_v41.kernels import packed_sparse_attention
+from sumire.patches.deepseek_v41.quantization import pack_activation, unpack_activation
 
 
 def reference(q, window, pooled, wi, ci, sink, scale, round_probabilities=True):

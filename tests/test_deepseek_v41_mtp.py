@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from test_deepseek_v41 import load_reference_weights, tiny
 
-from omlx.patches.deepseek_v41.language import LanguageModel
+from sumire.patches.deepseek_v41.language import LanguageModel
 
 
 def mtp_config(**kwargs):
@@ -109,7 +109,7 @@ def test_verify_rollback_restores_all_csa2_slots(prefix, accepted, ratio, monkey
 
 
 def test_rollback_restores_engram_history():
-    from omlx.patches.deepseek_v41.language import LanguageModel
+    from sumire.patches.deepseek_v41.language import LanguageModel
 
     model = LanguageModel(
         tiny(
@@ -138,7 +138,7 @@ def test_rollback_restores_engram_history():
 def test_shared_batch_generator_activates_and_matches_greedy(monkeypatch):
     from mlx_lm.generate import BatchGenerator
 
-    from omlx.patches.mlx_lm_mtp import batch_generator
+    from sumire.patches.mlx_lm_mtp import batch_generator
 
     batch_generator.apply()
     model = LanguageModel(mtp_config())
@@ -191,8 +191,8 @@ def test_shared_batch_generator_activates_and_matches_greedy(monkeypatch):
 
 
 def test_mtp_load_flag_is_instance_owned(monkeypatch):
-    from omlx.patches import mlx_lm_mtp
-    from omlx.patches.deepseek_v41.language import LanguageModel
+    from sumire.patches import mlx_lm_mtp
+    from sumire.patches.deepseek_v41.language import LanguageModel
 
     monkeypatch.setattr(mlx_lm_mtp, "_MTP_ACTIVE", True)
     enabled = LanguageModel(mtp_config())
@@ -205,7 +205,7 @@ def test_mtp_load_flag_is_instance_owned(monkeypatch):
 
 
 def test_v41_dspark_config_is_eligible():
-    from omlx.utils.model_loading import _is_mtp_compatible
+    from sumire.utils.model_loading import _is_mtp_compatible
 
     assert _is_mtp_compatible(
         {"dspark_block_size": 5, "dspark_target_layer_ids": [37, 38, 39]},
@@ -215,7 +215,7 @@ def test_v41_dspark_config_is_eligible():
 
 
 def test_acceptance_depth_is_independent_of_timing():
-    from omlx.patches.deepseek_v41.mtp import AcceptanceDepthController
+    from sumire.patches.deepseek_v41.mtp import AcceptanceDepthController
 
     a, b = AcceptanceDepthController(3), AcceptanceDepthController(3)
     depths = []
@@ -238,8 +238,8 @@ def test_second_request_prefix_preparation_preserves_dspark_owner(
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from omlx.models.vlm import VLMModelAdapter
-    from omlx.patches.mlx_lm_mtp import prompt_priming
+    from sumire.models.vlm import VLMModelAdapter
+    from sumire.patches.mlx_lm_mtp import prompt_priming
 
     model = LanguageModel(mtp_config())
     load_reference_weights(model)
@@ -288,8 +288,8 @@ def test_second_request_prefix_preparation_preserves_dspark_owner(
 def test_interleaved_prefills_keep_their_dspark_contexts():
     from types import SimpleNamespace
 
-    from omlx.models.vlm import VLMModelAdapter
-    from omlx.patches.mlx_lm_mtp import prompt_priming
+    from sumire.models.vlm import VLMModelAdapter
+    from sumire.patches.mlx_lm_mtp import prompt_priming
 
     model = LanguageModel(mtp_config())
     load_reference_weights(model)

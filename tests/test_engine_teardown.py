@@ -12,19 +12,19 @@ from unittest.mock import AsyncMock, patch
 import mlx.core as mx
 import pytest
 
-import omlx.cache.paged_ssd_cache as ssd
-from omlx.cache.paged_cache import PagedCacheManager
-from omlx.cache.paged_ssd_cache import PagedSSDCacheManager
-from omlx.cache.prefix_cache import BlockAwarePrefixCache
-from omlx.engine.base import _close_engine_core
-from omlx.engine.batched import BatchedEngine
-from omlx.engine.vlm import VLMBatchedEngine
-from omlx.engine_core import EngineCore, _EngineTeardown
-from omlx.model_registry import ModelOwnershipError, get_registry
+import sumire.cache.paged_ssd_cache as ssd
+from sumire.cache.paged_cache import PagedCacheManager
+from sumire.cache.paged_ssd_cache import PagedSSDCacheManager
+from sumire.cache.prefix_cache import BlockAwarePrefixCache
+from sumire.engine.base import _close_engine_core
+from sumire.engine.batched import BatchedEngine
+from sumire.engine.vlm import VLMBatchedEngine
+from sumire.engine_core import EngineCore, _EngineTeardown
+from sumire.model_registry import ModelOwnershipError, get_registry
 
 
 def budget():
-    with patch("omlx.engine_core.time.monotonic", return_value=100.0):
+    with patch("sumire.engine_core.time.monotonic", return_value=100.0):
         return _EngineTeardown("test")
 
 
@@ -71,8 +71,8 @@ def test_watchdog_logs_every_ten_seconds_with_current_phase(caplog):
 
     with (
         patch.object(guard._done, "wait", side_effect=wait),
-        patch("omlx.engine_core.time.monotonic", side_effect=lambda: now),
-        caplog.at_level("INFO", logger="omlx.engine_core"),
+        patch("sumire.engine_core.time.monotonic", side_effect=lambda: now),
+        caplog.at_level("INFO", logger="sumire.engine_core"),
     ):
         guard._watch()
 
@@ -177,8 +177,8 @@ def test_force_ownership_does_not_replace_closing_engine(mock_model, mock_tokeni
 def test_watchdog_stops_a_stalled_teardown():
     guard = budget()
     with (
-        patch("omlx.engine_core.time.monotonic", return_value=160.0),
-        patch("omlx.engine_core.fatal_exit", side_effect=SystemExit) as fatal_exit,
+        patch("sumire.engine_core.time.monotonic", return_value=160.0),
+        patch("sumire.engine_core.fatal_exit", side_effect=SystemExit) as fatal_exit,
         pytest.raises(SystemExit),
     ):
         guard._watch()
@@ -189,7 +189,7 @@ def test_watchdog_stops_a_stalled_teardown():
 def test_watchdog_terminates_over_budget_process():
     code = """
 import time
-from omlx.engine_core import _EngineTeardown
+from sumire.engine_core import _EngineTeardown
 with _EngineTeardown("subprocess", 0.2) as guard:
     guard.set_phase("primary_ssd", time.monotonic)
     time.sleep(10)

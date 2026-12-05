@@ -19,8 +19,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from omlx.patches import mlx_vlm_qwen4_exp_compat as compat
-from omlx.patches.qwen35_yarn import apply_qwen35_yarn_patch
+from sumire.patches import mlx_vlm_qwen4_exp_compat as compat
+from sumire.patches.qwen35_yarn import apply_qwen35_yarn_patch
 
 pytestmark = pytest.mark.skipif(not mx.metal.is_available(), reason="requires Metal")
 
@@ -29,9 +29,9 @@ language = importlib.import_module("mlx_vlm.models.qwen4_exp.language")
 attn_fused = importlib.import_module("mlx_vlm.models.qwen4_exp.attn_fused")
 qwen4_exp = importlib.import_module("mlx_vlm.models.qwen4_exp")
 
-from omlx.patches import qwen35_verify_qmm  # noqa: E402
-from omlx.patches.mlx_vlm_mtp import qwen35_verify_linear  # noqa: E402
-from omlx.patches.qwen35_verify_sdpa_split import (  # noqa: E402
+from sumire.patches import qwen35_verify_qmm  # noqa: E402
+from sumire.patches.mlx_vlm_mtp import qwen35_verify_linear  # noqa: E402
+from sumire.patches.qwen35_verify_sdpa_split import (  # noqa: E402
     apply_qwen35_verify_sdpa_split_patch,
 )
 

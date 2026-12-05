@@ -13,11 +13,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from omlx.admin import routes as admin_routes
-from omlx.cluster.deployment import ClusterDeployment, ClusterHost
-from omlx.cluster.planner import PipelineAssignment
-from omlx.engine.distributed import DistributedBatchedEngine
-from omlx.engine_pool import EngineEntry, EnginePool
+from sumire.admin import routes as admin_routes
+from sumire.cluster.deployment import ClusterDeployment, ClusterHost
+from sumire.cluster.planner import PipelineAssignment
+from sumire.engine.distributed import DistributedBatchedEngine
+from sumire.engine_pool import EngineEntry, EnginePool
 
 
 
@@ -279,7 +279,7 @@ def _build_active_models(pool):
         patch.object(admin_routes, "_get_settings_manager", return_value=None),
         patch.object(admin_routes, "_get_global_settings", return_value=None),
         patch(
-            "omlx.prefill_progress.get_prefill_tracker",
+            "sumire.prefill_progress.get_prefill_tracker",
             return_value=_EmptyPrefillTracker(),
         ),
     ):

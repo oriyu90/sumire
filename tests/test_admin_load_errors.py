@@ -11,9 +11,9 @@ import asyncio
 import pytest
 from fastapi import HTTPException
 
-import omlx.admin.routes as admin_routes
-import omlx.server  # noqa: F401 — ensure server module is imported first
-from omlx.exceptions import (
+import sumire.admin.routes as admin_routes
+import sumire.server  # noqa: F401 — ensure server module is imported first
+from sumire.exceptions import (
     EnginePoolError,
     InsufficientMemoryError,
     ModelBusyError,

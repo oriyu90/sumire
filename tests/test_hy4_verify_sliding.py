@@ -7,7 +7,7 @@ import pytest
 
 mx = pytest.importorskip("mlx.core")
 
-from omlx.patches.hy_v4 import layers, verify_dispatch  # noqa: E402
+from sumire.patches.hy_v4 import layers, verify_dispatch  # noqa: E402
 
 
 @pytest.mark.parametrize("rows", [2, 3, 4, 5, 6])
@@ -64,9 +64,9 @@ def test_sliding_append_and_undo_use_the_stock_layout(cursor, rows, accepted):
 
     from mlx_lm.models.cache import RotatingKVCache
 
-    from omlx.cache._rotating_subclass import PrefillReadyRotatingKVCache
-    from omlx.patches.hy_v4.verify_layers import _append, _sliding_layout
-    from omlx.patches.mlx_lm_mtp import cache_rollback
+    from sumire.cache._rotating_subclass import PrefillReadyRotatingKVCache
+    from sumire.patches.hy_v4.verify_layers import _append, _sliding_layout
+    from sumire.patches.mlx_lm_mtp import cache_rollback
 
     cache_rollback.apply()
     window = PrefillReadyRotatingKVCache(512)

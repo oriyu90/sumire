@@ -32,11 +32,11 @@ from mlx_vlm.speculative.drafters.qwen3_dflash.config import (
 )
 from mlx_vlm.speculative.drafters.qwen3_dflash.dflash import DFlashDraftModel
 
-from omlx.model_settings import ModelSettings
-from omlx.request import Request, RequestStatus, SamplingParams
-from omlx.scheduler import Scheduler
-from omlx.speculative import dflash as dd
-from omlx.speculative.dflash import kernels, selection, variants
+from sumire.model_settings import ModelSettings
+from sumire.request import Request, RequestStatus, SamplingParams
+from sumire.scheduler import Scheduler
+from sumire.speculative import dflash as dd
+from sumire.speculative.dflash import kernels, selection, variants
 
 VOCAB = 64
 HIDDEN = 32
@@ -246,7 +246,7 @@ def _tiny_dspark_drafter(seed=0):
 
 
 def test_load_rejects_a_reduced_draft_vocabulary(monkeypatch):
-    from omlx.speculative import dflash
+    from sumire.speculative import dflash
 
     model = SimpleNamespace(d2t=mx.zeros((8,), dtype=mx.int32))
     monkeypatch.setattr(dflash, "load_drafter", lambda *a, **k: (model, "dflash"))
@@ -657,7 +657,7 @@ def test_reprefill_retry_discards_failed_drafter_context(
 
 def test_sampled_rows_get_sparse_candidate_distributions():
     """Stochastic rows sample from the selector's candidates and expose q."""
-    from omlx.utils.sampling import make_sampler
+    from sumire.utils.sampling import make_sampler
 
     mx.random.seed(5)
     drafter = _tiny_drafter()
@@ -848,7 +848,7 @@ class _Selector(nn.Module):
 
 def test_fused_selector_matches_candidate_sampling():
     """One-launch selector: q equals ``_sample_candidates`` on the same path."""
-    from omlx.utils.sampling import make_sampler, top_k_indices
+    from sumire.utils.sampling import make_sampler, top_k_indices
 
     mx.random.seed(8)
     vocab, rank, hidden, batch, length = 600, 64, 32, 2, BLOCK - 1
@@ -937,7 +937,7 @@ def test_verify_mode_selects_adaptive_depth():
 
 
 def _tiny_minimax_dspark(seed=0, depth=None, fixed=False):
-    from omlx.patches.minimax_m3_dspark import (
+    from sumire.patches.minimax_m3_dspark import (
         MiniMaxDSparkConfig,
         MiniMaxDSparkDraftModel,
         wrap_minimax_dspark,
@@ -1066,7 +1066,7 @@ def test_minimax_dspark_batched_rows_match_rows_drafted_alone():
 
 
 def test_minimax_dspark_sanitize_maps_checkpoint_layout():
-    from omlx.patches.minimax_m3_dspark import sanitize_dspark_weights
+    from sumire.patches.minimax_m3_dspark import sanitize_dspark_weights
 
     prefix = "language_model.model.dspark."
     raw = mx.zeros((4, 64), dtype=mx.uint8)
@@ -1210,7 +1210,7 @@ def _tiny_inkling2():
     """Tiny Inkling 2 target with its DSpark drafter (recurrent Markov head)."""
     from test_inkling_vlm_mtp import _inkling2_tiny
 
-    from omlx.patches.inkling2.dspark import (
+    from sumire.patches.inkling2.dspark import (
         Inkling2DSparkConfig,
         Inkling2DSparkModel,
         wrap_inkling2_dspark,

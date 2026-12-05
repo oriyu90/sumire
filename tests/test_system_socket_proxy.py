@@ -8,8 +8,8 @@ import threading
 
 import pytest
 
-from omlx.cluster import system_socket_proxy as proxy_module
-from omlx.cluster.system_socket_proxy import (
+from sumire.cluster import system_socket_proxy as proxy_module
+from sumire.cluster.system_socket_proxy import (
     open_system_tcp_proxy,
     should_proxy_control_socket,
 )

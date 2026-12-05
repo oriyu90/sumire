@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Unit tests for the intelligence benchmark uploader (omlx.ai)."""
+"""Unit tests for the intelligence benchmark uploader (sumire.ai)."""
 
 import gzip
 import json
@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-import omlx.admin.accuracy_upload as accuracy_upload
-from omlx.admin.accuracy_upload import (
+import sumire.admin.accuracy_upload as accuracy_upload
+from sumire.admin.accuracy_upload import (
     build_upload_context,
     trim_question_results,
     upload_intelligence_result,
@@ -228,7 +228,7 @@ def _response(status_code: int, body: dict) -> MagicMock:
 class TestUploadIntelligenceResult:
     @pytest.mark.asyncio
     async def test_success_uploads_summary_then_raw(self):
-        post_resp = _response(201, {"id": "abc12345", "url": "https://omlx.ai/benchmarks/intelligence/abc12345"})
+        post_resp = _response(201, {"id": "abc12345", "url": "https://sumire.ai/benchmarks/intelligence/abc12345"})
         put_resp = _response(200, {"id": "abc12345"})
         mock_to_thread = AsyncMock(side_effect=[post_resp, put_resp])
 
@@ -239,7 +239,7 @@ class TestUploadIntelligenceResult:
 
         assert outcome == {
             "id": "abc12345",
-            "url": "https://omlx.ai/benchmarks/intelligence/abc12345",
+            "url": "https://sumire.ai/benchmarks/intelligence/abc12345",
             "raw_uploaded": True,
         }
         assert mock_to_thread.await_count == 2
@@ -279,7 +279,7 @@ class TestUploadIntelligenceResult:
     async def test_duplicate_409_is_success_and_skips_raw(self):
         post_resp = _response(409, {
             "existing_id": "dup00001",
-            "existing_url": "https://omlx.ai/benchmarks/intelligence/dup00001",
+            "existing_url": "https://sumire.ai/benchmarks/intelligence/dup00001",
         })
         mock_to_thread = AsyncMock(return_value=post_resp)
 
@@ -361,7 +361,7 @@ class TestUploadIntelligenceResult:
         mock_to_thread.assert_not_awaited()
 
     def test_category_counts_derivation(self):
-        from omlx.admin.accuracy_upload import _category_counts
+        from sumire.admin.accuracy_upload import _category_counts
 
         questions = [
             _question(0, category="anatomy", correct=True),

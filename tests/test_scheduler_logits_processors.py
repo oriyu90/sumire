@@ -21,8 +21,8 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-import omlx.scheduler as scheduler
-from omlx.exceptions import CACHE_CORRUPTION_PATTERNS, is_cache_corruption_error
+import sumire.scheduler as scheduler
+from sumire.exceptions import CACHE_CORRUPTION_PATTERNS, is_cache_corruption_error
 
 
 class TestLogitsProcessorsCallShape:
@@ -39,7 +39,7 @@ class TestLogitsProcessorsCallShape:
         from pathlib import Path
 
         scheduler_src = (
-            Path(__file__).resolve().parents[1] / "omlx" / "scheduler.py"
+            Path(__file__).resolve().parents[1] / "sumire" / "scheduler.py"
         ).read_text()
         # The variable name and the wrapping pattern.
         assert (
@@ -84,7 +84,7 @@ def _bare_grammar_processor(*, pending, allowed=None, vocab_size=64):
     """
     import numpy as np
 
-    from omlx.api.grammar import GrammarConstraintProcessor
+    from sumire.api.grammar import GrammarConstraintProcessor
 
     proc = GrammarConstraintProcessor.__new__(GrammarConstraintProcessor)
     proc._matcher = _RecordingMatcher(allowed)
@@ -198,7 +198,7 @@ class TestGrammarRowAdvance:
     def test_sampled_token_is_accepted_at_the_next_step(self):
         import mlx.core as mx
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         proc = _bare_grammar_processor(pending=True)
         batch = _grammar_batch([[proc]], mx.array([7], dtype=mx.uint32))
@@ -291,7 +291,7 @@ class TestGrammarRowAdvance:
         which ``extend()`` carries along with the row."""
         import mlx.core as mx
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         proc = _bare_grammar_processor(pending=False)
         batch = _grammar_batch([[proc]], mx.array([7], dtype=mx.uint32))
@@ -305,7 +305,7 @@ class TestGrammarRowAdvance:
         batch with no pending grammar row must not force an eval at all."""
         import mlx.core as mx
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         def identity_processor(token_context, logits):
             return logits
@@ -321,7 +321,7 @@ class TestGrammarRowAdvance:
 
     def test_none_next_tokens_is_skipped(self):
         """``filter([])`` leaves ``_next_tokens`` as None (mlx-lm)."""
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         proc = _bare_grammar_processor(pending=True)
         batch = _grammar_batch([[proc]], None)
@@ -335,7 +335,7 @@ class TestGrammarRowAdvance:
         that disagrees with ``uids`` cannot be attributed to rows."""
         import mlx.core as mx
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         proc = _bare_grammar_processor(pending=True)
         batch = _grammar_batch([[proc]], mx.array([1, 2], dtype=mx.uint32))
@@ -350,7 +350,7 @@ class TestGrammarRowAdvance:
         input on its first line."""
         import mlx.core as mx
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         order = []
 
@@ -387,7 +387,7 @@ class TestGrammarRowAdvance:
         from pathlib import Path
 
         scheduler_src = (
-            Path(__file__).resolve().parents[1] / "omlx" / "scheduler.py"
+            Path(__file__).resolve().parents[1] / "sumire" / "scheduler.py"
         ).read_text()
         realign = scheduler_src.index("    _omlx_realign_generation_batch_rows(self)")
         advance = scheduler_src.index("    _omlx_advance_grammar_rows(self)")
@@ -437,7 +437,7 @@ class TestRowRealignment:
         """
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         monkeypatch.setattr(scheduler, "_uid_row_registry", OrderedDict())
 
@@ -499,7 +499,7 @@ class TestRowRealignment:
         """A missed cleanup must never grow the registry unbounded."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         registry = OrderedDict()
         original = scheduler._uid_row_registry
@@ -521,7 +521,7 @@ class TestRowRealignment:
         from pathlib import Path
 
         scheduler_src = (
-            Path(__file__).resolve().parents[1] / "omlx" / "scheduler.py"
+            Path(__file__).resolve().parents[1] / "sumire" / "scheduler.py"
         ).read_text()
         assert scheduler_src.count("_register_uid_rows(self.model, uids") >= 2, (
             "every batch_generator.insert call site must register the "
@@ -535,7 +535,7 @@ class TestRowRealignment:
         instead of raising."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         monkeypatch.setattr(scheduler, "_uid_row_registry", OrderedDict())
 
@@ -580,7 +580,7 @@ class TestRowRealignment:
         sampler and processors."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         monkeypatch.setattr(scheduler, "_uid_row_registry", OrderedDict())
 
@@ -631,7 +631,7 @@ class TestRowRealignment:
         not pinned until FIFO eviction."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         registry = OrderedDict()
         original = scheduler._uid_row_registry
@@ -652,7 +652,7 @@ class TestRowRealignment:
         replaced by the registered rows and the drift flag is set."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         registry = OrderedDict()
         original = scheduler._uid_row_registry
@@ -678,7 +678,7 @@ class TestRowRealignment:
         must report no drift: the identity fast path short-circuits."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         registry = OrderedDict()
         original = scheduler._uid_row_registry
@@ -699,7 +699,7 @@ class TestRowRealignment:
         """A corrected sampler-only mismatch is still row-state drift."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         registry = OrderedDict()
         original = scheduler._uid_row_registry
@@ -723,7 +723,7 @@ class TestRowRealignment:
         hook must realign rows independently of the patched step wrapper."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         monkeypatch.setattr(scheduler, "_uid_row_registry", OrderedDict())
 
@@ -747,7 +747,7 @@ class TestRowRealignment:
         engine goes, every row of the other engine stays."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         registry = OrderedDict()
         original = scheduler._uid_row_registry
@@ -775,7 +775,7 @@ class TestRowRealignment:
         ``test_patched_step_realigns_offset_rows_from_registry``."""
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         monkeypatch.setattr(scheduler, "_uid_row_registry", OrderedDict())
 
@@ -816,7 +816,7 @@ class TestRowRealignment:
         import logging
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         monkeypatch.setattr(scheduler, "_uid_row_registry", OrderedDict())
         monkeypatch.setattr(scheduler, "_uid_row_drift_last_warning", float("-inf"))
@@ -856,7 +856,7 @@ class TestRowRealignment:
         import logging
         from collections import OrderedDict
 
-        import omlx.scheduler as scheduler
+        import sumire.scheduler as scheduler
 
         monkeypatch.setattr(scheduler, "_uid_row_registry", OrderedDict())
         monkeypatch.setattr(scheduler, "_uid_row_drift_last_warning", float("-inf"))
@@ -921,7 +921,7 @@ class TestRegistryCleanupPaths:
         from pathlib import Path
 
         source = (
-            Path(__file__).resolve().parents[1] / "omlx" / "scheduler.py"
+            Path(__file__).resolve().parents[1] / "sumire" / "scheduler.py"
         ).read_text()
         tree = ast.parse(source)
         for node in ast.walk(tree):

@@ -19,20 +19,20 @@ try:
 except ImportError:
     HAS_MLX = False
 
-from omlx.affine4 import Affine8Codec, Affine8KVCache
-from omlx.lora_adapters import apply_adapter
-from omlx.patches import qwen35_deferred_realign as deferred
-from omlx.patches.inkling2 import cache as windows
-from omlx.patches.inkling2 import fused, kernels, loopcd
-from omlx.patches.inkling2 import model as inkling2_model
-from omlx.patches.mlx_lm_mtp.fused_batch import _ragged_trim_rows
-from omlx.patches.moe_expert_offload import (
+from sumire.affine4 import Affine8Codec, Affine8KVCache
+from sumire.lora_adapters import apply_adapter
+from sumire.patches import qwen35_deferred_realign as deferred
+from sumire.patches.inkling2 import cache as windows
+from sumire.patches.inkling2 import fused, kernels, loopcd
+from sumire.patches.inkling2 import model as inkling2_model
+from sumire.patches.mlx_lm_mtp.fused_batch import _ragged_trim_rows
+from sumire.patches.moe_expert_offload import (
     apply_moe_expert_offload,
     materialize_offload_state,
     moe_offload_stats,
 )
-from omlx.patches.moe_routes import sort_routes
-from omlx.patches.qwen35_verify_qmm import (
+from sumire.patches.moe_routes import sort_routes
+from sumire.patches.qwen35_verify_qmm import (
     apply_verify_qmm_patch,
     set_verify_qmm_armed,
 )
@@ -55,8 +55,8 @@ def strict_math_device():
 
 @pytest.fixture(scope="module")
 def runtime():
-    from omlx.patches.mlx_lm_mtp import set_mtp_active, set_mtp_depth
-    from omlx.patches.mlx_vlm_mtp import inkling_vlm_runtime
+    from sumire.patches.mlx_lm_mtp import set_mtp_active, set_mtp_depth
+    from sumire.patches.mlx_vlm_mtp import inkling_vlm_runtime
 
     assert inkling_vlm_runtime.apply()
     set_mtp_active(True)
@@ -350,7 +350,7 @@ def test_prompt_priming_capture_and_take(runtime):
     """Chunked prefill captures the pair window (no head forwards); at
     activation mtp_take_primed folds every block with the lag invariant
     end_j = F - j."""
-    from omlx.patches.mlx_lm_mtp import prompt_priming
+    from sumire.patches.mlx_lm_mtp import prompt_priming
 
     model = _mtp_language_model()
     cache = model.make_cache()
@@ -392,7 +392,7 @@ def test_prompt_priming_capture_and_take(runtime):
 def test_prompt_priming_window_slides(runtime, monkeypatch):
     """Prompts longer than the priming window slide chunks out instead of
     invalidating the context."""
-    from omlx.patches.mlx_lm_mtp import prompt_priming
+    from sumire.patches.mlx_lm_mtp import prompt_priming
 
     monkeypatch.setattr(runtime, "_PRIME_WINDOW", 8)
     model = _mtp_language_model()
@@ -421,7 +421,7 @@ def test_keepalive_refolds_lagging_blocks(runtime):
     """A shallow cruise lets deep blocks lag; once the lag crosses the
     threshold the next fold refolds every reachable block from the ring
     (no clamp, honest deep probes afterwards)."""
-    from omlx.patches.mlx_vlm_mtp.inkling_vlm_runtime import _KEEPALIVE_LAG
+    from sumire.patches.mlx_vlm_mtp.inkling_vlm_runtime import _KEEPALIVE_LAG
 
     model = _mtp_language_model()
     cache = model.make_mtp_cache()
@@ -498,7 +498,7 @@ def test_keepalive_resets_unreachable_block(runtime):
 
 
 def test_controller_observe_time_sample_gate():
-    from omlx.patches.mlx_lm_mtp.batch_generator import _DepthController
+    from sumire.patches.mlx_lm_mtp.batch_generator import _DepthController
 
     c = _DepthController(4)
     c._warmup = []
@@ -547,7 +547,7 @@ def _inkling2_tiny(
 ):
     from mlx.utils import tree_flatten
 
-    from omlx.patches.inkling2 import model as inkling2
+    from sumire.patches.inkling2 import model as inkling2
 
     layers = len(formats)
     text = dict(
@@ -679,7 +679,7 @@ def test_inkling2_full_attention_visits_share_one_log_scaling(monkeypatch):
     # Past a 4-token log floor the queries scale with position. A forward
     # computes that once for every full-attention visit; each visit computing
     # its own from its cache must give the same bits.
-    from omlx.patches.inkling2.model import Inkling2Layer
+    from sumire.patches.inkling2.model import Inkling2Layer
 
     model = _inkling2_tiny(log_scaling_n_floor=4, **_TINY_LOOP)
     ids = mx.random.randint(0, 300, (1, 30))
@@ -699,7 +699,7 @@ def test_inkling2_full_attention_visits_share_one_log_scaling(monkeypatch):
 
 
 def test_inkling2_loop_controller_ignores_prefill_chunking():
-    from omlx.patches.inkling2.model import _mix_messages
+    from sumire.patches.inkling2.model import _mix_messages
 
     # Release shapes: the 2H = 4608 -> r = 64 down projection is where a plain
     # matmul picks a row-count dependent kernel.
@@ -717,7 +717,7 @@ def test_inkling2_loop_controller_ignores_prefill_chunking():
 def test_inkling2_bf16_loop_kernels_match_the_fp32_path():
     import mlx.nn as nn
 
-    from omlx.patches.inkling2.model import _bf16_loop_weights, _mix_messages_normed
+    from sumire.patches.inkling2.model import _bf16_loop_weights, _mix_messages_normed
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal kernels")
@@ -759,10 +759,10 @@ def test_inkling2_bf16_loop_kernels_match_the_fp32_path():
 def test_inkling2_loop_model_type_uses_inkling2(tmp_path):
     from mlx_lm.utils import _get_classes
 
-    from omlx.patches.inkling2 import apply_inkling2_patch
-    from omlx.patches.inkling2 import model as inkling2
-    from omlx.patches.inkling2.dspark import bundled_inkling2_dspark_path
-    from omlx.utils.model_loading import normalize_inkling2_modelopt_quant
+    from sumire.patches.inkling2 import apply_inkling2_patch
+    from sumire.patches.inkling2 import model as inkling2
+    from sumire.patches.inkling2.dspark import bundled_inkling2_dspark_path
+    from sumire.utils.model_loading import normalize_inkling2_modelopt_quant
 
     assert apply_inkling2_patch()
     assert _get_classes({"model_type": "inkling2_loop"})[0] is inkling2.Model
@@ -848,7 +848,7 @@ def _run_inkling2_steps(model, ids, steps):
 def test_inkling2_sliding_state_matches_a_cache_of_every_key(monkeypatch):
     # BF16 with chunks of 32 tokens or more runs the flash prefill kernel,
     # whose tiles must not move when old keys are dropped.
-    from omlx.patches.inkling2 import cache as windows
+    from sumire.patches.inkling2 import cache as windows
 
     window = 48
     model = _bf16(
@@ -876,7 +876,7 @@ def test_inkling2_sliding_state_matches_a_cache_of_every_key(monkeypatch):
 
 
 def test_inkling2_rows_with_different_windows_decode_together():
-    from omlx.patches.inkling2 import cache as windows
+    from sumire.patches.inkling2 import cache as windows
 
     model = _inkling2_tiny(sliding_window_size=16, rel_extent=16, **_TINY_LOOPCD)
     ids = mx.random.randint(0, 300, (2, 60))
@@ -1006,11 +1006,11 @@ def test_inkling2_restored_state_decodes_and_joins_like_the_live_one():
     # oMLX's size wrapper, without the growth buffers.
     from mlx_lm.models.cache import ArraysCache, KVCache
 
-    from omlx.cache.paged_ssd_cache import (
+    from sumire.cache.paged_ssd_cache import (
         _extract_tensor_bytes,
         _restore_tensor_from_bytes,
     )
-    from omlx.cache.type_handlers import SizedArraysCache
+    from sumire.cache.type_handlers import SizedArraysCache
 
     model = _inkling2_tiny(sliding_window_size=16, rel_extent=16, **_TINY_LOOPCD)
     ids = mx.random.randint(0, 300, (1, 50))
@@ -1138,7 +1138,7 @@ def test_inkling2_row_exact_verify_rows_match_serial_decode(dims, width, proj):
     an unflagged forward of the verify width traced the compiled layers first."""
     import mlx.nn as nn
 
-    from omlx.patches.qwen35_verify_qmm import (
+    from sumire.patches.qwen35_verify_qmm import (
         apply_verify_qmm_patch,
         set_verify_qmm_armed,
     )
@@ -1187,7 +1187,7 @@ def test_inkling2_row_exact_verify_rows_match_serial_decode(dims, width, proj):
 
 
 def test_inkling2_fused_kernels_match_reference():
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     hidden = 256
     blocks = [mx.fast.rms_norm(mx.random.normal((2, 3, hidden)), None, 1e-6)] * 4
@@ -1217,7 +1217,7 @@ def _assert_bits(fn, reference, args, **kw):
     rows ran it. A compiled MLX graph is not a reference elsewhere: in FP32,
     and at prefill lengths on some GPUs (M2), it can round differently from
     the eager ops."""
-    from omlx.patches.inkling2.model import _COMPILED_MAX_TOKENS
+    from sumire.patches.inkling2.model import _COMPILED_MAX_TOKENS
 
     got = fn(*args, **kw)
     expected = [reference(*args, **kw)]
@@ -1234,7 +1234,7 @@ def _assert_bits(fn, reference, args, **kw):
 # multiply-add in a kernel.
 @pytest.mark.parametrize("dtype", ["bfloat16", "float32"])
 def test_inkling2_conv_kernels_keep_the_reference_bits(dtype):
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal kernels")
@@ -1294,8 +1294,8 @@ def test_inkling2_moe_conv_reads_expert_ordered_outputs_in_place():
 def test_inkling2_row_exact_matmul_keeps_one_row_products():
     # Release shapes of the router and loop controller matmuls, where a plain
     # multi-row matmul takes another kernel than a single row.
-    from omlx.patches.inkling2.model import _row_matmul
-    from omlx.patches.qwen35_verify_qmm import set_verify_qmm_armed
+    from sumire.patches.inkling2.model import _row_matmul
+    from sumire.patches.qwen35_verify_qmm import set_verify_qmm_armed
 
     if mx.default_device() != mx.gpu:
         pytest.skip("GPU matmul kernels")
@@ -1317,8 +1317,8 @@ def test_inkling2_row_exact_matmul_keeps_one_row_products():
 def test_inkling2_fp32_norm_weights_stay_out_of_the_parameters():
     from mlx.utils import tree_flatten
 
-    from omlx.patches.inkling2.model import _norm
-    from omlx.utils.model_loading import cast_bf16_params_to_fp16
+    from sumire.patches.inkling2.model import _norm
+    from sumire.utils.model_loading import cast_bf16_params_to_fp16
 
     model = _bf16(_inkling2_tiny(formats=("mxfp8",) * 2, local_layer_ids=[0]))
 
@@ -1342,7 +1342,7 @@ def test_inkling2_fp32_norm_weights_stay_out_of_the_parameters():
 
 
 def test_inkling2_compiled_tails_keep_the_eager_bits():
-    from omlx.patches.inkling2 import model as inkling2
+    from sumire.patches.inkling2 import model as inkling2
 
     logits = (mx.random.normal((1, 4, 320)) * 40).astype(mx.bfloat16)
     bias = mx.where(mx.arange(320) < 300, 0.0, -mx.inf)
@@ -1381,7 +1381,7 @@ def test_inkling2_fused_layer_kernels_keep_the_mlx_bits(monkeypatch):
     MLX ops' bits on eager prefill chunks and compiled decode rows."""
     if mx.default_device() != mx.gpu:
         pytest.skip("fused kernels are GPU-only")
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     # The BF16 controller kernels keep row-exactness only, not these bits.
     monkeypatch.setattr(kernels, "loop_bf16_supported", lambda *a: False)
@@ -1454,7 +1454,7 @@ def test_inkling2_model_is_freed_without_cyclic_gc():
 
 @pytest.mark.parametrize("bits", [2, 3, 4, 5, 6, 8])
 def test_inkling2_affine_expert_carrier_matches_mlx_packing(bits):
-    from omlx.patches.inkling2.model import ExpertProj
+    from sumire.patches.inkling2.model import ExpertProj
 
     # 64 columns hide a wrong 3/5/6-bit width; the real 4608 does not.
     packed, _, _ = mx.quantize(mx.zeros((2, 8, 4608)), group_size=128, bits=bits)
@@ -1465,7 +1465,7 @@ def test_inkling2_affine_expert_carrier_matches_mlx_packing(bits):
 def _nvfp4_experts(experts=4, hidden=128, inter=64):
     """NVFP4 routed experts whose unscaled matmul outputs pass float16's
     range while the scaled outputs stay small, as in Inkling 2 Mini."""
-    from omlx.patches.inkling2 import model as inkling2
+    from sumire.patches.inkling2 import model as inkling2
 
     args = inkling2.TextArgs(
         hidden_size=hidden,
@@ -1600,7 +1600,7 @@ def test_inkling2_offloaded_row_exact_verify_matches_resident(tmp_path):
 def test_inkling2_flash_attention_matches_masked_sdpa(
     batch, heads, kv_heads, length, keys, window, extent, left_padding, dtype
 ):
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     dtype = getattr(mx, dtype)
 
@@ -1627,8 +1627,8 @@ def test_inkling2_flash_attention_matches_masked_sdpa(
 
 
 def _nax_banded_or_skip():
-    from omlx.custom_kernels.nax import is_nax_available
-    from omlx.utils import nax_attention
+    from sumire.custom_kernels.nax import is_nax_available
+    from sumire.utils import nax_attention
 
     if mx.default_device() != mx.gpu or not is_nax_available():
         pytest.skip("NAX GPU")
@@ -1702,7 +1702,7 @@ def test_nax_banded_attention_rows_do_not_depend_on_the_block():
 
 
 def test_inkling2_full_attention_prefill_takes_nax_banded(monkeypatch):
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     nax_attention = _nax_banded_or_skip()
     scale = 128**-0.5
@@ -1738,7 +1738,7 @@ def test_inkling2_full_attention_prefill_takes_nax_banded(monkeypatch):
 def test_inkling2_masked_attention_holds_one_mask_block(monkeypatch):
     # NAX hosts run full-attention prefill through the masked path; at 64K
     # keys the masks of all query blocks once took 12 GiB together.
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal peak memory")
@@ -1762,7 +1762,7 @@ def test_inkling2_masked_attention_holds_one_mask_block(monkeypatch):
 def test_inkling2_image_processor_pads_normalizes_and_orders_blocks():
     from PIL import Image
 
-    from omlx.patches.inkling2.processing import Inkling2ImageProcessor
+    from sumire.patches.inkling2.processing import Inkling2ImageProcessor
 
     pixels = np.arange(50 * 90 * 3, dtype=np.uint8).reshape(50, 90, 3)
     out = Inkling2ImageProcessor().preprocess([Image.fromarray(pixels)])
@@ -1778,7 +1778,7 @@ def test_inkling2_image_processor_pads_normalizes_and_orders_blocks():
 
 
 def test_inkling2_position_table_matches_bilinear_resize():
-    from omlx.patches.inkling2.vision import _bilinear_taps, _grid_coords
+    from sumire.patches.inkling2.vision import _bilinear_taps, _grid_coords
 
     side, rows, cols = 4, 6, 10
     table = np.random.default_rng(0).normal(size=(side, side)).astype(np.float32)
@@ -1841,7 +1841,7 @@ def test_inkling2_loop_projection_slices_match_the_stacked_call(
     ``in_proj``; a wrapped projection keeps the stacked call."""
     import mlx.nn as nn
 
-    from omlx.patches.inkling2.model import Inkling2Attention, TextArgs
+    from sumire.patches.inkling2.model import Inkling2Attention, TextArgs
 
     args = TextArgs(
         hidden_size=128,
@@ -1912,7 +1912,7 @@ def test_inkling2_loop_projection_slices_match_the_stacked_call(
     ],
 )
 def test_inkling2_thinking_switch_reaches_the_template_effort(kwargs, effort):
-    from omlx.engine.vlm import _apply_template_thinking_mode
+    from sumire.engine.vlm import _apply_template_thinking_mode
 
     _apply_template_thinking_mode("inkling2_loop", kwargs)
     assert kwargs.get("reasoning_effort") == effort
@@ -1925,8 +1925,8 @@ def test_inkling2_kv_quantization_takes_affine8_caches_only(
 ):
     from types import SimpleNamespace
 
-    from omlx.models.vlm import VLMModelAdapter
-    from omlx.scheduler import Scheduler
+    from sumire.models.vlm import VLMModelAdapter
+    from sumire.scheduler import Scheduler
 
     model = _inkling2_tiny()
     if engine == "vlm":
@@ -1938,7 +1938,7 @@ def test_inkling2_kv_quantization_takes_affine8_caches_only(
 
 
 def test_inkling2_varloop_single_pass_and_dspark_visit_guard(tmp_path):
-    from omlx.patches.inkling2.dspark import bundled_inkling2_dspark_path
+    from sumire.patches.inkling2.dspark import bundled_inkling2_dspark_path
 
     # TML-d24-varloop-research supports num_passes=1..5 and text_config.loop_num_passes.
     model = _inkling2_tiny(
@@ -2013,7 +2013,7 @@ def test_inkling2_flash_decode_matches_masked_sdpa(
     """Batched decode and verify blocks; 300 keys are five chunks of 64, a
     window of 32 is two chunks of 16, and 12 heads on one KV head fill two
     simdgroups."""
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal kernel")
@@ -2050,7 +2050,7 @@ def test_inkling2_flash_decode_rows_have_the_bits_of_one_row_calls(
 ):
     """Each row of a left-padded batch of verify blocks is the decode step of
     its token: one query over that row's own keys, alone."""
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal kernel")
@@ -2228,7 +2228,7 @@ def test_inkling2_left_padded_row_takes_the_decode_kernel(
 ):
     """A row left alone in a batch cache keeps its left_padding. Its decode
     steps and verify blocks take the decode kernel, not the masked path."""
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal kernel")
@@ -2258,7 +2258,7 @@ def test_inkling2_flash_decode_guards_wide_heads_and_unaligned_keys():
     """A head too wide for the kernel's threadgroup memory falls back instead
     of failing to load, and K/V views whose rows or base are off the 16-byte
     grid of the vector load have the bits of their contiguous copies."""
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal kernel")
@@ -2292,7 +2292,7 @@ def test_inkling2_flash_decode_guards_wide_heads_and_unaligned_keys():
 
 
 def test_inkling2_fits_threadgroup_caches_and_only_swallows_size_errors():
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     calls = []
 
@@ -2323,7 +2323,7 @@ def test_inkling2_fits_threadgroup_caches_and_only_swallows_size_errors():
 def test_inkling2_attn_res_fused_falls_back_when_threadgroup_rejected(monkeypatch):
     """M1-class GPUs cap some fused variants below their 576-thread groups
     (hidden 2304); those calls must return None so the MLX ops run instead."""
-    from omlx.patches.inkling2 import kernels
+    from sumire.patches.inkling2 import kernels
 
     if mx.default_device() != mx.gpu:
         pytest.skip("Metal kernel")
@@ -2392,7 +2392,7 @@ def test_inkling2_dspark_fold_dequantizes_the_head_in_chunks():
     # whole-matrix dequantize.
     import mlx.nn as nn
 
-    from omlx.patches.inkling2.dspark import Inkling2DSparkConfig, Inkling2MarkovHead
+    from sumire.patches.inkling2.dspark import Inkling2DSparkConfig, Inkling2MarkovHead
 
     vocab = 16896
     lm_head = nn.QuantizedLinear.from_linear(

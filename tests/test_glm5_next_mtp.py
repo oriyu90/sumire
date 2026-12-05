@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for omlx.patches.mlx_vlm_mtp.glm5_next_vlm_runtime.
+"""Tests for sumire.patches.mlx_vlm_mtp.glm5_next_vlm_runtime.
 
 Covers nextn key matching, MTP block structure, the cache pair the head
 needs, and two sanitize paths: a raw checkpoint whose head lives at
@@ -16,7 +16,7 @@ import pytest
 
 pytest.importorskip("mlx_vlm.models.deepseek_v4")
 
-from omlx.patches.mlx_vlm_glm5_next_compat import (
+from sumire.patches.mlx_vlm_glm5_next_compat import (
     apply_mlx_vlm_glm5_next_compat_patch,
 )
 
@@ -36,14 +36,14 @@ from mlx_vlm.models.glm5_next import language
 from mlx_vlm.speculative.drafters.dflash2.config import DFlash2Config
 from mlx_vlm.speculative.drafters.dflash2.dflash2 import DFlash2DraftModel
 
-from omlx.patches import mlx_lm_mtp
-from omlx.patches.mlx_lm_mtp import batch_generator as bg
-from omlx.patches.mlx_lm_mtp import batched_head
-from omlx.patches.mlx_lm_mtp import prompt_priming as pp
-from omlx.patches.mlx_vlm_glm5_next_compat import decode_kernels as dk
-from omlx.patches.mlx_vlm_mtp import glm5_next_vlm_runtime  # noqa: E402
-from omlx.patches.mlx_vlm_mtp.glm5_next_batch_rollback import rollback_rows
-from omlx.speculative import dflash as dd
+from sumire.patches import mlx_lm_mtp
+from sumire.patches.mlx_lm_mtp import batch_generator as bg
+from sumire.patches.mlx_lm_mtp import batched_head
+from sumire.patches.mlx_lm_mtp import prompt_priming as pp
+from sumire.patches.mlx_vlm_glm5_next_compat import decode_kernels as dk
+from sumire.patches.mlx_vlm_mtp import glm5_next_vlm_runtime  # noqa: E402
+from sumire.patches.mlx_vlm_mtp.glm5_next_batch_rollback import rollback_rows
+from sumire.speculative import dflash as dd
 
 N_MAIN = 45
 N_MTP = 1
@@ -458,7 +458,7 @@ def test_chain_depth_stays_inside_the_pooling_undo_window(applied, config):
     """PoolingCache stashes its undo log only for updates of 8 rows or fewer,
     and a depth-k chain verifies k+1 rows.
     """
-    from omlx.patches import mlx_lm_mtp
+    from sumire.patches import mlx_lm_mtp
 
     prev_depth, prev_active = mlx_lm_mtp.get_mtp_depth(), mlx_lm_mtp.is_mtp_active()
     try:
@@ -480,8 +480,8 @@ def test_head_cache_is_committed_only(applied, config):
     with head_clone False the paired KVCache rewinds every cycle while the
     indexer pool keeps the rejected draft rows.
     """
-    from omlx.patches import mlx_lm_mtp
-    from omlx.patches.mlx_lm_mtp.batch_generator import _resolve_mtp_chain_depth
+    from sumire.patches import mlx_lm_mtp
+    from sumire.patches.mlx_lm_mtp.batch_generator import _resolve_mtp_chain_depth
 
     prev_active = mlx_lm_mtp.is_mtp_active()
     try:
@@ -508,7 +508,7 @@ def test_priming_captures_ordinary_text_but_not_verify_or_embedded_inputs(
 ):
     from types import SimpleNamespace
 
-    from omlx.patches.mlx_lm_mtp import prompt_priming
+    from sumire.patches.mlx_lm_mtp import prompt_priming
 
     hidden = mx.ones((1, 2, config.hidden_size))
     captures = []
@@ -578,7 +578,7 @@ def _record_runtime_applies(monkeypatch):
 
     applied = []
     for name in _RUNTIME_MODULES:
-        module = importlib.import_module(f"omlx.patches.mlx_vlm_mtp.{name}")
+        module = importlib.import_module(f"sumire.patches.mlx_vlm_mtp.{name}")
         monkeypatch.setattr(
             module, "apply", lambda n=name: (applied.append(n), True)[1]
         )
@@ -609,7 +609,7 @@ def test_runtime_sweep_applies_only_the_loaded_architecture(
     classes. A qwen4_exp model resident when a glm5_next model loaded then
     failed on its next request until the server restarted.
     """
-    from omlx.patches.mlx_vlm_mtp import apply_mlx_vlm_mtp_runtime_patch
+    from sumire.patches.mlx_vlm_mtp import apply_mlx_vlm_mtp_runtime_patch
 
     applied = _record_runtime_applies(monkeypatch)
     apply_mlx_vlm_mtp_runtime_patch(model_type)
@@ -619,7 +619,7 @@ def test_runtime_sweep_applies_only_the_loaded_architecture(
 
 def test_runtime_sweep_applies_everything_for_an_unknown_model_type(monkeypatch):
     """The historical behaviour is kept for architectures not in the table."""
-    from omlx.patches.mlx_vlm_mtp import apply_mlx_vlm_mtp_runtime_patch
+    from sumire.patches.mlx_vlm_mtp import apply_mlx_vlm_mtp_runtime_patch
 
     applied = _record_runtime_applies(monkeypatch)
     apply_mlx_vlm_mtp_runtime_patch(None)
@@ -890,7 +890,7 @@ def test_masked_replay_restores_metadata(dtype):
 def test_invalid_vector_does_not_mutate_any_cache():
     from mlx_vlm.models.cache import ArraysCache, BatchKVCache, CacheList
 
-    from omlx.patches.deepseek_v4.cache_extras import BatchPoolingCache
+    from sumire.patches.deepseek_v4.cache_extras import BatchPoolingCache
 
     cache = ArraysCache(2)
     cache[0] = mx.zeros((2, 3, 32))
@@ -919,7 +919,7 @@ def test_invalid_vector_does_not_mutate_any_cache():
 
 
 def test_pool_vector_preserves_scalar_cross_row_replay_decision():
-    from omlx.patches.deepseek_v4.cache_extras import BatchPoolingCache
+    from sumire.patches.deepseek_v4.cache_extras import BatchPoolingCache
 
     mx.random.seed(173)
     pool = BatchPoolingCache(4, [0, 0])
@@ -1035,7 +1035,7 @@ def test_history_and_clone_match_independent_heads(size, stochastic, quantized):
             for layer, reference in zip(owner.head.cache, ref.mtp_cache):
                 actual = layer.extract(index)
                 assert actual.offset == reference.offset
-                from omlx.cache.type_registry import CacheTypeRegistry
+                from sumire.cache.type_registry import CacheTypeRegistry
 
                 handler = CacheTypeRegistry.get_handler_for_object(actual)
                 actual_state = dict(tree_flatten(handler.serialize_state(actual)))
@@ -1126,7 +1126,7 @@ KDA_BITS = {
 
 def _runtime():
     apply_mlx_vlm_glm5_next_compat_patch()
-    from omlx.patches.mlx_vlm_mtp import glm5_next_vlm_runtime as rt
+    from sumire.patches.mlx_vlm_mtp import glm5_next_vlm_runtime as rt
 
     assert rt.apply()
     from mlx_vlm.models.glm5_next import language
@@ -1157,9 +1157,9 @@ def _model(seed, kda_bits, heads=16):
     fused decode/verify path (KDA: 8 heads of 128)."""
     from mlx_vlm.models import glm5_next
 
-    from omlx.patches.deepseek_v4.switch_layers import SwitchLinear
+    from sumire.patches.deepseek_v4.switch_layers import SwitchLinear
 
-    from omlx.patches.mlx_vlm_mtp import is_mtp_attach_enabled, set_mtp_attach_enabled
+    from sumire.patches.mlx_vlm_mtp import is_mtp_attach_enabled, set_mtp_attach_enabled
 
     _, language = _runtime()
     text = glm5_next.TextConfig(
@@ -1320,8 +1320,8 @@ def check_verify_matches_reference(
     """
     from collections import Counter
 
-    from omlx.patches import qwen35_verify_qmm as verify_qmm
-    from omlx.patches.mlx_lm_mtp import cache_rollback
+    from sumire.patches import qwen35_verify_qmm as verify_qmm
+    from sumire.patches.mlx_lm_mtp import cache_rollback
 
     if armed:
         assert verify_qmm.apply_verify_qmm_patch()
@@ -1463,7 +1463,7 @@ _CYCLES = [
 
 def _native_indexer_available() -> bool:
     try:
-        from omlx.custom_kernels.sparse_index import fast
+        from sumire.custom_kernels.sparse_index import fast
 
         return bool(
             fast.has_symbol("dsa_indexer_scores")
@@ -1536,7 +1536,7 @@ def test_fused_verify_cycles_are_bitwise_reference_with_nax_tf32():
         "t.dk.moe_router = t._stock_verify_router(t.dk.moe_router)\n"
         "import conftest, pytest\n"
         "conftest.use_qmv_wide_reference(pytest.MonkeyPatch())\n"
-        "from omlx.patches.mlx_vlm_glm5_next_compat import decode_kernels as dk\n"
+        "from sumire.patches.mlx_vlm_glm5_next_compat import decode_kernels as dk\n"
         "used = []\n"
         "for seed, ctx in ((5, 300), (11, 2101)):\n"
         "    for bits in t.KDA_BITS.values():\n"
@@ -1569,7 +1569,7 @@ def test_verify_early_eval_only_schedules(every, monkeypatch):
     """Verify blocks evaluate every few layers while the forward is still
     being built; logits, hidden states and rolled-back caches are those of
     the lazy forward."""
-    from omlx.patches.mlx_lm_mtp import cache_rollback
+    from sumire.patches.mlx_lm_mtp import cache_rollback
 
     rt, language = _runtime()
     model = _model(13, KDA_BITS["8-bit/5-bit"])
@@ -1619,7 +1619,7 @@ def _generate(model, prompt, count, fused, use_mtp):
 
     from mlx_lm.generate import BatchGenerator
 
-    from omlx.models.vlm import VLMModelAdapter
+    from sumire.models.vlm import VLMModelAdapter
 
     _, language = _runtime()
     saved = language._DECODE_FUSION
@@ -1659,8 +1659,8 @@ def test_mtp_generation_emits_the_reference_path_tokens(seed, kda, depth, monkey
     and chain): the fused verify path emits the reference path's tokens."""
     from mlx_vlm.models.cache import ArraysCache
 
-    from omlx.patches import mlx_lm_mtp
-    from omlx.patches.mlx_lm_mtp import batch_generator
+    from sumire.patches import mlx_lm_mtp
+    from sumire.patches.mlx_lm_mtp import batch_generator
 
     _, language = _runtime()
     assert batch_generator.apply()
@@ -1731,7 +1731,7 @@ def test_rollback_of_a_fused_block_replays_only_partial_accepts(monkeypatch):
 
     monkeypatch.setattr(language.KdaStepCapture, "replay", replay)
     for accepted, expected in ((3, []), (1, [2, 2])):
-        from omlx.patches.mlx_lm_mtp import cache_rollback
+        from sumire.patches.mlx_lm_mtp import cache_rollback
 
         cache_rollback.set_undo_armed(True)
         try:
@@ -1751,7 +1751,7 @@ def test_rollback_of_a_fused_block_replays_only_partial_accepts(monkeypatch):
 def test_fused_capture_refuses_a_mismatched_block_before_touching_caches():
     """A capture whose width is not the verify block's is refused before
     any layer (sparse ones included) is trimmed or rewritten."""
-    from omlx.patches.mlx_lm_mtp import cache_rollback
+    from sumire.patches.mlx_lm_mtp import cache_rollback
 
     _runtime()
     model = _model(9, KDA_BITS["8-bit/5-bit"])
@@ -1772,7 +1772,7 @@ def test_fused_capture_refuses_a_mismatched_block_before_touching_caches():
 @pytest.mark.usefixtures("glm5_fused_decode")
 def test_batched_rollback_rejects_a_fused_capture():
     _, language = _runtime()
-    from omlx.patches.mlx_vlm_mtp.glm5_next_batch_rollback import rollback_rows
+    from sumire.patches.mlx_vlm_mtp.glm5_next_batch_rollback import rollback_rows
     from mlx_vlm.models.cache import ArraysCache
 
     cache = ArraysCache(size=2)

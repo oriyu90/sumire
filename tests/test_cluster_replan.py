@@ -12,12 +12,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omlx.cluster import routes
-from omlx.cluster.deployment import ClusterDeployment
-from omlx.cluster.performance import NodePerformanceProfile
-from omlx.cluster.planner import ModelLayout
-from omlx.cluster.registry import configure_cluster_registry
-from omlx.cluster.replan import (
+from sumire.cluster import routes
+from sumire.cluster.deployment import ClusterDeployment
+from sumire.cluster.performance import NodePerformanceProfile
+from sumire.cluster.planner import ModelLayout
+from sumire.cluster.registry import configure_cluster_registry
+from sumire.cluster.replan import (
     hosts_from_deployment,
     nodes_from_deployment,
     placement_view,
@@ -145,7 +145,7 @@ class _BusyPool(_RecordingPool):
 
     async def prepare_cluster_reload(self, model_id):
         if self.busy:
-            from omlx.exceptions import ModelBusyError
+            from sumire.exceptions import ModelBusyError
 
             raise ModelBusyError(self.model_id, "replan the distributed cluster")
         await super().prepare_cluster_reload(model_id)

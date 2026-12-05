@@ -10,10 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from omlx.cluster import probe
-from omlx.cluster.models import TransportState
-from omlx.cluster.probe import CommandResult
-from omlx.utils.hardware import HardwareInfo
+from sumire.cluster import probe
+from sumire.cluster.models import TransportState
+from sumire.cluster.probe import CommandResult
+from sumire.utils.hardware import HardwareInfo
 
 
 class FakeRunner:
@@ -96,7 +96,7 @@ def _patch_hardware(monkeypatch) -> None:
     monkeypatch.setattr(probe.platform, "python_version", lambda: "3.11.14")
     monkeypatch.setattr(probe.platform, "mac_ver", lambda: ("26.5.2", (), "arm64"))
     monkeypatch.setattr(
-        "omlx.cluster.memory_guard.ceiling_breakdown",
+        "sumire.cluster.memory_guard.ceiling_breakdown",
         lambda *_a, **_k: {"hard_limit": 100 * 1024**3},
     )
 

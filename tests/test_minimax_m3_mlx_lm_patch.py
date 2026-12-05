@@ -14,7 +14,7 @@ import pytest
 # should skip these, not error collecting them.
 pytest.importorskip("mlx_vlm")
 
-from omlx.patches.minimax_m3_mlx_lm import (
+from sumire.patches.minimax_m3_mlx_lm import (
     apply_minimax_m3_mlx_lm_patch,
     is_minimax_m3,
 )
@@ -180,7 +180,7 @@ def test_a_failed_registration_leaves_no_broken_module_behind(monkeypatch):
 
     import sys
 
-    from omlx.patches import minimax_m3_mlx_lm as patch
+    from sumire.patches import minimax_m3_mlx_lm as patch
 
     sys.modules.pop(patch._QUALNAME, None)
 

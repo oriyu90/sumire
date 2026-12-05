@@ -15,9 +15,9 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from omlx.patches import qwen35_verify_qmm
-from omlx.speculative import vlm_mtp
-from omlx.speculative.vlm_mtp import (
+from sumire.patches import qwen35_verify_qmm
+from sumire.speculative import vlm_mtp
+from sumire.speculative.vlm_mtp import (
     _MTPResetBindingProxy,
     _VLMAdapterMTPProxy,
 )

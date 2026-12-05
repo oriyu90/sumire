@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from omlx.cluster.planner import (
+from sumire.cluster.planner import (
     ModelLayout,
     NodeBudget,
     PlanningError,

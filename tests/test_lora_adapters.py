@@ -7,15 +7,15 @@ import pytest
 mx = pytest.importorskip("mlx.core")
 nn = pytest.importorskip("mlx.nn")
 
-from omlx.cache.paged_ssd_cache import numerics_revision_for_model  # noqa: E402
-from omlx.lora_adapters import (  # noqa: E402
+from sumire.cache.paged_ssd_cache import numerics_revision_for_model  # noqa: E402
+from sumire.lora_adapters import (  # noqa: E402
     AdapterError,
     LoRALinear,
     adapter_info,
     apply_adapter,
     compatibility_problem,
 )
-from omlx.patches.inkling2.model import Inkling2Attention, TextArgs  # noqa: E402
+from sumire.patches.inkling2.model import Inkling2Attention, TextArgs  # noqa: E402
 
 DIMS, HIDDEN, RANK = 64, 128, 4
 

@@ -10,11 +10,11 @@ nn = pytest.importorskip("mlx.nn")
 
 from mlx_lm.utils import load_model  # noqa: E402
 
-from omlx.custom_kernels.oqh import fast  # noqa: E402
-from omlx.lora_adapters import LoRALinear, apply_adapter  # noqa: E402
-from omlx.oqh import format as fmt  # noqa: E402
-from omlx.oqh import quantize, targets  # noqa: E402
-from omlx.oqh.loading import install_load_hook  # noqa: E402
+from sumire.custom_kernels.oqh import fast  # noqa: E402
+from sumire.lora_adapters import LoRALinear, apply_adapter  # noqa: E402
+from sumire.oqh import format as fmt  # noqa: E402
+from sumire.oqh import quantize, targets  # noqa: E402
+from sumire.oqh.loading import install_load_hook  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not fast.has_native(), reason="oQh kernels not built")
 
@@ -88,8 +88,8 @@ def test_matmuls_match_the_dequantized_weight(bits):
 
 
 def test_decode_batches_take_the_batched_affine_kernels():
-    from omlx.oqh.modules import OqhLinear
-    from omlx.patches import batched_decode_qmm
+    from sumire.oqh.modules import OqhLinear
+    from sumire.patches import batched_decode_qmm
 
     batched_decode_qmm.apply_batched_decode_qmm_patch()
     n = k = 1024
@@ -108,7 +108,7 @@ def test_decode_batches_take_the_batched_affine_kernels():
 
 def _switch(experts, rows, cols, key, seed, group_size=None):
     """oQh switch linear holding quantized random experts, row or group scales."""
-    from omlx.oqh.modules import OqhAffineSwitchLinear, OqhSwitchLinear
+    from sumire.oqh.modules import OqhAffineSwitchLinear, OqhSwitchLinear
 
     mx.random.seed(seed)
     block = min(cols, fmt.MAX_BLOCK)
@@ -163,8 +163,8 @@ def test_sorted_small_route_sets_use_the_gather_gemv():
 def test_fused_switch_glu_serves_mlx_vlm_and_weighted_sum_callers():
     from mlx_vlm.models.switch_layers import SwitchGLU
 
-    from omlx.oqh import runtime
-    from omlx.patches import qwen35_moe_weighted_sum as weighted
+    from sumire.oqh import runtime
+    from sumire.patches import qwen35_moe_weighted_sum as weighted
 
     glu = SwitchGLU(512, 256, 8)
     glu.gate_proj = _switch(8, 256, 512, "in", 1)
@@ -192,8 +192,8 @@ def test_tensor_parallel_split_keeps_blocks_and_row_scales(group_size):
     from mlx.nn.layers.distributed import shard_inplace
     from mlx_lm.models.switch_layers import SwitchGLU
 
-    from omlx.cluster.tensor_strategies import _glm5_columns, _glm5_rows
-    from omlx.oqh import runtime
+    from sumire.cluster.tensor_strategies import _glm5_columns, _glm5_rows
+    from sumire.oqh import runtime
 
     def glu():
         m = SwitchGLU(512, 256, 8)
@@ -228,7 +228,7 @@ def test_tensor_parallel_split_keeps_blocks_and_row_scales(group_size):
 
 
 def test_planner_limits_oqh_tensor_parallel():
-    from omlx.cluster import planner
+    from sumire.cluster import planner
 
     oqh = {"version": 1, "tensors": {}}
     glm = {"model_type": "glm5_next", fmt.CONFIG_KEY: oqh}
@@ -244,7 +244,7 @@ def test_quantize_beats_row_rounding_under_the_gram():
     rows, cols = 64, 512
     mx.random.seed(0)
     x = mx.random.normal((1024, cols)) * (1 + 3 * (mx.arange(cols) % 7 == 0))
-    from omlx import oq
+    from sumire import oq
 
     gram = oq._shrunk_gram(x.T @ x)
     w = mx.random.normal((rows, cols)) * 0.05
@@ -292,7 +292,7 @@ def test_producers_match_the_reference(block):
 
 
 def test_memo_lives_as_long_as_the_plain_array():
-    from omlx.oqh import modules
+    from sumire.oqh import modules
 
     plain, rotated = mx.ones((2, 256)), mx.zeros((2, 256))
     modules.remember(plain, rotated, 7)
@@ -325,7 +325,7 @@ def test_targets_and_row_parallel_blocks():
 
 
 def test_oqh_refuses_unsupported_models_and_levels(tmp_path):
-    from omlx import oq
+    from sumire import oq
 
     (tmp_path / "config.json").write_text(json.dumps({"model_type": "llama"}))
     with pytest.raises(ValueError, match="oQh does not support"):
@@ -467,8 +467,8 @@ def test_load_hook_serves_the_checkpoint_with_fusion(tmp_path, moe, group_size):
     from mlx_lm.models.cache import make_prompt_cache
     from mlx_lm.utils import load_model
 
-    from omlx.oqh.loading import install_load_hook
-    from omlx.oqh.modules import OQH_MODULES
+    from sumire.oqh.loading import install_load_hook
+    from sumire.oqh.modules import OQH_MODULES
 
     path, ref, count = _tiny_qwen(tmp_path, moe, group_size)
     install_load_hook()
@@ -506,7 +506,7 @@ def test_load_hook_serves_the_checkpoint_with_fusion(tmp_path, moe, group_size):
         Qwen3_5BatchInvariantForward,
     )
 
-    from omlx.oqh.modules import exact_rows
+    from sumire.oqh.modules import exact_rows
 
     assert getattr(Qwen3_5BatchInvariantForward.__call__, "_omlx_oqh", False)
     mlp = layer.mlp.shared_expert if moe else layer.mlp
@@ -557,7 +557,7 @@ def _tiny_qwen4_exp(tmp_path, monkeypatch):
 
     from mlx.utils import tree_flatten
 
-    from omlx import oq
+    from sumire import oq
     from tests.test_mlx_vlm_qwen4_exp_compat import _tiny_config
 
     # _tiny_config installs the vendored Qwen4-Exp model first.
@@ -602,9 +602,9 @@ def test_qwen4_exp_experts_round_trip(tmp_path, monkeypatch, level):
     )
     from mlx_vlm.utils import load_model
 
-    from omlx import oq
-    from omlx.oqh.loading import install_load_hook
-    from omlx.patches.mlx_vlm_qwen4_exp_compat import configure_qwen4_exp_runtime
+    from sumire import oq
+    from sumire.oqh.loading import install_load_hook
+    from sumire.patches.mlx_vlm_qwen4_exp_compat import configure_qwen4_exp_runtime
 
     source, tokens = _tiny_qwen4_exp(tmp_path, monkeypatch)
     out = tmp_path / "oqh"
@@ -681,8 +681,8 @@ def _tiny_glm5_next(tmp_path, monkeypatch):
     """A tiny GLM-5.3 source with one sparse layer the oQh kernels can serve."""
     from mlx.utils import tree_flatten
 
-    from omlx import oq
-    from omlx.patches import mlx_vlm_glm5_next_compat
+    from sumire import oq
+    from sumire.patches import mlx_vlm_glm5_next_compat
     from tests.test_mlx_vlm_glm5_next_compat import _tiny_config
 
     mlx_vlm_glm5_next_compat.apply_mlx_vlm_glm5_next_compat_patch()
@@ -730,8 +730,8 @@ def test_glm5_next_experts_round_trip(tmp_path, monkeypatch, level):
     from mlx.utils import tree_flatten
     from mlx_vlm.utils import load_model
 
-    from omlx import oq
-    from omlx.oqh.loading import install_load_hook
+    from sumire import oq
+    from sumire.oqh.loading import install_load_hook
 
     source, tokens = _tiny_glm5_next(tmp_path, monkeypatch)
     out = tmp_path / "oqh"
@@ -807,8 +807,8 @@ def test_glm5_next_experts_round_trip(tmp_path, monkeypatch, level):
 
 @pytest.mark.parametrize("group_size", [None, 128], ids=["row", "group"])
 def test_glm5_next_fused_decode_kernels_read_oqh_experts(group_size):
-    from omlx.oqh import runtime
-    from omlx.patches import mlx_vlm_glm5_next_compat
+    from sumire.oqh import runtime
+    from sumire.patches import mlx_vlm_glm5_next_compat
     from tests.test_mlx_vlm_glm5_next_compat import _tiny_config
 
     mlx_vlm_glm5_next_compat.apply_mlx_vlm_glm5_next_compat_patch()
@@ -858,9 +858,9 @@ def _tiny_hy_v4(tmp_path, monkeypatch, kind):
     """
     from mlx.utils import tree_flatten
 
-    from omlx import oq
-    from omlx.patches import mlx_lm_mtp
-    from omlx.patches.hy_v4 import apply_patch
+    from sumire import oq
+    from sumire.patches import mlx_lm_mtp
+    from sumire.patches.hy_v4 import apply_patch
     from tests import test_hy_v4
 
     apply_patch()
@@ -901,8 +901,8 @@ def test_hy_v4_experts_round_trip(tmp_path, monkeypatch, kind):
     from mlx.utils import tree_flatten
     from mlx_vlm.utils import load_model
 
-    from omlx import oq
-    from omlx.oqh import runtime
+    from sumire import oq
+    from sumire.oqh import runtime
 
     source, tokens = _tiny_hy_v4(tmp_path, monkeypatch, kind)
     out = tmp_path / "oqh"
@@ -960,10 +960,10 @@ def test_hy_v4_experts_round_trip(tmp_path, monkeypatch, kind):
 
 
 def test_deepseek_v41_oqh_experts_export_and_load(tmp_path, monkeypatch):
-    from omlx import oq
-    from omlx.oqh.modules import OqhSwitchLinear
-    from omlx.patches.deepseek_v41.loading import load
-    from omlx.patches.deepseek_v41.oq import quantize as quantize_v41
+    from sumire import oq
+    from sumire.oqh.modules import OqhSwitchLinear
+    from sumire.patches.deepseek_v41.loading import load
+    from sumire.patches.deepseek_v41.oq import quantize as quantize_v41
     from tests.test_deepseek_v41 import write_checkpoint
 
     source, _ = write_checkpoint(tmp_path, vision=False, dim=256, moe_inter_dim=256)
@@ -1038,8 +1038,8 @@ def test_deepseek_v41_oqh_experts_export_and_load(tmp_path, monkeypatch):
 
 def test_deepseek_v41_oqh_stages_match_one_forward(tmp_path, monkeypatch):
     """Rows carried across stages give the experts of one forward over all layers."""
-    from omlx import oq
-    from omlx.patches.deepseek_v41.oqh import write_experts
+    from sumire import oq
+    from sumire.patches.deepseek_v41.oqh import write_experts
     from tests.test_deepseek_v41 import write_checkpoint
 
     source, _ = write_checkpoint(tmp_path, vision=False, dim=256, moe_inter_dim=256)
@@ -1078,8 +1078,8 @@ def test_deepseek_v41_oqh_stages_match_one_forward(tmp_path, monkeypatch):
 
 
 def test_deepseek_v41_tensor_split_keeps_oqh_blocks():
-    from omlx.patches.deepseek_v41.config import TensorSplit
-    from omlx.patches.deepseek_v41.loading import tensor_slice
+    from sumire.patches.deepseek_v41.config import TensorSplit
+    from sumire.patches.deepseek_v41.loading import tensor_slice
 
     up = "language_model.layers.0.ffn.experts.w1"
     down = "language_model.layers.0.ffn.experts.w2"

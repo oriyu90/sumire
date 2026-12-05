@@ -3,7 +3,7 @@
 
 import logging
 
-from omlx.logging_config import (
+from sumire.logging_config import (
     AdminStatsAccessFilter,
     console_log_level,
     is_console_handler,

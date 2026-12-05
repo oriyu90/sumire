@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 from test_deepseek_v41 import tiny
 
-from omlx.patches.deepseek_v41.cache import DeepseekV41Cache
-from omlx.patches.deepseek_v41.language import Attention
-from omlx.patches.deepseek_v41.quantization import QuantizedProjection
+from sumire.patches.deepseek_v41.cache import DeepseekV41Cache
+from sumire.patches.deepseek_v41.language import Attention
+from sumire.patches.deepseek_v41.quantization import QuantizedProjection
 
 
 @pytest.mark.parametrize(

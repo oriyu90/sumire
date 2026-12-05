@@ -5,17 +5,17 @@ import pytest
 
 mx = pytest.importorskip("mlx.core")
 
-from omlx.custom_kernels.oqh import fast as oqh_fast  # noqa: E402
-from omlx.oqh.modules import OqhAffineSwitchLinear  # noqa: E402
-from omlx.oqh.runtime import _install_mlp  # noqa: E402
-from omlx.patches.deepseek_v4.switch_layers import SwitchGLU  # noqa: E402
-from omlx.patches.hy_v4 import (  # noqa: E402
+from sumire.custom_kernels.oqh import fast as oqh_fast  # noqa: E402
+from sumire.oqh.modules import OqhAffineSwitchLinear  # noqa: E402
+from sumire.oqh.runtime import _install_mlp  # noqa: E402
+from sumire.patches.deepseek_v4.switch_layers import SwitchGLU  # noqa: E402
+from sumire.patches.hy_v4 import (  # noqa: E402
     exact,
     language,
     verify_dispatch,
     verify_moe,
 )
-from omlx.patches.hy_v4.layers import ClampedSwiGLU  # noqa: E402
+from sumire.patches.hy_v4.layers import ClampedSwiGLU  # noqa: E402
 
 
 def test_dispatch_arms_only_short_non_row_exact_gpu_verify(monkeypatch):

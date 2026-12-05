@@ -27,8 +27,8 @@ processes, while the phase-specific cache telemetry is deterministic.
 
 Example using the locally available validation pair::
 
-    OMLX_SPECPREFILL_TARGET_PATH="$HOME/.omlx/models/Jundot/Qwen3.6-27B-oQ4e-mtp" \
-    OMLX_SPECPREFILL_DRAFT_PATH="$HOME/.omlx/models/lmstudio-community/Qwen3.5-4B-MLX-4bit" \
+    OMLX_SPECPREFILL_TARGET_PATH="$HOME/\.omlx/models/Jundot/Qwen3.6-27B-oQ4e-mtp" \
+    OMLX_SPECPREFILL_DRAFT_PATH="$HOME/\.omlx/models/lmstudio-community/Qwen3.5-4B-MLX-4bit" \
     uv run pytest tests/integration/test_specprefill_static_prefix_real_model.py \
       -o addopts="" -m slow -s -q
 """
@@ -200,9 +200,9 @@ def test_issue_2177_static_prefix_reuse_with_real_qwen_models(
     # or accidentally reserve unified memory.
     import mlx.core as mx
 
-    from omlx.engine.vlm import VLMBatchedEngine
-    from omlx.model_settings import ModelSettings
-    from omlx.scheduler import SchedulerConfig
+    from sumire.engine.vlm import VLMBatchedEngine
+    from sumire.model_settings import ModelSettings
+    from sumire.scheduler import SchedulerConfig
 
     async def run_real_model_validation() -> None:
         caplog.set_level(logging.INFO)

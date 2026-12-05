@@ -11,7 +11,7 @@ import math
 
 import mlx.core as mx
 
-from omlx.models.base_model import (
+from sumire.models.base_model import (
     BaseModelArgs,
     BaseModelOutput,
     last_token_pool,

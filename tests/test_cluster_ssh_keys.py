@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from omlx.cluster import ssh_keys
+from sumire.cluster import ssh_keys
 
 
 def test_key_rotation_generates_a_complete_pair_before_replacing(monkeypatch, tmp_path):
@@ -61,7 +61,7 @@ def test_failed_key_rotation_keeps_the_live_pair(monkeypatch, tmp_path):
 
     assert key_path.read_text() == "old private key"
     assert public_key_path.read_text() == "ssh-ed25519 AAAA old"
-    assert list(tmp_path.glob(".omlx_cluster-*")) == []
+    assert list(tmp_path.glob("\.omlx_cluster-*")) == []
 
 
 def test_failed_private_key_replace_restores_the_live_public_key(monkeypatch, tmp_path):
@@ -98,4 +98,4 @@ def test_failed_private_key_replace_restores_the_live_public_key(monkeypatch, tm
 
     assert key_path.read_text() == "old private key"
     assert public_key_path.read_text() == "ssh-ed25519 AAAA old"
-    assert list(tmp_path.glob(".omlx_cluster-*")) == []
+    assert list(tmp_path.glob("\.omlx_cluster-*")) == []

@@ -125,11 +125,11 @@ def _run_laguna_real_model_validation(
     import mlx.core as mx
     from mlx_lm.models.cache import KVCache, RotatingKVCache
 
-    from omlx.engine.batched import BatchedEngine
-    from omlx.engine_pool import EngineEntry
-    from omlx.model_discovery import detect_thinking_default
-    from omlx.scheduler import SchedulerConfig
-    from omlx.server import _server_state, app
+    from sumire.engine.batched import BatchedEngine
+    from sumire.engine_pool import EngineEntry
+    from sumire.model_discovery import detect_thinking_default
+    from sumire.scheduler import SchedulerConfig
+    from sumire.server import _server_state, app
 
     async def run_cache_integration() -> None:
         scheduler_config = SchedulerConfig(

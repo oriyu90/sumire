@@ -11,9 +11,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omlx.admin import recipe as settings_recipe
-from omlx.admin import routes as admin_routes
-from omlx.model_settings import ModelSettings, ModelSettingsManager
+from sumire.admin import recipe as settings_recipe
+from sumire.admin import routes as admin_routes
+from sumire.model_settings import ModelSettings, ModelSettingsManager
 
 
 class _FakeEntry:
@@ -101,7 +101,7 @@ def client(tmp_path, monkeypatch):
     async def _fake_require_admin():
         return True
 
-    from omlx.admin import auth as admin_auth
+    from sumire.admin import auth as admin_auth
 
     monkeypatch.setattr(admin_auth, "require_admin", _fake_require_admin)
 
@@ -588,12 +588,12 @@ class TestApplySnapshotSemantics:
 def test_all_model_settings_fields_classified():
     from dataclasses import fields
 
-    from omlx.model_profiles import (
+    from sumire.model_profiles import (
         EXCLUDED_FROM_PROFILES,
         MODEL_SPECIFIC_PROFILE_FIELDS,
         UNIVERSAL_PROFILE_FIELDS,
     )
-    from omlx.model_settings import ModelSettings
+    from sumire.model_settings import ModelSettings
 
     universal = set(UNIVERSAL_PROFILE_FIELDS)
     model_specific = set(MODEL_SPECIFIC_PROFILE_FIELDS)
@@ -684,7 +684,7 @@ class TestTemplateRoutes:
 
 
 def test_request_models_import():
-    from omlx.admin.routes import (
+    from sumire.admin.routes import (
         CreateProfileRequest,
     )
 
@@ -1566,7 +1566,7 @@ class TestSettingsRecipeCodec:
             "dflash_draft_model": "Qwen3-4B-DFlash-b16",
         }
         text = settings_recipe.encode_recipe(settings)
-        assert re.fullmatch(r"omlx-recipe:1:[A-Za-z0-9_-]+", text)
+        assert re.fullmatch(r"sumire-recipe:1:[A-Za-z0-9_-]+", text)
         expected = {k: v for k, v in settings.items() if k != "benchmark_context"}
         assert settings_recipe.decode_recipe("  " + text + "\n") == expected
 
@@ -1581,12 +1581,12 @@ class TestSettingsRecipeCodec:
         [
             "",
             "hello",
-            "omlx-recipe:2:abc",
-            "omlx-recipe:1:",
-            "omlx-recipe:1:not base64!",
-            "omlx-recipe:1:" + _b64url(b"not a zlib stream"),
-            "omlx-recipe:1:" + _b64url(zlib.compress(b"[1, 2]")),
-            "omlx-recipe:1:" + _b64url(zlib.compress(b'{"a": null}'))[:-4] + "AAAA",
+            "sumire-recipe:2:abc",
+            "sumire-recipe:1:",
+            "sumire-recipe:1:not base64!",
+            "sumire-recipe:1:" + _b64url(b"not a zlib stream"),
+            "sumire-recipe:1:" + _b64url(zlib.compress(b"[1, 2]")),
+            "sumire-recipe:1:" + _b64url(zlib.compress(b'{"a": null}'))[:-4] + "AAAA",
         ],
     )
     def test_rejects_malformed_text(self, text):
@@ -1596,7 +1596,7 @@ class TestSettingsRecipeCodec:
     def test_rejects_oversized_payload(self):
         bomb = zlib.compress(b'{"a": "' + b"x" * 200000 + b'"}', 9)
         with pytest.raises(settings_recipe.RecipeError, match="too large"):
-            settings_recipe.decode_recipe("omlx-recipe:1:" + _b64url(bomb))
+            settings_recipe.decode_recipe("sumire-recipe:1:" + _b64url(bomb))
 
     def test_resolve_draft_reference(self):
         entries = [
@@ -1624,7 +1624,7 @@ class TestSettingsRecipeCodec:
     def test_search_url_targets_the_leaderboard_filters(self):
         url = settings_recipe.search_url("M3", "Ultra", "Qwen3.8-27B-4bit", 4096, 512)
         assert "memory_max=512" in url
-        assert url.startswith("https://omlx.ai/benchmarks/performance?")
+        assert url.startswith("https://sumire.ai/benchmarks/performance?")
         assert "model_exact=Qwen3.8-27B-4bit" in url
         assert "context=4096" in url
         assert "%22M3%22" in url and "%22Ultra%22" in url
@@ -1741,8 +1741,8 @@ class TestSettingsSnapshotRoutes:
 
     @pytest.mark.parametrize("target_type", ["qwen3_5", "k2_horizon"])
     def test_recipe_handles_inactive_ane_controls_for_target(self, client, target_type):
-        from omlx.admin.benchmark import _filter_uploaded_settings
-        from omlx.model_settings import validate_ane_prefill
+        from sumire.admin.benchmark import _filter_uploaded_settings
+        from sumire.model_settings import validate_ane_prefill
 
         c, mgr = client
         admin_routes._get_engine_pool().get_entry("model-a").config_model_type = (
@@ -1980,7 +1980,7 @@ class TestSettingsSnapshotRoutes:
     def _row(bid, pp, tg, settings, memory_gb=512):
         return {
             "id": bid,
-            "url": f"https://omlx.ai/benchmarks/performance/{bid}",
+            "url": f"https://sumire.ai/benchmarks/performance/{bid}",
             "pp_tps": pp,
             "tg_tps": tg,
             "quantization": "4bit",

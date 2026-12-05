@@ -6,10 +6,10 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from omlx.custom_kernels.quant_matmul import fast as quant_fast
-from omlx.patches.deepseek_v41 import a8, language
-from omlx.patches.deepseek_v41.config import ModelConfig
-from omlx.patches.deepseek_v41.quantization import QuantizedProjection
+from sumire.custom_kernels.quant_matmul import fast as quant_fast
+from sumire.patches.deepseek_v41 import a8, language
+from sumire.patches.deepseek_v41.config import ModelConfig
+from sumire.patches.deepseek_v41.quantization import QuantizedProjection
 
 
 @pytest.mark.parametrize("length", [1, 32])

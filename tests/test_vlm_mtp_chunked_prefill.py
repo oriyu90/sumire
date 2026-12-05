@@ -24,9 +24,9 @@ from types import SimpleNamespace
 import mlx.core as mx
 import pytest
 
-import omlx.scheduler as scheduler_mod
-from omlx.request import RequestStatus
-from omlx.scheduler import Scheduler
+import sumire.scheduler as scheduler_mod
+from sumire.request import RequestStatus
+from sumire.scheduler import Scheduler
 
 
 def _make_fixture(monkeypatch, drafter_returns_uid):
@@ -186,7 +186,7 @@ def test_route_declines_per_request_processors(caplog):
     reaching further would raise AttributeError."""
     sched = SimpleNamespace(_vlm_mtp_drafter=object())
 
-    with caplog.at_level(logging.INFO, logger="omlx.scheduler"):
+    with caplog.at_level(logging.INFO, logger="sumire.scheduler"):
         uid = Scheduler._route_to_vlm_mtp(
             sched,
             _make_route_request(),
@@ -215,7 +215,7 @@ def test_route_passes_gate_with_suppress_only_processors(caplog):
         model=SimpleNamespace(),
     )
 
-    with caplog.at_level(logging.INFO, logger="omlx.scheduler"):
+    with caplog.at_level(logging.INFO, logger="sumire.scheduler"):
         uid = Scheduler._route_to_vlm_mtp(
             sched,
             _make_route_request(),
@@ -240,7 +240,7 @@ def test_route_passes_gate_with_empty_processors(caplog):
             model=SimpleNamespace(),
         )
         caplog.clear()
-        with caplog.at_level(logging.INFO, logger="omlx.scheduler"):
+        with caplog.at_level(logging.INFO, logger="sumire.scheduler"):
             uid = Scheduler._route_to_vlm_mtp(
                 sched,
                 _make_route_request(),
@@ -283,7 +283,7 @@ def test_route_declines_before_model_forward_under_contention(caplog, peer_state
         _stream=mx.default_stream(mx.default_device()),
     )
 
-    with caplog.at_level(logging.INFO, logger="omlx.scheduler"):
+    with caplog.at_level(logging.INFO, logger="sumire.scheduler"):
         uid = Scheduler._route_to_vlm_mtp(
             sched,
             _make_route_request(),
@@ -310,7 +310,7 @@ def test_route_does_not_count_current_prefilling_request_as_contention(caplog):
         model=SimpleNamespace(),
     )
 
-    with caplog.at_level(logging.INFO, logger="omlx.scheduler"):
+    with caplog.at_level(logging.INFO, logger="sumire.scheduler"):
         uid = Scheduler._route_to_vlm_mtp(
             sched,
             request,

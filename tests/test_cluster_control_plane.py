@@ -13,9 +13,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from omlx.cluster import control_plane as control_module
-from omlx.cluster import system_socket_proxy as proxy_module
-from omlx.cluster.control_plane import RankControlPlane
+from sumire.cluster import control_plane as control_module
+from sumire.cluster import system_socket_proxy as proxy_module
+from sumire.cluster.control_plane import RankControlPlane
 
 
 def _free_port() -> int:

@@ -10,14 +10,14 @@ from typing import Any, Dict
 
 import pytest
 
-from omlx.cache.stats import (
+from sumire.cache.stats import (
     BaseCacheStats,
     PagedCacheStats,
     PagedSSDCacheStats,
     PrefixCacheStats,
     VLMCacheStats,
 )
-from omlx.cache.interface import CacheManager
+from sumire.cache.interface import CacheManager
 
 
 class TestBaseCacheStats:

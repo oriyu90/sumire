@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from omlx.api.openai_models import ContentPart
-from omlx.exceptions import InvalidRequestError
-from omlx.utils.image import extract_images_from_messages
-from omlx.utils.video import (
+from sumire.api.openai_models import ContentPart
+from sumire.exceptions import InvalidRequestError
+from sumire.utils.image import extract_images_from_messages
+from sumire.utils.video import (
     NATIVE_VIDEO_MAX_FRAMES,
     VideoInfo,
     _sample_indices,
@@ -42,7 +42,7 @@ def test_video_parts_expand_to_images_in_original_order(monkeypatch):
     first = Image.new("RGB", (2, 2), "red")
     second = Image.new("RGB", (2, 2), "blue")
     monkeypatch.setattr(
-        "omlx.utils.video._decode_video_frames",
+        "sumire.utils.video._decode_video_frames",
         lambda _url, _max_frames: [first, second],
     )
     messages = [
@@ -145,7 +145,7 @@ def _fake_cv2(capture):
 
 def test_probe_video_reads_container_metadata(monkeypatch, tmp_path):
     capture = _FakeCapture(True, frames=49, fps=24.0, width=768, height=576)
-    monkeypatch.setattr("omlx.utils.video.require_opencv", lambda: _fake_cv2(capture))
+    monkeypatch.setattr("sumire.utils.video.require_opencv", lambda: _fake_cv2(capture))
 
     assert probe_video(tmp_path / "clip.mp4") == VideoInfo(49, 24.0, 768, 576)
     assert capture.released
@@ -162,7 +162,7 @@ def test_probe_video_reads_container_metadata(monkeypatch, tmp_path):
 def test_probe_video_rejects_clips_that_cannot_be_sampled(
     monkeypatch, tmp_path, capture
 ):
-    monkeypatch.setattr("omlx.utils.video.require_opencv", lambda: _fake_cv2(capture))
+    monkeypatch.setattr("sumire.utils.video.require_opencv", lambda: _fake_cv2(capture))
 
     with pytest.raises(InvalidRequestError):
         probe_video(tmp_path / "clip.mp4")
@@ -249,7 +249,7 @@ def test_native_video_token_count_rejects_degenerate_frames():
 
 @pytest.mark.parametrize("limit", [1, 2])
 def test_video_size_limit_uses_decoded_bytes(monkeypatch, limit):
-    monkeypatch.setattr("omlx.utils.video.DEFAULT_MAX_VIDEO_BYTES", limit)
+    monkeypatch.setattr("sumire.utils.video.DEFAULT_MAX_VIDEO_BYTES", limit)
     at_limit = "data:video/mp4;base64," + base64.b64encode(b"x" * limit).decode()
     path, _ = write_video_data_uri(at_limit)
     path.unlink()

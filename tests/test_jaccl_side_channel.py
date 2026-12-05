@@ -8,8 +8,8 @@ import threading
 
 import pytest
 
-from omlx.cluster import jaccl_side_channel
-from omlx.cluster.jaccl_side_channel import (
+from sumire.cluster import jaccl_side_channel
+from sumire.cluster.jaccl_side_channel import (
     _coordinator_endpoint,
     init_cluster_group,
     jaccl_all_gather_factory,

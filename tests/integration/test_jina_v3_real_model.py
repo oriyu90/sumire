@@ -93,7 +93,7 @@ def test_jina_v3_matches_reference_scores_and_ranking():
     model_path = _model_path_from_environment()
     expected_scores = _reference_scores(model_path)
 
-    from omlx.models.reranker import MLXRerankerModel
+    from sumire.models.reranker import MLXRerankerModel
 
     model = MLXRerankerModel(str(model_path))
     model.load()

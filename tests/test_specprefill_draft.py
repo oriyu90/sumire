@@ -14,10 +14,10 @@ from unittest.mock import MagicMock, patch
 import mlx.core as mx
 import pytest
 
-import omlx.specprefill.draft as draft_workflow
-from omlx.model_settings import ModelSettings
-from omlx.request import Request, SamplingParams
-from omlx.specprefill.policy import plan_specprefill_scoring
+import sumire.specprefill.draft as draft_workflow
+from sumire.model_settings import ModelSettings
+from sumire.request import Request, SamplingParams
+from sumire.specprefill.policy import plan_specprefill_scoring
 
 
 class _Logger:
@@ -172,10 +172,10 @@ def _run(
     with (
         patch.object(draft_workflow, "get_prefill_tracker", return_value=tracker),
         patch(
-            "omlx.patches.specprefill.score_tokens",
+            "sumire.patches.specprefill.score_tokens",
             side_effect=score_tokens or default_score_tokens,
         ),
-        patch("omlx.patches.specprefill.select_chunks", side_effect=select_chunks),
+        patch("sumire.patches.specprefill.select_chunks", side_effect=select_chunks),
         patch.object(draft_workflow.mx, "stream", side_effect=use_stream),
     ):
         draft_workflow.run_specprefill_draft_scoring(
@@ -331,7 +331,7 @@ class _RecurrentLayer:
     ],
 )
 def test_boundary_matches_prefill_progress(cached, n, step, block, expected):
-    from omlx.patches.specprefill import _prefill_draft
+    from sumire.patches.specprefill import _prefill_draft
 
     cache = SimpleNamespace(offset=cached, state=mx.zeros((1,)))
     reported = []
@@ -357,7 +357,7 @@ def test_boundary_matches_prefill_progress(cached, n, step, block, expected):
 
 
 def test_sliceable_cache_types_track_the_scheduler():
-    from omlx.scheduler import _KNOWN_SLICEABLE_CACHE_TYPES
+    from sumire.scheduler import _KNOWN_SLICEABLE_CACHE_TYPES
 
     assert draft_workflow._SLICEABLE_CACHE_TYPES == _KNOWN_SLICEABLE_CACHE_TYPES
 
@@ -396,9 +396,9 @@ def test_restored_cache_is_released_before_the_clear():
     # Mock call recording would retain cache arguments through the clear.
     with (
         patch.object(draft_workflow, "get_prefill_tracker", new=lambda: tracker),
-        patch("omlx.patches.specprefill.score_tokens", new=score_tokens),
+        patch("sumire.patches.specprefill.score_tokens", new=score_tokens),
         patch(
-            "omlx.patches.specprefill.select_chunks",
+            "sumire.patches.specprefill.select_chunks",
             new=lambda importance, keep_pct: mx.arange(3),
         ),
         patch.object(draft_workflow.mx, "stream", new=lambda s: nullcontext()),
@@ -466,10 +466,10 @@ class TestDraftCacheReuse:
     def _prefix_cache(self, model, cache_dir):
         from mlx_lm.models.cache import make_prompt_cache
 
-        from omlx.cache.hybrid_cache import ModelCacheConfig
-        from omlx.cache.paged_cache import PagedCacheManager
-        from omlx.cache.paged_ssd_cache import PagedSSDCacheManager
-        from omlx.cache.prefix_cache import BlockAwarePrefixCache
+        from sumire.cache.hybrid_cache import ModelCacheConfig
+        from sumire.cache.paged_cache import PagedCacheManager
+        from sumire.cache.paged_ssd_cache import PagedSSDCacheManager
+        from sumire.cache.prefix_cache import BlockAwarePrefixCache
 
         types = ModelCacheConfig.from_cache_list(
             make_prompt_cache(model), model_name="tiny-draft"
@@ -493,7 +493,7 @@ class TestDraftCacheReuse:
         return prefix, ssd
 
     def _score(self, model, tokens, prefix_cache):
-        from omlx.scheduler import Scheduler
+        from sumire.scheduler import Scheduler
 
         request = Request(
             request_id=f"r-{id(prefix_cache)}",
@@ -516,7 +516,7 @@ class TestDraftCacheReuse:
         )
         assert plan is not None and plan.n_to_score == len(tokens)
 
-        import omlx.patches.specprefill as sp
+        import sumire.patches.specprefill as sp
 
         real_score_tokens = sp.score_tokens
         seen: dict[str, Any] = {}
@@ -558,7 +558,7 @@ class TestDraftCacheReuse:
     def _prompt_state(model, tokens, step):
         from mlx_lm.models.cache import make_prompt_cache
 
-        from omlx.patches.specprefill import _prefill_draft
+        from sumire.patches.specprefill import _prefill_draft
 
         cache = make_prompt_cache(model)
         _prefill_draft(model, tokens, cache, step_size=step)
@@ -613,7 +613,7 @@ class TestDraftCacheReuse:
 
     @pytest.mark.parametrize("cached", [64, 80])
     def test_scoring_rejects_cache_at_or_past_prompt_end(self, cached):
-        from omlx.patches.specprefill import score_tokens
+        from sumire.patches.specprefill import score_tokens
 
         model = self._model()
         tokens = list(range(80))

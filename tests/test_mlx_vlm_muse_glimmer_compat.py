@@ -29,7 +29,7 @@ _CHECKPOINT = Path("~/Workspace/models/meta-models/Muse-Glimmer-30B").expanduser
 
 @pytest.fixture(scope="module")
 def applied():
-    from omlx.patches.mlx_vlm_muse_glimmer_compat import (
+    from sumire.patches.mlx_vlm_muse_glimmer_compat import (
         apply_mlx_vlm_muse_glimmer_compat_patch,
         is_applied,
     )
@@ -97,7 +97,7 @@ def test_vendor_module_resolves(applied):
 
 
 def test_double_apply_is_noop(applied):
-    from omlx.patches.mlx_vlm_muse_glimmer_compat import (
+    from sumire.patches.mlx_vlm_muse_glimmer_compat import (
         apply_mlx_vlm_muse_glimmer_compat_patch,
     )
 
@@ -350,7 +350,7 @@ def test_sanitize_maps_checkpoint_prefixes(applied):
     assert "language_model.lm_head.weight" in weights
 
 
-# Muse Spark runs on mlx-lm's model (omlx.patches.muse_spark.model). The
+# Muse Spark runs on mlx-lm's model (sumire.patches.muse_spark.model). The
 # vendored mlx-vlm package adds its processor, built on the Glimmer one.
 
 _SPARK_NVFP4_LAYER = 1
@@ -447,7 +447,7 @@ def _spark_hf_weights(config, seed=0):
     from mlx.utils import tree_flatten
     from mlx_lm.models import muse_spark
 
-    from omlx.patches.muse_spark.oq_layout import deinterleave_rope_rows
+    from sumire.patches.muse_spark.oq_layout import deinterleave_rope_rows
 
     mx.random.seed(seed)
     model = muse_spark.Model(muse_spark.ModelArgs.from_dict(config))
@@ -501,7 +501,7 @@ def _spark_model(config, weights):
     """The served model with HF ``weights`` loaded through mlx-lm's sanitize."""
     from mlx_lm.models import muse_spark
 
-    from omlx.patches.muse_spark.model import Model
+    from sumire.patches.muse_spark.model import Model
 
     model = Model(muse_spark.ModelArgs.from_dict(config))
     model.load_weights(list(model.sanitize(dict(weights)).items()), strict=True)
@@ -532,7 +532,7 @@ def _spark_save(path, config, weights):
 
 @pytest.fixture(scope="module")
 def spark_applied(applied):
-    from omlx.patches.mlx_vlm_muse_spark_compat import (
+    from sumire.patches.mlx_vlm_muse_spark_compat import (
         apply_mlx_vlm_muse_spark_compat_patch,
         is_applied,
     )
@@ -545,7 +545,7 @@ def spark_applied(applied):
 @pytest.fixture
 def spark_load(spark_applied, monkeypatch):
     """The VLM engine's Muse Spark loader, without a tokenizer to load."""
-    from omlx.patches.muse_spark import model as spark_model
+    from sumire.patches.muse_spark import model as spark_model
 
     monkeypatch.setattr(
         spark_model, "load_processor", lambda *args, **kwargs: "processor"
@@ -571,7 +571,7 @@ def test_muse_spark_modules_resolve(spark_applied):
 def test_preload_keeps_mlx_lm_muse_spark(spark_applied, tmp_path, for_vlm):
     import importlib
 
-    from omlx.utils.model_loading import maybe_apply_pre_load_patches
+    from sumire.utils.model_loading import maybe_apply_pre_load_patches
 
     (tmp_path / "config.json").write_text('{"model_type": "muse_spark"}')
     maybe_apply_pre_load_patches(str(tmp_path), for_vlm=for_vlm)
@@ -753,8 +753,8 @@ def test_muse_spark_gate_up_fusion_is_bit_exact(spark_applied):
     import mlx.nn as nn
     from mlx_lm.models import muse_spark
 
-    from omlx.patches.muse_spark.model import Model
-    from omlx.patches.qwen35_moe_gate_up import apply_qwen35_moe_gate_up_fusion
+    from sumire.patches.muse_spark.model import Model
+    from sumire.patches.qwen35_moe_gate_up import apply_qwen35_moe_gate_up_fusion
 
     mx.random.seed(0)
     model = Model(muse_spark.ModelArgs.from_dict(_spark_config()))
@@ -791,7 +791,7 @@ def test_muse_spark_serving_uses_mlx_lm_model(spark_load, tmp_path):
         MuseGlimmerImageProcessor,
     )
 
-    from omlx.models.vlm import VLMModelAdapter
+    from sumire.models.vlm import VLMModelAdapter
 
     # A checkpoint in mlx-lm's own layout.
     config = _spark_config(vision=True)
@@ -866,7 +866,7 @@ def test_muse_spark_oq_writes_upstream_layout(spark_applied, tmp_path):
     import mlx.nn as nn
     from mlx_lm.utils import load_model
 
-    from omlx.oq import quantize_oq_streaming
+    from sumire.oq import quantize_oq_streaming
 
     src = tmp_path / "src"
     _spark_oq_source(src)
@@ -910,8 +910,8 @@ def test_muse_spark_oq_writes_upstream_layout(spark_applied, tmp_path):
 def test_muse_spark_oq_passes_nvfp4_experts_through(spark_applied, tmp_path):
     from mlx_lm.utils import load_model
 
-    from omlx.oq import quantize_oq_streaming
-    from omlx.patches.muse_spark.oq_layout import sanitize_experts
+    from sumire.oq import quantize_oq_streaming
+    from sumire.patches.muse_spark.oq_layout import sanitize_experts
 
     src = tmp_path / "src"
     experts = _spark_oq_source(src, nvfp4=True)

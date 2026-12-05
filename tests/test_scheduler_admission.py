@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from omlx.exceptions import SchedulerQueueFullError
-from omlx.scheduler import Scheduler
+from sumire.exceptions import SchedulerQueueFullError
+from sumire.scheduler import Scheduler
 
 
 @pytest.fixture

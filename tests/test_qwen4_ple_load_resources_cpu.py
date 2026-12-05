@@ -16,17 +16,17 @@ from unittest.mock import patch
 import numpy as np
 import test_qwen4_runtime_ple_fork_cpu as runtime
 
-from omlx.model_settings import is_qwen4_exp_model_type
+from sumire.model_settings import is_qwen4_exp_model_type
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCE_FILE = ROOT / "omlx/patches/mlx_vlm_qwen4_exp_compat/ple_load_resources.py"
+RESOURCE_FILE = ROOT / "sumire/patches/mlx_vlm_qwen4_exp_compat/ple_load_resources.py"
 spec = importlib.util.spec_from_file_location("ple_load_scope_tested", RESOURCE_FILE)
 resources = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(resources)
 
 
 def wrapper():
-    tree = ast.parse((ROOT / "omlx/engine/vlm.py").read_text())
+    tree = ast.parse((ROOT / "sumire/engine/vlm.py").read_text())
     node = next(
         n
         for n in tree.body

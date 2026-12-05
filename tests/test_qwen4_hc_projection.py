@@ -9,7 +9,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from omlx.patches import mlx_vlm_qwen4_exp_compat as compat
+from sumire.patches import mlx_vlm_qwen4_exp_compat as compat
 
 
 def _production_module(

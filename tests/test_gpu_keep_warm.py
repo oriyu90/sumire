@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from omlx import engine_pool as ep
-from omlx.admin import routes as admin_routes
-from omlx.settings import GlobalSettings, ServerSettings
+from sumire import engine_pool as ep
+from sumire.admin import routes as admin_routes
+from sumire.settings import GlobalSettings, ServerSettings
 
 
 def _entry(*, active: bool = False, loaded: bool = True, idle_for: float = 0.0):
@@ -171,7 +171,7 @@ async def test_admin_update_applies_idle_window(monkeypatch, tmp_path):
     fake_server = SimpleNamespace(
         _server_state=SimpleNamespace(engine_pool=Pool())
     )
-    monkeypatch.setitem(sys.modules, "omlx.server", fake_server)
+    monkeypatch.setitem(sys.modules, "sumire.server", fake_server)
     monkeypatch.setattr(admin_routes, "_get_global_settings", lambda: settings)
 
     async def save(_settings):

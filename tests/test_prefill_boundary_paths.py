@@ -8,9 +8,9 @@ import mlx.core as mx
 import pytest
 from mlx_lm.models.cache import KVCache
 
-from omlx.prefill_progress import get_prefill_tracker
-from omlx.request import Request, SamplingParams
-from omlx.scheduler import Scheduler, SchedulerConfig, _PrefillState
+from sumire.prefill_progress import get_prefill_tracker
+from sumire.request import Request, SamplingParams
+from sumire.scheduler import Scheduler, SchedulerConfig, _PrefillState
 
 
 @pytest.fixture
@@ -68,22 +68,22 @@ def boundary_scheduler():
     model.side_effect = forward
     get_prefill_tracker().clear()
     with ExitStack() as patches:
-        patches.enter_context(patch("omlx.scheduler._sync_and_clear_cache"))
+        patches.enter_context(patch("sumire.scheduler._sync_and_clear_cache"))
         patches.enter_context(
-            patch("omlx.scheduler.get_phys_footprint", return_value=0)
+            patch("sumire.scheduler.get_phys_footprint", return_value=0)
         )
         patches.enter_context(
-            patch("omlx.scheduler._prompt_cache_needs_snapshots", return_value=True)
+            patch("sumire.scheduler._prompt_cache_needs_snapshots", return_value=True)
         )
         patches.enter_context(
             patch(
-                "omlx.scheduler._cache_base_sizes",
+                "sumire.scheduler._cache_base_sizes",
                 side_effect=lambda cache: cache[0].offset,
             )
         )
         patches.enter_context(
             patch(
-                "omlx.scheduler.mx.eval",
+                "sumire.scheduler.mx.eval",
                 side_effect=lambda *args: events.append(("eval",)),
             )
         )

@@ -21,32 +21,32 @@ from mlx_vlm.models.switch_layers import SwitchLinear
 from tokenizers import Tokenizer, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast
 
-from omlx import oq
-from omlx.cache.type_registry import CacheTypeRegistry
-from omlx.custom_kernels.nax import is_nax_available
-from omlx.custom_kernels.oqh import fast as oqh_fast
-from omlx.engine.vlm import VLMBatchedEngine, _apply_template_thinking_mode
-from omlx.exceptions import InvalidRequestError
-from omlx.models.vlm import VLMModelAdapter
-from omlx.oqh import format as oqh_format
-from omlx.oqh.loading import install_load_hook
-from omlx.patches import fp4_expert_rows
-from omlx.patches.deepseek_v4 import apply_pooling_cache_support
-from omlx.patches.ernie5_5 import kernels, language, loading, sparse_prefill_available
-from omlx.patches.ernie5_5 import oq as ernie_oq
-from omlx.patches.ernie5_5.config import ModelConfig
-from omlx.patches.ernie5_5.dspark import DSpark
-from omlx.patches.ernie5_5.language import HCAAttention, LanguageModel, MLAAttention
-from omlx.patches.ernie5_5.loading import _convert_shard, repack
-from omlx.patches.ernie5_5.model import Model
-from omlx.patches.ernie5_5.mtp import ReachDepthController
-from omlx.patches.ernie5_5.processing import Processor, TokenizedPrompt
-from omlx.patches.mimo_v2.decode_fast import combine_rms
-from omlx.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch, cache_rollback
-from omlx.patches.mlx_lm_mtp import batch_generator as mtp_batch_generator
-from omlx.patches.mlx_lm_mtp.deepseek_v4_dspark import _PRIME_CTX_ATTR
-from omlx.scheduler import _patched_merge_caches
-from omlx.utils.sampling import make_sampler
+from sumire import oq
+from sumire.cache.type_registry import CacheTypeRegistry
+from sumire.custom_kernels.nax import is_nax_available
+from sumire.custom_kernels.oqh import fast as oqh_fast
+from sumire.engine.vlm import VLMBatchedEngine, _apply_template_thinking_mode
+from sumire.exceptions import InvalidRequestError
+from sumire.models.vlm import VLMModelAdapter
+from sumire.oqh import format as oqh_format
+from sumire.oqh.loading import install_load_hook
+from sumire.patches import fp4_expert_rows
+from sumire.patches.deepseek_v4 import apply_pooling_cache_support
+from sumire.patches.ernie5_5 import kernels, language, loading, sparse_prefill_available
+from sumire.patches.ernie5_5 import oq as ernie_oq
+from sumire.patches.ernie5_5.config import ModelConfig
+from sumire.patches.ernie5_5.dspark import DSpark
+from sumire.patches.ernie5_5.language import HCAAttention, LanguageModel, MLAAttention
+from sumire.patches.ernie5_5.loading import _convert_shard, repack
+from sumire.patches.ernie5_5.model import Model
+from sumire.patches.ernie5_5.mtp import ReachDepthController
+from sumire.patches.ernie5_5.processing import Processor, TokenizedPrompt
+from sumire.patches.mimo_v2.decode_fast import combine_rms
+from sumire.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch, cache_rollback
+from sumire.patches.mlx_lm_mtp import batch_generator as mtp_batch_generator
+from sumire.patches.mlx_lm_mtp.deepseek_v4_dspark import _PRIME_CTX_ATTR
+from sumire.scheduler import _patched_merge_caches
+from sumire.utils.sampling import make_sampler
 
 _E2M1 = np.array([0, 0.5, 1, 1.5, 2, 3, 4, 6], dtype=np.float32)
 _needs_sparse_kernels = pytest.mark.skipif(

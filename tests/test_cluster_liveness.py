@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from omlx.cluster.liveness import (
+from sumire.cluster.liveness import (
     PeerHealth,
     PeerLostError,
     PeerWatchdog,
@@ -216,7 +216,7 @@ def test_a_rank_that_is_stale_by_its_own_clock_is_still_caught(tmp_path):
 def test_the_injected_marker_script_reports_the_peer_clock(tmp_path):
     """Run the exact script SSH would run, minus the SSH."""
 
-    from omlx.cluster.liveness import _REMOTE_MARKER_SCRIPT
+    from sumire.cluster.liveness import _REMOTE_MARKER_SCRIPT
 
     _marker(tmp_path, "d", 0, age_seconds=3)
     path = tmp_path / "d-rank-0.json"
@@ -242,7 +242,7 @@ def test_the_injected_marker_script_reports_the_peer_clock(tmp_path):
 def test_a_marker_response_without_the_peer_clock_is_rejected(tmp_path):
     """A payload the injected script cannot have produced is an error."""
 
-    from omlx.cluster.liveness import read_remote_marker
+    from sumire.cluster.liveness import read_remote_marker
 
     fake = subprocess.CompletedProcess(
         args=[],

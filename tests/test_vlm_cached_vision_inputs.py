@@ -7,10 +7,10 @@ import mlx.core as mx
 import pytest
 from PIL import Image
 
-from omlx.cache.vision_feature_cache import VisionFeatureSSDCache
-from omlx.engine.vlm import VLMBatchedEngine
-from omlx.patches.ernie5_5.processing import TokenizedPrompt
-from omlx.utils.image import compute_per_image_hashes
+from sumire.cache.vision_feature_cache import VisionFeatureSSDCache
+from sumire.engine.vlm import VLMBatchedEngine
+from sumire.patches.ernie5_5.processing import TokenizedPrompt
+from sumire.utils.image import compute_per_image_hashes
 
 _MODEL = "fake-model"
 

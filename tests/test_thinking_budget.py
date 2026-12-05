@@ -13,11 +13,11 @@ try:
 except ImportError:
     HAS_MLX = False
 
-from omlx.adapter.output_parser import OutputParserFactory
-from omlx.api.thinking import ThinkingBudgetProcessor
-from omlx.model_settings import ModelSettings
-from omlx.request import Request, SamplingParams
-from omlx.scheduler import Scheduler
+from sumire.adapter.output_parser import OutputParserFactory
+from sumire.api.thinking import ThinkingBudgetProcessor
+from sumire.model_settings import ModelSettings
+from sumire.request import Request, SamplingParams
+from sumire.scheduler import Scheduler
 
 
 # ---------------------------------------------------------------------------
@@ -542,7 +542,7 @@ class TestResolveThinkingBudget:
     """Test the _resolve_thinking_budget helper function."""
 
     def _import_resolve(self):
-        from omlx.server import _resolve_thinking_budget
+        from sumire.server import _resolve_thinking_budget
         return _resolve_thinking_budget
 
     def test_request_override_takes_priority(self):
@@ -572,20 +572,20 @@ class TestCompletionsThinkingBudget:
     """The /v1/completions surface carries thinking_budget like chat."""
 
     def test_completion_request_accepts_thinking_budget(self):
-        from omlx.api.openai_models import CompletionRequest
+        from sumire.api.openai_models import CompletionRequest
 
         req = CompletionRequest(model="m", prompt="<think>\n", thinking_budget=300)
         assert req.thinking_budget == 300
 
     def test_completion_request_thinking_budget_defaults_to_none(self):
-        from omlx.api.openai_models import CompletionRequest
+        from sumire.api.openai_models import CompletionRequest
 
         req = CompletionRequest(model="m", prompt="p")
         assert req.thinking_budget is None
 
     def test_resolve_thinking_budget_reads_completion_request(self):
-        from omlx.api.openai_models import CompletionRequest
-        from omlx.server import _resolve_thinking_budget
+        from sumire.api.openai_models import CompletionRequest
+        from sumire.server import _resolve_thinking_budget
 
         req = CompletionRequest(model="m", prompt="p", thinking_budget=128)
         assert _resolve_thinking_budget(req, None) == 128
@@ -606,7 +606,7 @@ class TestCompletionsThinkingBudget:
         from pathlib import Path
 
         source = (
-            Path(__file__).resolve().parents[1] / "omlx" / "server.py"
+            Path(__file__).resolve().parents[1] / "sumire" / "server.py"
         ).read_text()
 
         def _is_resolve_call(value) -> bool:
@@ -699,7 +699,7 @@ class TestCompletionsThinkingBudget:
         import pytest
         from pydantic import ValidationError
 
-        from omlx.api.openai_models import CompletionRequest
+        from sumire.api.openai_models import CompletionRequest
 
         with pytest.raises(ValidationError):
             CompletionRequest(model="m", prompt="p", thinking_budget=-1)
@@ -708,7 +708,7 @@ class TestCompletionsThinkingBudget:
         import pytest
         from pydantic import ValidationError
 
-        from omlx.api.openai_models import ChatCompletionRequest
+        from sumire.api.openai_models import ChatCompletionRequest
 
         with pytest.raises(ValidationError):
             ChatCompletionRequest(
@@ -719,7 +719,7 @@ class TestCompletionsThinkingBudget:
 
     def test_zero_thinking_budget_is_accepted(self):
         """Zero is meaningful (thinking off), keep it valid."""
-        from omlx.api.openai_models import CompletionRequest
+        from sumire.api.openai_models import CompletionRequest
 
         req = CompletionRequest(model="m", prompt="p", thinking_budget=0)
         assert req.thinking_budget == 0
@@ -732,7 +732,7 @@ class TestCompletionsStreamThinkPrefixParity:
     stream — the non-streaming path never returns it."""
 
     def test_synthetic_prefix_is_stripped(self):
-        from omlx.server import _strip_synthetic_think_prefix
+        from sumire.server import _strip_synthetic_think_prefix
 
         assert (
             _strip_synthetic_think_prefix("<think>\n</think>\n\nHi", "<think>")
@@ -740,21 +740,21 @@ class TestCompletionsStreamThinkPrefixParity:
         )
 
     def test_chunk_without_prefix_is_untouched(self):
-        from omlx.server import _strip_synthetic_think_prefix
+        from sumire.server import _strip_synthetic_think_prefix
 
         assert _strip_synthetic_think_prefix("Hello", "<think>") == "Hello"
 
     def test_bare_tag_without_newline_is_untouched(self):
         """Only the exact synthetic shape (tag + newline) is synthetic;
         anything else is model output and must pass through."""
-        from omlx.server import _strip_synthetic_think_prefix
+        from sumire.server import _strip_synthetic_think_prefix
 
         assert _strip_synthetic_think_prefix("<think>data", "<think>") == "<think>data"
 
     def test_prompt_detection_uses_tokenizer_over_text_suffix(self):
         """A textual ``<think>`` suffix is not enough: completions should only
         strip when the engine would actually add the synthetic opener."""
-        from omlx.api.thinking import prompt_opens_thinking
+        from sumire.api.thinking import prompt_opens_thinking
 
         class Tokenizer:
             think_start = "<think>"
@@ -772,7 +772,7 @@ class TestCompletionsStreamThinkPrefixParity:
         """Mirror Scheduler._detect_needs_think_prefix: a prompt can need the
         synthetic opener when the think-start token is in the final token tail,
         even if the raw text does not literally end with the tag string."""
-        from omlx.api.thinking import prompt_opens_thinking
+        from sumire.api.thinking import prompt_opens_thinking
 
         class Tokenizer:
             think_start = "<think>"
@@ -790,7 +790,7 @@ class TestCompletionsStreamThinkPrefixParity:
         """The streaming presentation guard should use the same prompt ids as
         context validation instead of re-encoding with different tokenizer
         options."""
-        from omlx.api.thinking import prompt_opens_thinking
+        from sumire.api.thinking import prompt_opens_thinking
 
         class Tokenizer:
             think_start = "<think>"
@@ -807,7 +807,7 @@ class TestCompletionsStreamThinkPrefixParity:
         assert (opens, tag) == (True, "<think>")
 
     def test_prompt_detection_rejects_disabled_thinking_pattern(self):
-        from omlx.api.thinking import prompt_opens_thinking
+        from sumire.api.thinking import prompt_opens_thinking
 
         class Tokenizer:
             think_start = "<think>"
@@ -825,7 +825,7 @@ class TestCompletionsStreamThinkPrefixParity:
         """Mirror the scheduler's encode(think_end) fallback: when the close
         marker is multi-token, seeing its first token after <think> still means
         the prompt disabled thinking."""
-        from omlx.api.thinking import prompt_opens_thinking
+        from sumire.api.thinking import prompt_opens_thinking
 
         class Tokenizer:
             think_start = "<think>"
@@ -848,7 +848,7 @@ class TestCompletionsStreamThinkPrefixParity:
     def test_prompt_detection_rejects_text_suffix_when_think_id_is_unavailable(self):
         """If a tokenizer is present but cannot resolve the think-start id,
         mirror the scheduler and do not assume a synthetic opener exists."""
-        from omlx.api.thinking import prompt_opens_thinking
+        from sumire.api.thinking import prompt_opens_thinking
 
         class Tokenizer:
             think_start = "<think>"
@@ -865,7 +865,7 @@ class TestCompletionsStreamThinkPrefixParity:
         assert (opens, tag) == (False, "<think>")
 
     def test_prompt_detection_keeps_text_fallback_without_tokenizer(self):
-        from omlx.api.thinking import prompt_opens_thinking
+        from sumire.api.thinking import prompt_opens_thinking
 
         assert prompt_opens_thinking(None, "literal <think>\n") == (True, "<think>")
 
@@ -876,7 +876,7 @@ class TestCompletionsStreamThinkPrefixParity:
         from pathlib import Path
 
         source = (
-            Path(__file__).resolve().parents[1] / "omlx" / "server.py"
+            Path(__file__).resolve().parents[1] / "sumire" / "server.py"
         ).read_text()
         for node in ast.walk(ast.parse(source)):
             if (
@@ -926,7 +926,7 @@ class TestCompletionsStreamThinkPrefixParity:
         from pathlib import Path
 
         source = (
-            Path(__file__).resolve().parents[1] / "omlx" / "server.py"
+            Path(__file__).resolve().parents[1] / "sumire" / "server.py"
         ).read_text()
         for node in ast.walk(ast.parse(source)):
             if (

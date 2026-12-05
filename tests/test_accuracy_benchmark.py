@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-import omlx.admin.accuracy_benchmark as accuracy_benchmark
-from omlx.admin.accuracy_benchmark import (
+import sumire.admin.accuracy_benchmark as accuracy_benchmark
+from sumire.admin.accuracy_benchmark import (
     VALID_BENCHMARKS,
     AccuracyBenchmarkRequest,
     AccuracyBenchmarkRun,
@@ -25,7 +25,7 @@ from omlx.admin.accuracy_benchmark import (
     run_accuracy_benchmark,
     start_next_from_queue,
 )
-from omlx.model_settings import ModelSettings
+from sumire.model_settings import ModelSettings
 
 
 @pytest.fixture(autouse=True)
@@ -116,7 +116,7 @@ class TestAccuracyBenchmarkRequest:
 
 class TestQueueAndResults:
     def setup_method(self):
-        from omlx.admin.accuracy_benchmark import _queue
+        from sumire.admin.accuracy_benchmark import _queue
         _queue.clear()
         reset_accumulated_results()
 
@@ -149,7 +149,7 @@ class TestQueueAndResults:
 
 class TestRunLifecycle:
     def setup_method(self):
-        from omlx.admin.accuracy_benchmark import _accuracy_runs
+        from sumire.admin.accuracy_benchmark import _accuracy_runs
         _accuracy_runs.clear()
 
     def test_create_run(self):
@@ -237,7 +237,7 @@ class TestRunAccuracyBenchmark:
 
         mock_bench_cls = MagicMock(return_value=mock_evaluator)
 
-        with patch.dict("omlx.eval.BENCHMARKS", {"mmlu": mock_bench_cls}, clear=True):
+        with patch.dict("sumire.eval.BENCHMARKS", {"mmlu": mock_bench_cls}, clear=True):
             await run_accuracy_benchmark(run, mock_pool)
 
         # Collect all events from the replay log.
@@ -276,7 +276,7 @@ class TestRunAccuracyBenchmark:
 
         mock_bench_cls = MagicMock(return_value=mock_evaluator)
 
-        with patch.dict("omlx.eval.BENCHMARKS", {"mmlu": mock_bench_cls}):
+        with patch.dict("sumire.eval.BENCHMARKS", {"mmlu": mock_bench_cls}):
             await run_accuracy_benchmark(run, mock_pool)
 
         # Should have stopped early
@@ -307,7 +307,7 @@ class TestRunAccuracyBenchmark:
         mock_evaluator.load_dataset = AsyncMock(return_value=[{"id": "1"}])
         mock_evaluator.run = AsyncMock(return_value=_StubResult())
         with patch.dict(
-            "omlx.eval.BENCHMARKS",
+            "sumire.eval.BENCHMARKS",
             {"mmlu": MagicMock(return_value=mock_evaluator)},
             clear=True,
         ):
@@ -354,7 +354,7 @@ class TestSamplingProfile:
         mock_evaluator.load_dataset = AsyncMock(return_value=[{"id": "1"}])
         mock_evaluator.run = AsyncMock(return_value=mock_result)
         mock_bench_cls = MagicMock(return_value=mock_evaluator)
-        with patch.dict("omlx.eval.BENCHMARKS", {"mmlu": mock_bench_cls}, clear=True):
+        with patch.dict("sumire.eval.BENCHMARKS", {"mmlu": mock_bench_cls}, clear=True):
             await run_accuracy_benchmark(run, mock_pool)
         return mock_evaluator.run.call_args.kwargs["sampling_kwargs"]
 
@@ -448,7 +448,7 @@ class TestExternalAccuracyRequest:
             entry = get_queue_status()["queue"][-1]
             assert entry["external"] is True
         finally:
-            from omlx.admin.accuracy_benchmark import _queue
+            from sumire.admin.accuracy_benchmark import _queue
 
             _queue.clear()
 
@@ -493,13 +493,13 @@ class TestExternalAccuracyRun:
         mock_client.aclose = AsyncMock()
 
         with (
-            patch.dict("omlx.eval.BENCHMARKS", {"mmlu": mock_bench_cls}, clear=True),
+            patch.dict("sumire.eval.BENCHMARKS", {"mmlu": mock_bench_cls}, clear=True),
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalAPIClient",
+                "sumire.admin.accuracy_benchmark.ExternalAPIClient",
                 return_value=mock_client,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalChatAdapter",
+                "sumire.admin.accuracy_benchmark.ExternalChatAdapter",
                 return_value=mock_adapter,
             ) as adapter_cls,
         ):
@@ -526,7 +526,7 @@ class TestExternalAccuracyRun:
 
     @pytest.mark.asyncio
     async def test_external_preflight_failure_emits_error(self):
-        from omlx.admin.external_api import ExternalEndpointError
+        from sumire.admin.external_api import ExternalEndpointError
 
         run = create_run(self._external_request())
         mock_pool = MagicMock()
@@ -542,11 +542,11 @@ class TestExternalAccuracyRun:
 
         with (
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalAPIClient",
+                "sumire.admin.accuracy_benchmark.ExternalAPIClient",
                 return_value=mock_client,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalChatAdapter",
+                "sumire.admin.accuracy_benchmark.ExternalChatAdapter",
                 return_value=mock_adapter,
             ),
         ):
@@ -603,16 +603,16 @@ class TestExternalAccuracyRun:
 
         with (
             patch.dict(
-                "omlx.eval.BENCHMARKS",
+                "sumire.eval.BENCHMARKS",
                 {"mmlu": MagicMock(return_value=mock_evaluator)},
                 clear=True,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalAPIClient",
+                "sumire.admin.accuracy_benchmark.ExternalAPIClient",
                 return_value=mock_client,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalChatAdapter",
+                "sumire.admin.accuracy_benchmark.ExternalChatAdapter",
                 return_value=mock_adapter,
             ),
         ):
@@ -686,12 +686,12 @@ class TestLocalTruncation:
         )
         with (
             patch.dict(
-                "omlx.eval.BENCHMARKS",
+                "sumire.eval.BENCHMARKS",
                 {"mmlu": MagicMock(return_value=mock_evaluator)},
                 clear=True,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.upload_intelligence_result",
+                "sumire.admin.accuracy_benchmark.upload_intelligence_result",
                 AsyncMock(return_value={"skipped": "min_questions"}),
             ),
         ):
@@ -860,7 +860,7 @@ class TestQueueChainOwnership:
                 return _StubResult()
 
         pool = _StubEnginePool()
-        with patch.dict("omlx.eval.BENCHMARKS", {"mmlu": StubEval}, clear=True):
+        with patch.dict("sumire.eval.BENCHMARKS", {"mmlu": StubEval}, clear=True):
             add_to_queue(self._request("model-a"))
             add_to_queue(self._request("model-b"))
             start_next_from_queue(pool)
@@ -950,7 +950,7 @@ class TestQueueChainOwnership:
                 return _StubResult()
 
         pool = _StubEnginePool()
-        with patch.dict("omlx.eval.BENCHMARKS", {"mmlu": StubEval}, clear=True):
+        with patch.dict("sumire.eval.BENCHMARKS", {"mmlu": StubEval}, clear=True):
             add_to_queue(self._request("model-a"))
             add_to_queue(self._request("model-b"))
             start_next_from_queue(pool)
@@ -1001,7 +1001,7 @@ class TestQueueChainOwnership:
 
 
 # =============================================================================
-# Community upload wiring (omlx.ai)
+# Community upload wiring (sumire.ai)
 # =============================================================================
 
 
@@ -1058,16 +1058,16 @@ class TestCommunityUpload:
 
         with (
             patch.dict(
-                "omlx.eval.BENCHMARKS",
+                "sumire.eval.BENCHMARKS",
                 {"mmlu": self._mock_bench_cls("mmlu"),
                  "gsm8k": self._mock_bench_cls("gsm8k")},
                 clear=True,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.build_upload_context", mock_build
+                "sumire.admin.accuracy_benchmark.build_upload_context", mock_build
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.upload_intelligence_result",
+                "sumire.admin.accuracy_benchmark.upload_intelligence_result",
                 mock_upload,
             ),
         ):
@@ -1115,23 +1115,23 @@ class TestCommunityUpload:
 
         with (
             patch.dict(
-                "omlx.eval.BENCHMARKS",
+                "sumire.eval.BENCHMARKS",
                 {"mmlu": self._mock_bench_cls("mmlu")},
                 clear=True,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalAPIClient",
+                "sumire.admin.accuracy_benchmark.ExternalAPIClient",
                 return_value=mock_client,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.ExternalChatAdapter",
+                "sumire.admin.accuracy_benchmark.ExternalChatAdapter",
                 return_value=mock_adapter,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.build_upload_context", mock_build
+                "sumire.admin.accuracy_benchmark.build_upload_context", mock_build
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.upload_intelligence_result",
+                "sumire.admin.accuracy_benchmark.upload_intelligence_result",
                 mock_upload,
             ),
         ):
@@ -1152,16 +1152,16 @@ class TestCommunityUpload:
 
         with (
             patch.dict(
-                "omlx.eval.BENCHMARKS",
+                "sumire.eval.BENCHMARKS",
                 {"mmlu": self._mock_bench_cls("mmlu")},
                 clear=True,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.build_upload_context",
+                "sumire.admin.accuracy_benchmark.build_upload_context",
                 MagicMock(side_effect=RuntimeError("no hardware info")),
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.upload_intelligence_result",
+                "sumire.admin.accuracy_benchmark.upload_intelligence_result",
                 mock_upload,
             ),
         ):
@@ -1180,16 +1180,16 @@ class TestCommunityUpload:
 
         with (
             patch.dict(
-                "omlx.eval.BENCHMARKS",
+                "sumire.eval.BENCHMARKS",
                 {"mmlu": self._mock_bench_cls("mmlu")},
                 clear=True,
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.build_upload_context",
+                "sumire.admin.accuracy_benchmark.build_upload_context",
                 MagicMock(return_value={"submission_group": "g"}),
             ),
             patch(
-                "omlx.admin.accuracy_benchmark.upload_intelligence_result",
+                "sumire.admin.accuracy_benchmark.upload_intelligence_result",
                 AsyncMock(return_value=error_outcome),
             ),
         ):

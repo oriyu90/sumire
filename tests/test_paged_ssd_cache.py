@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 import pytest
 
-from omlx.cache.paged_ssd_cache import (
+from sumire.cache.paged_ssd_cache import (
     GDNCheckpointMetadata,
     PagedSSDBlockMetadata,
     PagedSSDCacheIndex,
@@ -68,7 +68,7 @@ def test_superseded_ssd_write_preserves_replacement(
     tmp_path, monkeypatch, mode, older_write_fails
 ):
     mx = pytest.importorskip("mlx.core")
-    from omlx.cache import paged_ssd_cache
+    from sumire.cache import paged_ssd_cache
 
     monkeypatch.setattr(paged_ssd_cache, "_PENDING_WRITE_PUT_TIMEOUT_SECONDS", 0.05)
     block_hash = b"replacement_test"
@@ -917,7 +917,7 @@ class TestPagedSSDCacheManagerWithMLX:
         import hashlib
         import time as time_mod
 
-        from omlx.cache.paged_ssd_cache import PagedSSDBlockMetadata
+        from sumire.cache.paged_ssd_cache import PagedSSDBlockMetadata
 
         mx = mock_mlx
         manager = PagedSSDCacheManager(
@@ -1140,7 +1140,7 @@ class TestPagedSSDCacheManagerWithMLX:
         """Saved blocks tag the file with the current format version."""
         import time as time_mod
 
-        from omlx.cache.paged_ssd_cache import _CACHE_FORMAT_VERSION
+        from sumire.cache.paged_ssd_cache import _CACHE_FORMAT_VERSION
 
         mx = mock_mlx
 
@@ -1225,7 +1225,7 @@ class TestPagedSSDCacheManagerWithMLX:
     ) -> Path:
         """Drop a minimally-valid versioned block on disk so we can exercise
         the startup scan without relying on the background writer."""
-        from omlx.cache.paged_ssd_cache import _CACHE_FORMAT_VERSION
+        from sumire.cache.paged_ssd_cache import _CACHE_FORMAT_VERSION
 
         cache_dir.mkdir(parents=True, exist_ok=True)
         block_hash_hex = block_hash.hex()
@@ -1402,7 +1402,7 @@ class TestPagedSSDCacheManagerWithMLX:
         corrupt_field: str,
     ) -> Path:
         """Drop a versioned block whose type metadata JSON is corrupt."""
-        from omlx.cache.paged_ssd_cache import _CACHE_FORMAT_VERSION
+        from sumire.cache.paged_ssd_cache import _CACHE_FORMAT_VERSION
 
         cache_dir.mkdir(parents=True, exist_ok=True)
         block_hash_hex = block_hash.hex()
@@ -1503,7 +1503,7 @@ class TestPagedSSDCacheManagerWithMLX:
                 model_name="old",
             )
 
-        with caplog.at_level(logging.INFO, logger="omlx.cache.paged_ssd_cache"):
+        with caplog.at_level(logging.INFO, logger="sumire.cache.paged_ssd_cache"):
             PagedSSDCacheManager(
                 cache_dir=cache_dir,
                 max_size_bytes=1024**3,
@@ -2261,7 +2261,7 @@ class TestAsyncWriteAndTimeoutLoad:
         import time as time_mod
 
         with patch(
-            "omlx.cache.paged_ssd_cache._write_safetensors_no_mx",
+            "sumire.cache.paged_ssd_cache._write_safetensors_no_mx",
             side_effect=OSError("Disk full"),
         ):
             result = ssd_cache.save_block(
@@ -2297,7 +2297,7 @@ class TestAsyncWriteAndTimeoutLoad:
 
         with (
             patch(
-                "omlx.cache.paged_ssd_cache._write_safetensors_no_mx",
+                "sumire.cache.paged_ssd_cache._write_safetensors_no_mx",
                 side_effect=enospc,
             ),
             caplog.at_level(logging.WARNING),
@@ -2533,7 +2533,7 @@ class TestAsyncBackgroundWrite:
         into place -- otherwise a crash between close() and the rename can
         leave the renamed file pointing at data that was only ever in the
         OS page cache, reading back as truncated/zero-filled garbage."""
-        import omlx.cache.paged_ssd_cache as ssd_mod
+        import sumire.cache.paged_ssd_cache as ssd_mod
 
         t1 = mx.ones((4,), dtype=mx.float32)
         mx.eval(t1)
@@ -2556,13 +2556,13 @@ class TestAsyncBackgroundWrite:
         """F1: renaming a file into place doesn't guarantee the directory
         entry itself survives a crash until the containing directory is
         fsynced too."""
-        from omlx.cache.paged_ssd_cache import _fsync_parent_dir
+        from sumire.cache.paged_ssd_cache import _fsync_parent_dir
 
         target = tmp_path / "sub" / "file.txt"
         target.parent.mkdir()
         target.write_text("data")
 
-        import omlx.cache.paged_ssd_cache as ssd_mod
+        import sumire.cache.paged_ssd_cache as ssd_mod
 
         calls = []
         real_fsync = ssd_mod.os.fsync
@@ -2579,7 +2579,7 @@ class TestAsyncBackgroundWrite:
     def test_fsync_parent_dir_tolerates_missing_directory(self, tmp_path):
         """Must not raise if the directory vanished (e.g. concurrent
         eviction) -- this is best-effort durability, not correctness."""
-        from omlx.cache.paged_ssd_cache import _fsync_parent_dir
+        from sumire.cache.paged_ssd_cache import _fsync_parent_dir
 
         _fsync_parent_dir(str(tmp_path / "does-not-exist" / "file.txt"))
 
@@ -3053,7 +3053,7 @@ class TestPreloadMatchedBlocks:
         one at a time."""
         import threading
 
-        from omlx.cache import paged_ssd_cache as ssd_mod
+        from sumire.cache import paged_ssd_cache as ssd_mod
 
         manager = PagedSSDCacheManager(
             cache_dir=tmp_path / "ssd_cache",
@@ -3493,7 +3493,7 @@ class TestPreloadBlocks:
         """preload_blocks extracts hashes from BlockTable and calls SSD preload."""
         from unittest.mock import MagicMock
 
-        from omlx.cache.paged_cache import PagedCacheManager
+        from sumire.cache.paged_cache import PagedCacheManager
 
         # Set up real SSD manager with blocks
         ssd_manager = PagedSSDCacheManager(
@@ -3527,7 +3527,7 @@ class TestPreloadBlocks:
             block_ids.append(block.block_id)
 
         # Create BlockAwarePrefixCache
-        from omlx.cache.prefix_cache import BlockAwarePrefixCache, BlockTable
+        from sumire.cache.prefix_cache import BlockAwarePrefixCache, BlockTable
 
         model = MagicMock()
         prefix_cache = BlockAwarePrefixCache(model, paged_cache, ssd_manager2)
@@ -3563,7 +3563,7 @@ class TestComputeMaxPendingWrites:
     def test_soft_floor_applies_when_hard_budget_allows(self):
         """The soft floor gives large-block workloads burst headroom
         when the byte hard cap still has room."""
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         def fake_sysconf(name):
             if name == "SC_PAGE_SIZE":
@@ -3572,7 +3572,7 @@ class TestComputeMaxPendingWrites:
                 return (64 * 1024**3) // 4096
             raise ValueError(name)
 
-        with patch("omlx.cache.paged_ssd_cache.os.sysconf", side_effect=fake_sysconf):
+        with patch("sumire.cache.paged_ssd_cache.os.sysconf", side_effect=fake_sysconf):
             cap = _compute_max_pending_writes(
                 block_size_tokens=2048,
                 kv_bytes_per_token=200_000,
@@ -3582,7 +3582,7 @@ class TestComputeMaxPendingWrites:
     def test_hard_budget_bounds_soft_floor(self):
         """The soft floor must not force the pending pool above 30%
         of host RAM for very expensive blocks."""
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         def fake_sysconf(name):
             if name == "SC_PAGE_SIZE":
@@ -3591,7 +3591,7 @@ class TestComputeMaxPendingWrites:
                 return (64 * 1024**3) // 4096
             raise ValueError(name)
 
-        with patch("omlx.cache.paged_ssd_cache.os.sysconf", side_effect=fake_sysconf):
+        with patch("sumire.cache.paged_ssd_cache.os.sysconf", side_effect=fake_sysconf):
             cap = _compute_max_pending_writes(
                 block_size_tokens=2048,
                 kv_bytes_per_token=500_000,
@@ -3601,7 +3601,7 @@ class TestComputeMaxPendingWrites:
     def test_ceiling_clamps_high_end(self):
         """A 512 GB host with tiny blocks still tops out at 256
         rather than pinning thousands of in-flight writes."""
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         # Tiny per-slot cost → math would produce a huge number;
         # the ceiling must hold at 256.
@@ -3614,7 +3614,7 @@ class TestComputeMaxPendingWrites:
     def test_larger_block_shrinks_cap(self):
         """Doubling block_size_tokens halves the cap target (until
         floor/ceiling clamp)."""
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         cap_256 = _compute_max_pending_writes(block_size_tokens=256)
         cap_1024 = _compute_max_pending_writes(block_size_tokens=1024)
@@ -3631,7 +3631,7 @@ class TestComputeMaxPendingWrites:
     def test_larger_kv_bytes_shrinks_cap(self):
         """Heavier per-token KV (bigger model) shrinks the cap so
         the byte budget is preserved across model sizes."""
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         cap_small = _compute_max_pending_writes(kv_bytes_per_token=50_000)
         cap_large = _compute_max_pending_writes(kv_bytes_per_token=400_000)
@@ -3641,14 +3641,14 @@ class TestComputeMaxPendingWrites:
     def test_default_args_produce_sensible_cap(self):
         """The default-args path used by static callers must produce
         a cap inside the bounded range."""
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         cap = _compute_max_pending_writes()
         assert 1 <= cap <= 256
 
     def test_non_positive_kv_estimate_uses_conservative_default(self):
         """A zero per-token estimate must not make blocks look one byte wide."""
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         assert _compute_max_pending_writes(kv_bytes_per_token=0) == (
             _compute_max_pending_writes(kv_bytes_per_token=200_000)
@@ -3659,7 +3659,7 @@ class TestComputeMaxPendingWrites:
         constructor args, not just inherit the module-level constant.
         Otherwise a non-default block size silently uses a cap sized
         for the default block size."""
-        from omlx.cache.paged_ssd_cache import (
+        from sumire.cache.paged_ssd_cache import (
             PagedSSDCacheManager,
             _compute_max_pending_writes,
         )
@@ -3698,7 +3698,7 @@ class TestComputeMaxPendingWrites:
 
     def test_manager_normalizes_non_positive_kv_estimate(self, tmp_path):
         """The manager must enforce the same safe fallback as the formula."""
-        from omlx.cache.paged_ssd_cache import (
+        from sumire.cache.paged_ssd_cache import (
             PagedSSDCacheManager,
             _compute_max_pending_writes,
         )
@@ -3748,7 +3748,7 @@ class TestSchedulerPlumbsBlockSizeToSSDCache:
         state, as selected by ``rotating_cache_layers``."""
         from unittest.mock import MagicMock
 
-        from omlx.scheduler import Scheduler, SchedulerConfig
+        from sumire.scheduler import Scheduler, SchedulerConfig
 
         # Real numbers so MemoryMonitor.set_model_info accepts them.
         class _Config:
@@ -3867,7 +3867,7 @@ class TestSchedulerPlumbsBlockSizeToSSDCache:
         # And the cap computed from those plumbed inputs must drive the
         # write queue's maxsize — the cap is only useful if the queue
         # actually enforces it.
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         expected_cap = _compute_max_pending_writes(
             block_size_tokens=mgr._expected_block_size_tokens,
@@ -3914,7 +3914,7 @@ class TestSchedulerPlumbsBlockSizeToSSDCache:
         assert sched.memory_monitor.estimate_block_memory(1) == 0
         assert mgr._expected_kv_bytes_per_token == 200_000
 
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         expected_cap = _compute_max_pending_writes(
             block_size_tokens=mgr._expected_block_size_tokens,
@@ -3955,7 +3955,7 @@ class TestSchedulerPlumbsBlockSizeToSSDCache:
         also pass ``config.block_size`` through — otherwise direct
         callers silently get the 256-token default regardless of what
         they configured."""
-        from omlx.cache.factory import CacheConfig, CacheFactory
+        from sumire.cache.factory import CacheConfig, CacheFactory
 
         cfg = CacheConfig(
             block_size=1024,
@@ -3965,7 +3965,7 @@ class TestSchedulerPlumbsBlockSizeToSSDCache:
         mgr = CacheFactory.create_paged_ssd_cache(cfg, model_name="m")
         assert mgr is not None
 
-        from omlx.cache.paged_ssd_cache import _compute_max_pending_writes
+        from sumire.cache.paged_ssd_cache import _compute_max_pending_writes
 
         # Factory has no memory monitor, so it leaves
         # ``kv_bytes_per_token`` at the 200 KB default — that's the
@@ -4119,7 +4119,7 @@ class TestInlineLRUUnlinks:
         """A large forced eviction is bounded by
         ``_MAX_INLINE_UNLINKS_PER_SAVE``; deferred entries reinsert into
         the index so subsequent saves drain the remainder."""
-        from omlx.cache.paged_ssd_cache import _MAX_INLINE_UNLINKS_PER_SAVE
+        from sumire.cache.paged_ssd_cache import _MAX_INLINE_UNLINKS_PER_SAVE
 
         # Use a large cap initially, then shrink to force a mass-eviction.
         entry_size = self._entry_size()
@@ -4166,7 +4166,7 @@ class TestInlineLRUUnlinks:
 
     def test_deferred_eviction_preserves_lru_order(self, tmp_path, monkeypatch):
         """Deferred eviction entries remain older than survivor entries."""
-        from omlx.cache import paged_ssd_cache as ssd_cache_module
+        from sumire.cache import paged_ssd_cache as ssd_cache_module
 
         monkeypatch.setattr(ssd_cache_module, "_MAX_INLINE_UNLINKS_PER_SAVE", 2)
 

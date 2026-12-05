@@ -13,8 +13,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import mlx.core as mx
 import pytest
 
-from omlx._version import __version__
-from omlx.admin.hf_uploader import (
+from sumire._version import __version__
+from sumire.admin.hf_uploader import (
     HFUploader,
     UploadStatus,
     UploadTask,

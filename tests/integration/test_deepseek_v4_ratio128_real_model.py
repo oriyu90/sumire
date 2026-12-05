@@ -91,8 +91,8 @@ def test_real_checkpoint_prefill_selects_ratio128_attention_policy(
 ):
     import mlx.core as mx
 
-    from omlx.custom_kernels.attention import fast
-    from omlx.utils.model_loading import load_text_model
+    from sumire.custom_kernels.attention import fast
+    from sumire.utils.model_loading import load_text_model
 
     model_path = _configured_checkpoint(
         environment_variable,

@@ -15,9 +15,9 @@ mx = pytest.importorskip("mlx.core")
 import mlx.nn as nn  # noqa: E402
 from mlx.utils import tree_flatten  # noqa: E402
 
-from omlx.exceptions import InvalidRequestError  # noqa: E402
-from omlx.models import clef, d1, d3, decision, openjev  # noqa: E402
-from omlx.models.decision import (  # noqa: E402
+from sumire.exceptions import InvalidRequestError  # noqa: E402
+from sumire.models import clef, d1, d3, decision, openjev  # noqa: E402
+from sumire.models.decision import (  # noqa: E402
     DecisionBackbone,
     DecisionContextLengthError,
     DecisionRequestError,
@@ -476,7 +476,7 @@ def test_openjev_shared_prefix_matches_independent_readouts(tiny_backbone, monke
 def test_text_backbone_matches_patched_mlx_lm_logits():
     from mlx_lm.models.qwen3_5 import Model, ModelArgs
 
-    from omlx.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
+    from sumire.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
 
     # The MTP patch makes the inner text model return pre-norm hidden states.
     assert apply_mlx_lm_mtp_patch()
@@ -986,7 +986,7 @@ def base_compat(monkeypatch):
     """Install the base-model compat patch for one test, then restore mlx-vlm."""
     from mlx_vlm.models.qwen3_5 import config, language, qwen3_5
 
-    from omlx.patches import mlx_vlm_qwen35_base_compat as compat
+    from sumire.patches import mlx_vlm_qwen35_base_compat as compat
 
     for target, name in (
         (config.TextConfig, "from_dict"),
@@ -1043,7 +1043,7 @@ def test_layer_types_and_headless_base_model(base_compat):
 def test_base_layout_weights_sanitize_once():
     from mlx_vlm.models.qwen3_5 import Model, ModelConfig
 
-    from omlx.patches.mlx_vlm_mtp import apply_mlx_vlm_mtp_patch
+    from sumire.patches.mlx_vlm_mtp import apply_mlx_vlm_mtp_patch
 
     apply_mlx_vlm_mtp_patch()
     model = Model(ModelConfig.from_dict(_base_config(architectures=["Qwen3_5Model"])))

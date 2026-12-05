@@ -11,8 +11,8 @@ import pytest
 from mlx_lm.models.cache import make_prompt_cache
 from test_k2_horizon import small_config
 
-from omlx.patches.k2_horizon.ane_prefill import PrefillMLP, enable_ane_prefill
-from omlx.patches.k2_horizon.k2_horizon_model import Model, ModelArgs
+from sumire.patches.k2_horizon.ane_prefill import PrefillMLP, enable_ane_prefill
+from sumire.patches.k2_horizon.k2_horizon_model import Model, ModelArgs
 
 
 def make_model():
@@ -73,7 +73,7 @@ def test_native_prefill_owns_weights_outputs_and_keeps_gpu_decode(rows, bits, dt
 
 @pytest.mark.skipif(os.environ.get("OMLX_TEST_K2_ANE") != "1", reason="requires ANE")
 def test_mova_prefill_preserves_routes_and_gpu_decode():
-    from omlx.custom_kernels.quant_matmul import ane as fast
+    from sumire.custom_kernels.quant_matmul import ane as fast
 
     mx.random.seed(51)
     config = small_config(
@@ -133,7 +133,7 @@ def test_mova_prefill_preserves_routes_and_gpu_decode():
 
 
 def test_family_partitions_use_checkpoint_dimensions():
-    from omlx.patches.k2_horizon.ane_prefill import (
+    from sumire.patches.k2_horizon.ane_prefill import (
         partition_channels,
         prefill_memory_reservation,
     )
@@ -152,9 +152,9 @@ def test_family_partitions_use_checkpoint_dimensions():
 @pytest.mark.parametrize("chunked", [False, True])
 @pytest.mark.parametrize("prefix", [0, 16, 48])
 def test_mova_scheduler_prefill_and_restored_cache(mock_tokenizer, chunked, prefix):
-    from omlx.custom_kernels.quant_matmul import ane as fast
-    from omlx.request import Request, SamplingParams
-    from omlx.scheduler import Scheduler, SchedulerConfig
+    from sumire.custom_kernels.quant_matmul import ane as fast
+    from sumire.request import Request, SamplingParams
+    from sumire.scheduler import Scheduler, SchedulerConfig
 
     model = Model(
         ModelArgs.from_dict(
@@ -226,9 +226,9 @@ def test_ane_prefill_preserves_eight_decode_rows_and_cache_after_removal(
     mock_tokenizer, monkeypatch, prefix
 ):
     from mlx_lm.generate import BatchGenerator, GenerationBatch
-    from omlx.custom_kernels.quant_matmul import ane as fast
-    from omlx.request import Request, SamplingParams
-    from omlx.scheduler import Scheduler, SchedulerConfig
+    from sumire.custom_kernels.quant_matmul import ane as fast
+    from sumire.request import Request, SamplingParams
+    from sumire.scheduler import Scheduler, SchedulerConfig
 
     model = make_model()
     enable_ane_prefill(model, fraction=0.5, width=32)
@@ -321,7 +321,7 @@ def test_ane_prefill_preserves_eight_decode_rows_and_cache_after_removal(
 def test_planar_transfer_preserves_outputs_from_lazy_inputs_on_multiple_streams(
     asynchronous, reverse
 ):
-    from omlx.custom_kernels.quant_matmul import ane as fast
+    from sumire.custom_kernels.quant_matmul import ane as fast
 
     model = make_model()
     model.set_dtype(mx.float16)

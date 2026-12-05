@@ -22,8 +22,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from omlx.api.grammar import GRAMMAR_CACHE_LIMIT_BYTES
-from omlx.engine.base import BaseEngine, BaseNonStreamingEngine, GenerationOutput
+from sumire.api.grammar import GRAMMAR_CACHE_LIMIT_BYTES
+from sumire.engine.base import BaseEngine, BaseNonStreamingEngine, GenerationOutput
 
 
 class FakeStreamingCore:
@@ -246,7 +246,7 @@ class TestBatchedEngineInitialization:
 
     def test_init_stores_parameters(self):
         """Test BatchedEngine stores initialization parameters."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(
             model_name="test-model",
@@ -266,7 +266,7 @@ class TestBatchedEngineInitialization:
 
     def test_init_default_values(self):
         """Test BatchedEngine default values."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -278,7 +278,7 @@ class TestBatchedEngineInitialization:
 
     def test_model_name_property(self):
         """Test model_name property."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="my-model")
 
@@ -286,7 +286,7 @@ class TestBatchedEngineInitialization:
 
     def test_tokenizer_property_before_load(self):
         """Test tokenizer property returns None before loading."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -294,7 +294,7 @@ class TestBatchedEngineInitialization:
 
     def test_model_type_property_before_load(self):
         """Test model_type property returns None before loading."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -303,7 +303,7 @@ class TestBatchedEngineInitialization:
     @pytest.mark.asyncio
     async def test_stop_clears_wrapper_teardown_references(self):
         """stop() releases wrapper-side native helper references."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         inner_engine = MagicMock()
@@ -331,7 +331,7 @@ class TestBatchedEngineInitialization:
     @pytest.mark.asyncio
     async def test_stop_releases_ane_state_before_dropping_model(self):
         """stop() releases ANE banks while the model is still reachable."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         model = object()
@@ -346,7 +346,7 @@ class TestBatchedEngineInitialization:
             return 2, 4
 
         with patch(
-            "omlx.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
+            "sumire.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
             side_effect=release_ane_state,
         ):
             await engine.stop()
@@ -357,7 +357,7 @@ class TestBatchedEngineInitialization:
     @pytest.mark.asyncio
     async def test_stop_continues_when_ane_state_release_fails(self):
         """An optional ANE release failure does not block wrapper teardown."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._model = object()
@@ -365,7 +365,7 @@ class TestBatchedEngineInitialization:
         engine._engine.stop = AsyncMock()
 
         with patch(
-            "omlx.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
+            "sumire.patches.qwen35_ane_prefill.release_qwen35_ane_prefill",
             side_effect=RuntimeError("native release unavailable"),
         ):
             await engine.stop()
@@ -377,7 +377,7 @@ class TestBatchedEngineInitialization:
 class TestBatchedEngineAbortRequest:
     @pytest.mark.asyncio
     async def test_abort_request_only_reaches_owned_requests(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         core = MagicMock()
         core._output_collectors = {"req-1": object(), "done": object()}
@@ -404,7 +404,7 @@ class TestBatchedEngineStreamingCleanup:
     @pytest.mark.asyncio
     async def test_stream_abort_uses_captured_engine_if_engine_cleared(self):
         """Generator finalization aborts on the original engine reference."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         fake_engine = FakeStreamingCore()
         engine = BatchedEngine(model_name="test-model")
@@ -422,7 +422,7 @@ class TestBatchedEngineStreamingCleanup:
 
     @pytest.mark.asyncio
     async def test_stream_generate_forwards_tools_to_request(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         tools = [{"type": "function", "function": {"name": "weather"}}]
         fake_engine = FakeStreamingCore()
@@ -438,7 +438,7 @@ class TestBatchedEngineStreamingCleanup:
 
     @pytest.mark.asyncio
     async def test_stream_generate_uses_caller_request_id(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         fake_engine = FakeStreamingCore()
         engine = BatchedEngine(model_name="test-model")
@@ -457,7 +457,7 @@ class TestBatchedEngineApplyChatTemplate:
 
     def test_apply_chat_template_with_tokenizer(self):
         """Test _apply_chat_template when tokenizer has apply_chat_template."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -478,7 +478,7 @@ class TestBatchedEngineApplyChatTemplate:
 
     def test_apply_chat_template_with_tools(self):
         """Test _apply_chat_template passes tools to tokenizer."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -498,7 +498,7 @@ class TestBatchedEngineApplyChatTemplate:
 
     def test_apply_chat_template_with_enable_thinking(self):
         """Test _apply_chat_template passes enable_thinking."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model", enable_thinking=True)
 
@@ -515,7 +515,7 @@ class TestBatchedEngineApplyChatTemplate:
 
     def test_apply_chat_template_fallback(self):
         """Test _apply_chat_template fallback when tokenizer lacks method."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -537,7 +537,7 @@ class TestBatchedEngineApplyChatTemplate:
 
     def test_apply_chat_template_handles_type_error(self):
         """Test _apply_chat_template handles TypeError from tokenizer."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model", enable_thinking=True)
 
@@ -568,7 +568,7 @@ class TestBatchedEnginePreprocessMessages:
 
     def test_preprocess_messages_non_harmony(self):
         """Test _preprocess_messages returns unchanged for non-Harmony models."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._model = MagicMock()
@@ -583,7 +583,7 @@ class TestBatchedEnginePreprocessMessages:
 
     def test_preprocess_messages_model_type_none(self):
         """Test _preprocess_messages when model_type is None."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         # No model loaded
@@ -600,7 +600,7 @@ class TestBatchedEngineStats:
 
     def test_get_stats_before_load(self):
         """Test get_stats() before model is loaded."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model", stream_interval=3)
 
@@ -613,7 +613,7 @@ class TestBatchedEngineStats:
 
     def test_get_stats_includes_engine_stats(self):
         """Test get_stats() includes engine stats when loaded."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -634,7 +634,7 @@ class TestBatchedEngineStats:
 
     def test_get_cache_stats_before_load(self):
         """Test get_cache_stats() before model is loaded."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -644,7 +644,7 @@ class TestBatchedEngineStats:
 
     def test_get_cache_stats_after_load(self):
         """Test get_cache_stats() when engine is loaded."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -662,7 +662,7 @@ class TestBatchedEngineModelType:
 
     def test_model_type_none_before_init(self):
         """Partially constructed engines have no model type yet."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine.__new__(BatchedEngine)
 
@@ -670,7 +670,7 @@ class TestBatchedEngineModelType:
 
     def test_model_type_from_config(self):
         """Test model_type from model.config."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -683,7 +683,7 @@ class TestBatchedEngineModelType:
 
     def test_model_type_from_config_dict(self):
         """Test model_type from dict-style config."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -699,7 +699,7 @@ class TestBatchedEngineModelType:
 
     def test_model_type_from_args(self):
         """Test model_type from model.args."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -712,7 +712,7 @@ class TestBatchedEngineModelType:
 
     def test_model_type_none_when_not_available(self):
         """Test model_type returns None when not available."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -727,7 +727,7 @@ class TestApplyChatTemplatePartialMode:
 
     def test_partial_mode_sets_continue_final_message(self):
         """Final assistant message with partial=True sets continue_final_message."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -748,7 +748,7 @@ class TestApplyChatTemplatePartialMode:
 
     def test_partial_non_assistant_ignored(self):
         """partial=True on a non-assistant message does not trigger partial mode."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -768,7 +768,7 @@ class TestApplyChatTemplatePartialMode:
 
     def test_partial_field_stripped_before_template(self):
         """partial field is removed from messages before calling apply_chat_template."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -802,7 +802,7 @@ class TestApplyChatTemplatePartialMode:
         model-template-specific — many templates silently ignore it, so
         assertions on template output would be fragile and model-dependent.
         """
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -843,7 +843,7 @@ class TestApplyChatTemplatePartialMode:
         not the generation path.  This test confirms the kwargs are set
         correctly when the messages would be used in a streaming context.
         """
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -874,8 +874,8 @@ class TestApplyChatTemplatePartialMode:
         via an explicit is_partial parameter, and assert both phases pass
         the same partial-mode flags to apply_chat_template.
         """
-        from omlx.api.utils import detect_and_strip_partial
-        from omlx.engine.batched import BatchedEngine
+        from sumire.api.utils import detect_and_strip_partial
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
 
@@ -946,7 +946,7 @@ class TestBatchedEngineSpecPrefillForwarding:
         )
 
     def test_pop_specprefill_kwargs_extracts_and_pops(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         kwargs = {
             "specprefill_keep_pct": 0.25,
@@ -967,14 +967,14 @@ class TestBatchedEngineSpecPrefillForwarding:
         assert kwargs == {"temperature": 0.7}
 
     def test_pop_specprefill_kwargs_ignores_none_values(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         kwargs = {"specprefill_keep_pct": None, "specprefill": None}
         assert BatchedEngine._pop_specprefill_kwargs(kwargs) == {}
 
     @pytest.mark.asyncio
     async def test_generate_forwards_specprefill_kwargs(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -995,7 +995,7 @@ class TestBatchedEngineSpecPrefillForwarding:
     @pytest.mark.asyncio
     async def test_generate_forwards_request_flags(self):
         """The non-streaming path must carry the flags the streaming path already does."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1019,7 +1019,7 @@ class TestBatchedEngineSpecPrefillForwarding:
     @pytest.mark.parametrize("ignore_eos", [False, True])
     async def test_generate_forwards_ignore_eos(self, ignore_eos):
         """The non-streaming path must decode to max_tokens as the streaming one does."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1034,7 +1034,7 @@ class TestBatchedEngineSpecPrefillForwarding:
 
     @pytest.mark.asyncio
     async def test_generate_forwards_tools(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         tools = [{"type": "function", "function": {"name": "weather"}}]
         engine = BatchedEngine(model_name="test-model")
@@ -1049,7 +1049,7 @@ class TestBatchedEngineSpecPrefillForwarding:
 
     @pytest.mark.asyncio
     async def test_generate_omits_specprefill_when_absent(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1065,7 +1065,7 @@ class TestBatchedEngineSpecPrefillForwarding:
 
     @pytest.mark.asyncio
     async def test_chat_injects_specprefill_system_end(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1098,7 +1098,7 @@ class TestBatchedEngineSpecPrefillForwarding:
 
     @pytest.mark.asyncio
     async def test_chat_skips_system_end_when_specprefill_disabled(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1123,7 +1123,7 @@ class TestBatchedEngineSpecPrefillForwarding:
     @pytest.mark.asyncio
     async def test_chat_injects_generation_prompt_text(self):
         """The suffix past the no-generation-prompt rendering reaches the engine."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1162,7 +1162,7 @@ class TestBatchedEngineSpecPrefillForwarding:
     @pytest.mark.asyncio
     async def test_chat_forwards_system_prefix_ids_once_seen(self):
         """A repeated system block reaches the engine as its rendered token ids."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1223,7 +1223,7 @@ class TestBatchedEngineTokenizeChat:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("is_partial", [False, True])
     async def test_matches_prompt_submitted_by_chat(self, is_partial):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1257,7 +1257,7 @@ class TestBatchedEngineTokenizeChat:
 
     @pytest.mark.asyncio
     async def test_generation_prompt_and_special_token_overrides(self):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1274,7 +1274,7 @@ class TestBatchedEngineTokenizeChat:
 class TestBatchedEnginePreparedPrompt:
     @staticmethod
     def _engine():
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._loaded = True
@@ -1404,8 +1404,8 @@ class TestBatchedEngineMoeOffloadWiring:
         ("mtp_enabled", "expected"), [(True, True), (False, False)]
     )
     async def test_offload_call_forwards_mtp_residency(self, mtp_enabled, expected):
-        from omlx.engine.batched import BatchedEngine
-        from omlx.model_settings import ModelSettings
+        from sumire.engine.batched import BatchedEngine
+        from sumire.model_settings import ModelSettings
 
         seen: dict = {}
 
@@ -1424,20 +1424,20 @@ class TestBatchedEngineMoeOffloadWiring:
             ),
         )
         with (
-            patch("omlx.engine.batched.get_tokenizer_config", return_value={}),
-            patch("omlx.utils.model_loading.maybe_apply_pre_load_patches"),
+            patch("sumire.engine.batched.get_tokenizer_config", return_value={}),
+            patch("sumire.utils.model_loading.maybe_apply_pre_load_patches"),
             patch(
-                "omlx.utils.model_loading.maybe_load_custom_quantization",
+                "sumire.utils.model_loading.maybe_load_custom_quantization",
                 return_value=(object(), object()),
             ),
             patch(
-                "omlx.utils.model_loading.apply_post_load_transforms",
+                "sumire.utils.model_loading.apply_post_load_transforms",
                 side_effect=lambda model, settings: model,
             ),
             patch(
-                "omlx.patches.moe_expert_offload.apply_moe_expert_offload", _recorder
+                "sumire.patches.moe_expert_offload.apply_moe_expert_offload", _recorder
             ),
-            patch("omlx.engine_core.get_mlx_executor", return_value=None),
+            patch("sumire.engine_core.get_mlx_executor", return_value=None),
         ):
             with pytest.raises(_Abort):
                 await engine.start()
@@ -1466,8 +1466,8 @@ class TestBatchedEngineToolParserRepair:
         from mlx_lm.tokenizer_utils import TokenizerWrapper
         from mlx_lm.tool_parsers import json_tools
 
-        from omlx.engine.batched import BatchedEngine
-        from omlx.model_settings import ModelSettings
+        from sumire.engine.batched import BatchedEngine
+        from sumire.model_settings import ModelSettings
 
         class _Abort(Exception):
             """Unwinds start() right after the model load."""
@@ -1484,17 +1484,17 @@ class TestBatchedEngineToolParserRepair:
 
         engine = BatchedEngine(model_name="test-model", model_settings=ModelSettings())
         with (
-            patch("omlx.engine.batched.get_tokenizer_config", return_value={}),
-            patch("omlx.utils.model_loading.maybe_apply_pre_load_patches"),
+            patch("sumire.engine.batched.get_tokenizer_config", return_value={}),
+            patch("sumire.utils.model_loading.maybe_apply_pre_load_patches"),
             patch(
-                "omlx.utils.model_loading.maybe_load_custom_quantization",
+                "sumire.utils.model_loading.maybe_load_custom_quantization",
                 return_value=(object(), SimpleNamespace(tokenizer=tokenizer)),
             ),
             patch(
-                "omlx.utils.model_loading.apply_post_load_transforms",
+                "sumire.utils.model_loading.apply_post_load_transforms",
                 side_effect=_Abort,
             ),
-            patch("omlx.engine_core.get_mlx_executor", return_value=None),
+            patch("sumire.engine_core.get_mlx_executor", return_value=None),
         ):
             with pytest.raises(_Abort):
                 await engine.start()
@@ -1506,7 +1506,7 @@ class TestBatchedEngineToolParserRepair:
 class TestGrammarCompilerLazyInit:
     def test_concurrent_first_access_shares_one_compiler(self):
         """Concurrent first callers all get the compiler, built once."""
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._model = SimpleNamespace(config={"model_type": "k2_horizon"})
@@ -1527,7 +1527,7 @@ class TestGrammarCompilerLazyInit:
             start.wait(timeout=5)
             results.append(engine.grammar_compiler)
 
-        with patch("omlx.api.grammar.create_grammar_compiler", side_effect=fake_create):
+        with patch("sumire.api.grammar.create_grammar_compiler", side_effect=fake_create):
             threads = [threading.Thread(target=worker) for _ in range(8)]
             for thread in threads:
                 thread.start()
@@ -1543,7 +1543,7 @@ class TestGrammarCompilerLazyInit:
         [("qwen3", GRAMMAR_CACHE_LIMIT_BYTES), ("k2_horizon", 64 * 1024**2)],
     )
     def test_compiler_cache_is_bounded(self, model_type, limit):
-        from omlx.engine.batched import BatchedEngine
+        from sumire.engine.batched import BatchedEngine
 
         engine = BatchedEngine(model_name="test-model")
         engine._model = SimpleNamespace(config={"model_type": model_type})
@@ -1551,7 +1551,7 @@ class TestGrammarCompilerLazyInit:
         engine._engine = MagicMock()
         stop_tokens = engine._engine.engine.scheduler._get_stop_tokens.return_value
 
-        with patch("omlx.api.grammar.create_grammar_compiler") as create:
+        with patch("sumire.api.grammar.create_grammar_compiler") as create:
             assert engine.grammar_compiler is create.return_value
 
         assert create.call_args.kwargs == {

@@ -21,11 +21,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from omlx.engine.base import _run_scheduler_preflight_with_cleanup_retry
-from omlx.engine.batched import BatchedEngine
-from omlx.engine.vlm import VLMBatchedEngine
-from omlx.exceptions import PrefillMemoryExceededError
-from omlx.scheduler import Scheduler
+from sumire.engine.base import _run_scheduler_preflight_with_cleanup_retry
+from sumire.engine.batched import BatchedEngine
+from sumire.engine.vlm import VLMBatchedEngine
+from sumire.exceptions import PrefillMemoryExceededError
+from sumire.scheduler import Scheduler
 
 _GB = 1024**3
 
@@ -55,7 +55,7 @@ class _ModelConfig:
 
 
 def _make_scheduler():
-    from omlx.scheduler import SchedulerConfig
+    from sumire.scheduler import SchedulerConfig
 
     model = MagicMock()
     model.layers = []
@@ -83,7 +83,7 @@ class TestPreflightOrRaise:
         scheduler._prefill_memory_guard = True
         scheduler._memory_hard_limit_bytes = 1  # any allocation overshoots
 
-        import omlx.scheduler as scheduler_mod
+        import sumire.scheduler as scheduler_mod
 
         monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
         monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -98,7 +98,7 @@ class TestPreflightOrRaise:
         scheduler._prefill_memory_guard = True
         scheduler._memory_hard_limit_bytes = 10**18  # effectively unbounded
 
-        import omlx.scheduler as scheduler_mod
+        import sumire.scheduler as scheduler_mod
 
         monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
         monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -114,7 +114,7 @@ class TestPreflightOrRaise:
         scheduler._prefill_memory_guard = True
         scheduler._memory_abort_limit_bytes = 10**18
 
-        import omlx.scheduler as scheduler_mod
+        import sumire.scheduler as scheduler_mod
 
         monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
         monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -146,7 +146,7 @@ class TestPreflightOrRaise:
         scheduler._prefill_memory_guard = True
         scheduler._memory_hard_limit_bytes = 1
 
-        import omlx.scheduler as scheduler_mod
+        import sumire.scheduler as scheduler_mod
 
         monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
         monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -192,7 +192,7 @@ def _build_engine_with_stub_scheduler(engine_cls, scheduler):
 
 @pytest.mark.asyncio
 async def test_batched_engine_preflight_runs_eviction_before_final_check():
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     scheduler = MagicMock()
     eviction_request = SimpleNamespace(request_id="req-evict")
@@ -236,7 +236,7 @@ async def test_batched_engine_retries_transient_rejection_after_cleanup(monkeypa
     remove and deferred Metal clear. It now fits, so no idle model should be
     evicted and the route must not return a false HTTP 400.
     """
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     scheduler = MagicMock()
     transient_rejection = SimpleNamespace(request_id="req-cleanup")
@@ -250,7 +250,7 @@ async def test_batched_engine_retries_transient_rejection_after_cleanup(monkeypa
     async def _no_sleep(_delay):
         return None
 
-    monkeypatch.setattr("omlx.engine.base.asyncio.sleep", _no_sleep)
+    monkeypatch.setattr("sumire.engine.base.asyncio.sleep", _no_sleep)
     evict = AsyncMock(return_value=True)
     engine = BatchedEngine(
         model_name="test-model",
@@ -292,7 +292,7 @@ def test_scheduler_reports_stale_route_preflight_usage(monkeypatch):
     scheduler = _make_scheduler()
     assert scheduler.route_preflight_usage_is_stale() is True
 
-    import omlx.scheduler as scheduler_mod
+    import sumire.scheduler as scheduler_mod
 
     monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
     monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -339,8 +339,8 @@ def _post_eviction_scheduler(monkeypatch):
     scheduler._last_mlx_active_memory_at = time.monotonic()
     # Isolate post-callback refresh from the existing idle-age refresh path.
     monkeypatch.setattr(scheduler, "route_preflight_usage_is_stale", lambda: False)
-    monkeypatch.setattr("omlx.scheduler.mx.get_cache_memory", lambda: 0)
-    monkeypatch.setattr("omlx.scheduler.unreleased_graphics_bytes", lambda *a, **k: 0)
+    monkeypatch.setattr("sumire.scheduler.mx.get_cache_memory", lambda: 0)
+    monkeypatch.setattr("sumire.scheduler.unreleased_graphics_bytes", lambda *a, **k: 0)
     monkeypatch.setattr(scheduler, "_hot_cache_cpu_bytes", lambda: 0)
     return scheduler
 
@@ -362,8 +362,8 @@ async def test_post_callback_refresh_preserves_admission_guard(
         sample_threads.append(threading.get_ident())
         return resident["bytes"]
 
-    monkeypatch.setattr("omlx.scheduler.mx.get_active_memory", active_memory)
-    monkeypatch.setattr("omlx.scheduler.get_phys_footprint", lambda: resident["bytes"])
+    monkeypatch.setattr("sumire.scheduler.mx.get_active_memory", active_memory)
+    monkeypatch.setattr("sumire.scheduler.get_phys_footprint", lambda: resident["bytes"])
     requests = []
 
     async def evict(request):
@@ -398,7 +398,7 @@ async def test_post_callback_refresh_preserves_admission_guard(
 async def test_fitting_preflight_does_not_queue_executor_work(monkeypatch):
     scheduler = _post_eviction_scheduler(monkeypatch)
     scheduler._last_mlx_active_memory_bytes = 80 * _GB
-    monkeypatch.setattr("omlx.scheduler.get_phys_footprint", lambda: 80 * _GB)
+    monkeypatch.setattr("sumire.scheduler.get_phys_footprint", lambda: 80 * _GB)
     refresh = MagicMock()
     monkeypatch.setattr(scheduler, "refresh_route_preflight_usage", refresh)
     evict = AsyncMock()
@@ -439,13 +439,13 @@ def test_async_remove_schedules_clear_after_extracted_cache_release(monkeypatch)
 async def test_batched_engine_preflight_chat_raises_for_oversize_prompt(
     monkeypatch, prepared
 ):
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     scheduler = _make_scheduler()
     scheduler._prefill_memory_guard = True
     scheduler._memory_hard_limit_bytes = 1  # force rejection
 
-    import omlx.scheduler as scheduler_mod
+    import sumire.scheduler as scheduler_mod
 
     monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
     monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -469,13 +469,13 @@ async def test_batched_engine_preflight_chat_raises_for_oversize_prompt(
 
 @pytest.mark.asyncio
 async def test_vlm_engine_preflight_chat_raises_for_oversize_prompt(monkeypatch):
-    from omlx.engine.vlm import VLMBatchedEngine
+    from sumire.engine.vlm import VLMBatchedEngine
 
     scheduler = _make_scheduler()
     scheduler._prefill_memory_guard = True
     scheduler._memory_hard_limit_bytes = 1
 
-    import omlx.scheduler as scheduler_mod
+    import sumire.scheduler as scheduler_mod
 
     monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
     monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -488,13 +488,13 @@ async def test_vlm_engine_preflight_chat_raises_for_oversize_prompt(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_preflight_completion_raises_for_oversize_prompt(monkeypatch):
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     scheduler = _make_scheduler()
     scheduler._prefill_memory_guard = True
     scheduler._memory_hard_limit_bytes = 1
 
-    import omlx.scheduler as scheduler_mod
+    import sumire.scheduler as scheduler_mod
 
     monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
     monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -516,7 +516,7 @@ async def test_vlm_preflight_chat_adds_image_token_budget(monkeypatch):
     """Each decoded image must add
     ``_IMAGE_TOKEN_UPPER_BOUND_FALLBACK`` to the prompt size the scheduler sees,
     so image-heavy borderline requests can't slip past."""
-    from omlx.engine.vlm import _IMAGE_TOKEN_UPPER_BOUND_FALLBACK, VLMBatchedEngine
+    from sumire.engine.vlm import _IMAGE_TOKEN_UPPER_BOUND_FALLBACK, VLMBatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(VLMBatchedEngine, scheduler)
@@ -555,7 +555,7 @@ async def test_vlm_preflight_chat_adds_image_token_budget(monkeypatch):
 @pytest.mark.asyncio
 async def test_vlm_preflight_chat_reuses_prepared_prompt(monkeypatch):
     """A prepared prompt replaces the render and encode, not the image budget."""
-    from omlx.engine.vlm import _IMAGE_TOKEN_UPPER_BOUND_FALLBACK, VLMBatchedEngine
+    from sumire.engine.vlm import _IMAGE_TOKEN_UPPER_BOUND_FALLBACK, VLMBatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(VLMBatchedEngine, scheduler)
@@ -599,7 +599,7 @@ async def test_vlm_preflight_chat_strips_images_before_template(monkeypatch):
     ``_apply_chat_template``, the same way ``_process_chat_messages``
     does on the execution path.
     """
-    from omlx.engine.vlm import VLMBatchedEngine
+    from sumire.engine.vlm import VLMBatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(VLMBatchedEngine, scheduler)
@@ -639,7 +639,7 @@ async def test_vlm_preflight_chat_converts_pydantic_tools(monkeypatch):
     """``preflight_chat`` must run tools through ``convert_tools_for_template``
     so Pydantic ``ToolDefinition`` callers don't get the silent
     template-retry fallback that drops tools entirely."""
-    from omlx.engine.vlm import VLMBatchedEngine
+    from sumire.engine.vlm import VLMBatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(VLMBatchedEngine, scheduler)
@@ -678,7 +678,7 @@ async def test_batched_engine_preflight_logs_when_scheduler_unreachable(
     silently swallowing the safety check."""
     import logging
 
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     engine = BatchedEngine.__new__(BatchedEngine)
     engine._loaded = True
@@ -708,7 +708,7 @@ async def test_preflight_chat_swallows_tokenizer_errors(caplog):
     """
     import logging
 
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(BatchedEngine, scheduler)
@@ -741,7 +741,7 @@ async def test_preflight_completion_swallows_tokenizer_errors(caplog):
     """Same contract on the completion path."""
     import logging
 
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(BatchedEngine, scheduler)
@@ -762,7 +762,7 @@ async def test_vlm_preflight_chat_swallows_tokenizer_errors(caplog):
     """VLM path mirrors BatchedEngine on tokenizer-error handling."""
     import logging
 
-    from omlx.engine.vlm import VLMBatchedEngine
+    from sumire.engine.vlm import VLMBatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(VLMBatchedEngine, scheduler)
@@ -793,7 +793,7 @@ def test_preflight_rejection_carries_estimated_and_limit_bytes(monkeypatch):
     scheduler._prefill_memory_guard = True
     scheduler._memory_hard_limit_bytes = 1024  # tiny — forces rejection
 
-    import omlx.scheduler as scheduler_mod
+    import sumire.scheduler as scheduler_mod
 
     monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
     monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -816,7 +816,7 @@ def test_preflight_or_raise_synthesizes_request_id_when_unset(monkeypatch):
     scheduler._prefill_memory_guard = True
     scheduler._memory_hard_limit_bytes = 1
 
-    import omlx.scheduler as scheduler_mod
+    import sumire.scheduler as scheduler_mod
 
     monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
     monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -838,7 +838,7 @@ async def test_batched_engine_preflight_chat_threads_request_id(monkeypatch):
     scheduler so the rejection log + exception carry a meaningful trace
     label rather than the synthesized "preflight-XXXX" fallback.
     """
-    from omlx.engine.batched import BatchedEngine
+    from sumire.engine.batched import BatchedEngine
 
     scheduler = _make_scheduler()
     engine = _build_engine_with_stub_scheduler(BatchedEngine, scheduler)
@@ -871,7 +871,7 @@ async def test_engine_core_add_request_cleans_up_on_scheduler_raise(
     """
     from concurrent.futures import ThreadPoolExecutor
 
-    from omlx.engine_core import EngineCore
+    from sumire.engine_core import EngineCore
 
     core = EngineCore.__new__(EngineCore)
     core._output_collectors = {}
@@ -924,7 +924,7 @@ def test_scheduler_add_request_cleans_block_table_on_rejection(monkeypatch):
     scheduler._prefill_memory_guard = True
     scheduler._memory_hard_limit_bytes = 1
 
-    import omlx.scheduler as scheduler_mod
+    import sumire.scheduler as scheduler_mod
 
     monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
     monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)
@@ -1017,7 +1017,7 @@ class TestRejectionMessageNamesBindingCeiling:
         sched.memory_monitor = MagicMock()
         sched.memory_monitor.estimate_resident_kv_bytes.return_value = 512 * 1024**3
 
-        import omlx.scheduler as scheduler_mod
+        import sumire.scheduler as scheduler_mod
 
         monkeypatch.setattr(scheduler_mod.mx, "get_active_memory", lambda: 0)
         monkeypatch.setattr(scheduler_mod, "get_phys_footprint", lambda: 0)

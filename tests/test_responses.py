@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from omlx.api.responses_models import (
+from sumire.api.responses_models import (
     InputItem,
     ResponseObject,
     ResponsesRequest,
@@ -14,7 +14,7 @@ from omlx.api.responses_models import (
     TextConfig,
     TextFormatConfig,
 )
-from omlx.api.responses_utils import (
+from sumire.api.responses_utils import (
     ResponseStateCorruptError,
     ResponseStateNotFoundError,
     ResponseStore,
@@ -30,7 +30,7 @@ from omlx.api.responses_utils import (
     normalize_response_output_to_messages,
     split_namespace_tool_name,
 )
-from omlx.api.shared_models import IDPrefix, generate_id
+from sumire.api.shared_models import IDPrefix, generate_id
 
 # =============================================================================
 # ID Generation Tests

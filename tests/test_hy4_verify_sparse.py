@@ -7,8 +7,8 @@ import pytest
 
 mx = pytest.importorskip("mlx.core")
 
-from omlx.patches.hy_v4 import verify_dispatch, verify_sparse  # noqa: E402
-from omlx.patches.hy_v4.layers import Attention  # noqa: E402
+from sumire.patches.hy_v4 import verify_dispatch, verify_sparse  # noqa: E402
+from sumire.patches.hy_v4.layers import Attention  # noqa: E402
 
 
 @pytest.fixture

@@ -12,14 +12,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-import omlx.admin.routes as admin_routes
-import omlx.server  # noqa: F401 — ensure server module is imported first (triggers set_admin_getters)
-import omlx.utils.network as network
-from omlx.admin.routes import GlobalSettingsRequest
-from omlx.scheduler import SchedulerConfig
-from omlx.server import _server_state
-from omlx.settings import GlobalSettings
-from omlx.utils.network import (
+import sumire.admin.routes as admin_routes
+import sumire.server  # noqa: F401 — ensure server module is imported first (triggers set_admin_getters)
+import sumire.utils.network as network
+from sumire.admin.routes import GlobalSettingsRequest
+from sumire.scheduler import SchedulerConfig
+from sumire.server import _server_state
+from sumire.settings import GlobalSettings
+from sumire.utils.network import (
     detect_server_aliases,
     is_loopback_bind,
     is_loopback_bind_host,
@@ -77,7 +77,7 @@ def _patched_global_settings(gs):
 
 
 # =============================================================================
-# Unit tests for omlx.utils.network
+# Unit tests for sumire.utils.network
 # =============================================================================
 
 
@@ -543,7 +543,7 @@ class TestUpdateGlobalSettingsNetworkAuth:
 
         with (
             _patched_global_settings(gs),
-            patch.object(omlx.server, "_server_state", server_state),
+            patch.object(sumire.server, "_server_state", server_state),
         ):
             result = asyncio.run(
                 admin_routes.update_global_settings(request=request, is_admin=True)
@@ -826,8 +826,8 @@ class TestApplyCacheSettingsRuntimeGdn:
     """Runtime cache rebuild uses the newly persisted GDN policy."""
 
     def test_syncs_effective_mode_codec_and_limits_to_pool_template(self):
-        from omlx.scheduler import SchedulerConfig
-        from omlx.server import _server_state
+        from sumire.scheduler import SchedulerConfig
+        from sumire.server import _server_state
 
         gs = GlobalSettings()
         gs.cache.ssd_cache_max_size = "1GB"
@@ -897,7 +897,7 @@ class TestUpdateGlobalSettingsSampling:
         with (
             _patched_global_settings(gs),
             patch.object(
-                omlx.server,
+                sumire.server,
                 "_server_state",
                 server_state,
             ),
@@ -925,7 +925,7 @@ class TestUpdateGlobalSettingsSampling:
         with (
             _patched_global_settings(gs),
             patch.object(
-                omlx.server,
+                sumire.server,
                 "_server_state",
                 server_state,
             ),
@@ -965,7 +965,7 @@ class TestUpdateGlobalSettingsEmbeddingBatchSize:
         with (
             _patched_global_settings(gs),
             patch.object(
-                omlx.server,
+                sumire.server,
                 "_server_state",
                 server_state,
             ),
@@ -1009,7 +1009,7 @@ class TestUpdateGlobalSettingsEmbeddingBatchSize:
         with (
             _patched_global_settings(gs),
             patch.object(
-                omlx.server,
+                sumire.server,
                 "_server_state",
                 server_state,
             ),
@@ -1036,7 +1036,7 @@ class TestUpdateGlobalSettingsEmbeddingBatchSize:
         with (
             _patched_global_settings(gs),
             patch.object(
-                omlx.server,
+                sumire.server,
                 "_server_state",
                 server_state,
             ),
@@ -1063,7 +1063,7 @@ class TestUpdateGlobalSettingsEmbeddingBatchSize:
         with (
             _patched_global_settings(gs),
             patch.object(
-                omlx.server,
+                sumire.server,
                 "_server_state",
                 server_state,
             ),
@@ -1097,7 +1097,7 @@ class TestUpdateGlobalSettingsMaxConcurrentRequests:
         with (
             _patched_global_settings(gs),
             patch.object(
-                omlx.server, "_server_state", SimpleNamespace(engine_pool=pool)
+                sumire.server, "_server_state", SimpleNamespace(engine_pool=pool)
             ),
         ):
             return asyncio.run(
@@ -1295,8 +1295,8 @@ def test_global_defaults_ignore_overrides_and_do_not_write(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("cache_size", ["auto", "1536MB"])
 def test_cache_settings_roundtrip_preserves_engines(tmp_path, cache_size):
-    from omlx.scheduler import SchedulerConfig
-    from omlx.server import _server_state
+    from sumire.scheduler import SchedulerConfig
+    from sumire.server import _server_state
 
     gs = GlobalSettings(base_path=tmp_path)
     gs.save = MagicMock()
@@ -1363,7 +1363,7 @@ def test_gdn_storage_alias_only_rebuilds_on_policy_change(alias, split):
 def test_unavailable_ssd_cache_dir_stays_off_on_save(tmp_path):
     not_a_dir = tmp_path / "not-a-dir"
     not_a_dir.write_text("")
-    gs = GlobalSettings(base_path=tmp_path / "omlx")
+    gs = GlobalSettings(base_path=tmp_path / "sumire")
     gs.cache.ssd_cache_dir = str(not_a_dir / "cache")
     gs.cache.ssd_cache_max_size = "1GB"
     gs.ensure_directories()

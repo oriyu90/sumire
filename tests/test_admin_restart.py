@@ -2,7 +2,7 @@
 """Tests for the admin server-restart route.
 
 Covers the supervisor-gating contract: the endpoint refuses with 503 when
-``OMLX_SUPERVISED`` is not set in the environment (plain ``omlx serve``)
+``OMLX_SUPERVISED`` is not set in the environment (plain ``sumire serve``)
 and accepts with 202 + schedules a SIGTERM when running under the menu
 bar supervisor.
 """
@@ -15,7 +15,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omlx.admin import routes as admin_routes
+from sumire.admin import routes as admin_routes
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ class TestRestartServerRoute:
         """
         monkeypatch.setenv("OMLX_SUPERVISED", "menubar")
 
-        with patch("omlx.admin.routes._schedule_self_terminate") as spy:
+        with patch("sumire.admin.routes._schedule_self_terminate") as spy:
             r = client.post("/admin/api/server/restart")
 
         assert r.status_code == 202, r.text
@@ -71,7 +71,7 @@ class TestRestartServerRoute:
         which supervisor is responsible for the respawn."""
         monkeypatch.setenv("OMLX_SUPERVISED", "launchd")
 
-        with patch("omlx.admin.routes._schedule_self_terminate"):
+        with patch("sumire.admin.routes._schedule_self_terminate"):
             r = client.post("/admin/api/server/restart")
 
         assert r.status_code == 202
@@ -79,11 +79,11 @@ class TestRestartServerRoute:
 
     def test_unsupervised_does_not_schedule_termination(self, client, monkeypatch):
         """503 path must not schedule a SIGTERM — otherwise plain
-        ``omlx serve`` instances would die with no respawn after a
+        ``sumire serve`` instances would die with no respawn after a
         single accidental click against an unsupervised server."""
         monkeypatch.delenv("OMLX_SUPERVISED", raising=False)
 
-        with patch("omlx.admin.routes._schedule_self_terminate") as spy:
+        with patch("sumire.admin.routes._schedule_self_terminate") as spy:
             r = client.post("/admin/api/server/restart")
 
         assert r.status_code == 503

@@ -31,21 +31,21 @@ from transformers import (
     XLMRobertaModel,
 )
 
-from omlx.admin import routes as admin_routes
-from omlx.cache import transformers_cache
-from omlx.engine import transformers_engine, transformers_llm
-from omlx.engine.embedding import EmbeddingEngine
-from omlx.engine.reranker import RerankerEngine
-from omlx.engine.transformers_llm import TransformersLLMEngine, _sample
-from omlx.engine.vlm import _patch_video_processor_bug
-from omlx.engine_core import get_mlx_executor
-from omlx.engine_pool import EngineEntry, EnginePool
-from omlx.exceptions import ModelLoadingError, ModelUnavailableError
-from omlx.model_settings import ModelSettings
-from omlx.request import SamplingParams
-from omlx.scheduler import SchedulerConfig
-from omlx.settings import GlobalSettings
-from omlx.torch_runtime import latest_transformers, torch_runtime
+from sumire.admin import routes as admin_routes
+from sumire.cache import transformers_cache
+from sumire.engine import transformers_engine, transformers_llm
+from sumire.engine.embedding import EmbeddingEngine
+from sumire.engine.reranker import RerankerEngine
+from sumire.engine.transformers_llm import TransformersLLMEngine, _sample
+from sumire.engine.vlm import _patch_video_processor_bug
+from sumire.engine_core import get_mlx_executor
+from sumire.engine_pool import EngineEntry, EnginePool
+from sumire.exceptions import ModelLoadingError, ModelUnavailableError
+from sumire.model_settings import ModelSettings
+from sumire.request import SamplingParams
+from sumire.scheduler import SchedulerConfig
+from sumire.settings import GlobalSettings
+from sumire.torch_runtime import latest_transformers, torch_runtime
 from tests.test_transformers_cache import TINY_MODELS
 
 needs_torch = pytest.mark.skipif(
@@ -88,10 +88,10 @@ def _pool(tmp_path: Path) -> EnginePool:
 
 @pytest.fixture
 def global_settings(tmp_path, monkeypatch):
-    settings = GlobalSettings(base_path=tmp_path / "omlx")
+    settings = GlobalSettings(base_path=tmp_path / "sumire")
     settings.integrations.transformers_engine_enabled = True
     monkeypatch.setattr(admin_routes, "_get_global_settings", lambda: settings)
-    monkeypatch.setattr("omlx.engine_pool.get_global_settings", lambda: settings)
+    monkeypatch.setattr("sumire.engine_pool.get_global_settings", lambda: settings)
     return settings
 
 

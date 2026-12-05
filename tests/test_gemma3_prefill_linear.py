@@ -7,7 +7,7 @@ import mlx.nn as nn
 import pytest
 from mlx_vlm.models.gemma3 import language
 
-from omlx.patches import gemma3_prefill_linear as patch
+from sumire.patches import gemma3_prefill_linear as patch
 
 
 def _module(cls, **attributes):

@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from omlx.model_profiles import InvalidProfileNameError
-from omlx.model_settings import ModelSettings, ModelSettingsManager
+from sumire.model_profiles import InvalidProfileNameError
+from sumire.model_settings import ModelSettings, ModelSettingsManager
 
 
 @pytest.fixture
@@ -772,13 +772,13 @@ class TestExposedProfileRequestSettings:
         _save_exposed_profile(mgr)
 
         settings = mgr.get_settings_for_request(
-            "omlx/qwen-base:thinking",
+            "sumire/qwen-base:thinking",
             resolved_model_id="qwen-base",
         )
 
         assert settings.temperature == 0.6
         assert (
-            mgr.get_exposed_profile_source_model_id("omlx/qwen-base:thinking")
+            mgr.get_exposed_profile_source_model_id("sumire/qwen-base:thinking")
             == "qwen-base"
         )
 

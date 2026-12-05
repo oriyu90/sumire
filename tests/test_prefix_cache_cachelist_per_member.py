@@ -23,14 +23,14 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import omlx.cache.prefix_cache as prefix_cache_module
-from omlx.cache.paged_cache import PagedCacheManager
-from omlx.cache.paged_ssd_cache import (
+import sumire.cache.prefix_cache as prefix_cache_module
+from sumire.cache.paged_cache import PagedCacheManager
+from sumire.cache.paged_ssd_cache import (
     PagedSSDCacheManager,
     cachelist_pm_class_eligible,
 )
-from omlx.cache.prefix_cache import BlockAwarePrefixCache, cachelist_pm_member_plan
-from omlx.cache.type_registry import CacheTypeRegistry
+from sumire.cache.prefix_cache import BlockAwarePrefixCache, cachelist_pm_member_plan
+from sumire.cache.type_registry import CacheTypeRegistry
 
 try:
     import mlx.core as mx
@@ -230,7 +230,7 @@ def test_pm_multiblock_roundtrip(tmp_path):
 
 
 def test_pm_partial_prefix_roundtrip(tmp_path):
-    from omlx.cache.paged_cache import BlockTable
+    from sumire.cache.paged_cache import BlockTable
 
     cache, _ = _make_cache(tmp_path)
     table = _store_blocks(cache, num_blocks=3, request_id="req-part")
@@ -364,7 +364,7 @@ def test_legacy_blocks_swept_on_pm_expectation(tmp_path, monkeypatch):
     """Upgrade path (#2550 review): pre-upgrade legacy blocks must be
     invalidated by the layout-aware signature, so a post-upgrade store
     cannot recreate a mixed chain via token-hash dedup."""
-    from omlx.cache.paged_ssd_cache import cachelist_subtypes_from_cache_list
+    from sumire.cache.paged_ssd_cache import cachelist_subtypes_from_cache_list
 
     # The live-model expectation now carries the layout token.
     live = [_build_mixed_cachelist(seq_len=4)]
@@ -416,7 +416,7 @@ def test_decode_snapshot_fallback_filters_kv(tmp_path):
     retaining the full KV prefix."""
     from types import SimpleNamespace
 
-    from omlx.scheduler import Scheduler
+    from sumire.scheduler import Scheduler
 
     live = _build_mixed_cachelist(seq_len=BLOCK_SIZE)
 
@@ -489,7 +489,7 @@ def test_all_kv_cachelist_snapshot_is_a_placeholder(tmp_path):
     """Hy4 Flash's append-only CacheList is stored from the full cache."""
     from types import SimpleNamespace
 
-    from omlx.scheduler import Scheduler
+    from sumire.scheduler import Scheduler
 
     seq_len = 3 * BLOCK_SIZE
     latent, index = KVCache(), KVCache()

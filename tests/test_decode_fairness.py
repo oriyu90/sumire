@@ -14,20 +14,20 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
-import omlx.admin.routes as admin_routes
-import omlx.server as server
-from omlx.decode_activity import get_decode_activity
-from omlx.scheduler import (
+import sumire.admin.routes as admin_routes
+import sumire.server as server
+from sumire.decode_activity import get_decode_activity
+from sumire.scheduler import (
     _CONTENDED_PREFILL_CHUNK,
     Scheduler,
     SchedulerConfig,
 )
-from omlx.settings import GlobalSettings
+from sumire.settings import GlobalSettings
 
 
 @pytest.fixture(autouse=True)
 def _quiet_decode_activity():
-    from omlx.prefill_progress import get_prefill_tracker
+    from sumire.prefill_progress import get_prefill_tracker
 
     get_decode_activity().clear()
     get_prefill_tracker().clear()
@@ -226,7 +226,7 @@ class TestAdaptiveChunkCap:
         assert s._contended_prefill_cap() == 2048
 
     def test_decode_rate_sampling_solo_vs_contended(self):
-        from omlx.prefill_progress import get_prefill_tracker
+        from sumire.prefill_progress import get_prefill_tracker
 
         s = _make_scheduler()
         s._sample_decode_rate(10, 0.1)  # no prefill anywhere -> solo

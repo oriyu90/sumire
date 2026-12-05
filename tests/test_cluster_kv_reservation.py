@@ -7,8 +7,8 @@ prompt — the failure that took a 128 GiB MacBook down mid-session.
 
 import pytest
 
-from omlx.cluster.performance import NodePerformanceProfile
-from omlx.cluster.planner import (
+from sumire.cluster.performance import NodePerformanceProfile
+from sumire.cluster.planner import (
     ModelLayout,
     NodeBudget,
     PlanningError,

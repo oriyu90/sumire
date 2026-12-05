@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from omlx.request import Request, SamplingParams
-from omlx.scheduler import Scheduler, SchedulerConfig
+from sumire.request import Request, SamplingParams
+from sumire.scheduler import Scheduler, SchedulerConfig
 
 
 def _scheduler() -> Scheduler:

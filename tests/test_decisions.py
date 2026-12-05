@@ -13,9 +13,9 @@ mx = pytest.importorskip("mlx.core")
 
 from pydantic import ValidationError  # noqa: E402
 
-from omlx.api import decisions  # noqa: E402
-from omlx.api.decisions_models import DecisionRequest  # noqa: E402
-from omlx.api.systemone_models import SystemOneRequest  # noqa: E402
+from sumire.api import decisions  # noqa: E402
+from sumire.api.decisions_models import DecisionRequest  # noqa: E402
+from sumire.api.systemone_models import SystemOneRequest  # noqa: E402
 
 VOCAB = 256
 # Next-token logit of every non-letter token in the fake engine.

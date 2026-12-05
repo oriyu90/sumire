@@ -13,13 +13,13 @@ import pytest
 from mlx_lm.generate import BatchGenerator
 from mlx_lm.models.qwen3_5 import Model, ModelArgs
 
-from omlx.cache.boundary_snapshot_store import BoundarySnapshotSSDStore
-from omlx.cache.paged_cache import PagedCacheManager
-from omlx.cache.paged_ssd_cache import PagedSSDCacheManager
-from omlx.cache.prefix_cache import BlockAwarePrefixCache
-from omlx.patches.turboquant_attention import apply_turboquant_attention_patch
-from omlx.request import Request, SamplingParams
-from omlx.scheduler import Scheduler, SchedulerConfig, _cache_base_sizes
+from sumire.cache.boundary_snapshot_store import BoundarySnapshotSSDStore
+from sumire.cache.paged_cache import PagedCacheManager
+from sumire.cache.paged_ssd_cache import PagedSSDCacheManager
+from sumire.cache.prefix_cache import BlockAwarePrefixCache
+from sumire.patches.turboquant_attention import apply_turboquant_attention_patch
+from sumire.request import Request, SamplingParams
+from sumire.scheduler import Scheduler, SchedulerConfig, _cache_base_sizes
 
 
 def _tiny_hybrid_model():
@@ -455,8 +455,8 @@ def _chunked_scheduler_rig(mock_tokenizer, tmp_path, kind):
     elif kind == "deepseek_v41":
         from test_deepseek_v41 import load_reference_weights, tiny
 
-        from omlx.patches.deepseek_v41 import apply_patch
-        from omlx.patches.deepseek_v41.language import LanguageModel
+        from sumire.patches.deepseek_v41 import apply_patch
+        from sumire.patches.deepseek_v41.language import LanguageModel
 
         apply_patch()
         model = LanguageModel(tiny())
@@ -516,7 +516,7 @@ def _chunked_scheduler_rig(mock_tokenizer, tmp_path, kind):
 def test_requeued_request_stores_each_output_token_once(
     mock_tokenizer, tmp_path, kind, finish
 ):
-    from omlx.request import RequestStatus
+    from sumire.request import RequestStatus
 
     model, scheduler, prefix = _chunked_scheduler_rig(mock_tokenizer, tmp_path, kind)
     requests = [
@@ -563,7 +563,7 @@ def test_requeued_request_stores_each_output_token_once(
 
 
 def test_memory_requeue_preserves_thinking_budget(mock_tokenizer, tmp_path):
-    from omlx.api.thinking import ThinkingBudgetProcessor
+    from sumire.api.thinking import ThinkingBudgetProcessor
 
     _, scheduler, _ = _chunked_scheduler_rig(mock_tokenizer, tmp_path, "gdn")
 

@@ -6,11 +6,11 @@ from unittest.mock import MagicMock
 import mlx.core as mx
 import pytest
 
-from omlx.cache.boundary_snapshot_store import BoundarySnapshotSSDStore
-from omlx.cache.paged_cache import BlockTable, CacheBlock, PagedCacheManager
-from omlx.cache.paged_ssd_cache import PagedSSDCacheManager
-from omlx.cache.prefix_cache import BlockAwarePrefixCache
-from omlx.scheduler import Scheduler, SchedulerConfig, _BoundarySnapshotProvider
+from sumire.cache.boundary_snapshot_store import BoundarySnapshotSSDStore
+from sumire.cache.paged_cache import BlockTable, CacheBlock, PagedCacheManager
+from sumire.cache.paged_ssd_cache import PagedSSDCacheManager
+from sumire.cache.prefix_cache import BlockAwarePrefixCache
+from sumire.scheduler import Scheduler, SchedulerConfig, _BoundarySnapshotProvider
 
 BLOCK_SIZE = 4
 LAYER_TYPES = ["KVCache", "ArraysCache"]

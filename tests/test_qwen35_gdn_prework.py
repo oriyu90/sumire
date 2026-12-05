@@ -20,8 +20,8 @@ from mlx_vlm.speculative.cache_state import start_speculative_cache
 from mlx_vlm.speculative.ops import linear as linear_ops
 
 
-from omlx.patches import qwen35_gdn_prework as prework_mod
-from omlx.utils.hardware import get_apple_gpu_generation
+from sumire.patches import qwen35_gdn_prework as prework_mod
+from sumire.utils.hardware import get_apple_gpu_generation
 
 
 @pytest.fixture(autouse=True)
@@ -44,12 +44,12 @@ def restore_hooks(monkeypatch):
     prework_mod.apply_qwen35_vlm_qk_norm_patch()
 
 
-from omlx.patches.qwen35_gdn_prework import (
+from sumire.patches.qwen35_gdn_prework import (
     gdn_prework_fused,
     qwen4_decode_norm_gate_fused,
     qwen4_decode_prework_fused,
 )
-from omlx.patches.qwen35_q4_mlp import _VLMQuantizedPrefillLinear
+from sumire.patches.qwen35_q4_mlp import _VLMQuantizedPrefillLinear
 
 HK, HV, DK, DV = 16, 48, 128, 128
 C = 2 * HK * DK + HV * DV
@@ -143,7 +143,7 @@ def test_fused_prework_l2_bit_exact(seq, batch):
 
 
 def test_verify_gate_routes_qwen4_l2_norm(monkeypatch):
-    from omlx.patches.mlx_vlm_qwen4_exp_compat import (
+    from sumire.patches.mlx_vlm_qwen4_exp_compat import (
         apply_mlx_vlm_qwen4_exp_compat_patch,
     )
 
@@ -390,7 +390,7 @@ def test_qwen4_verify_prework_rows_equal_serial_decode_steps(seq):
 @pytest.mark.skipif(not mx.metal.is_available(), reason="requires Metal")
 @pytest.mark.parametrize("dtype", [mx.bfloat16, mx.float16])
 def test_qwen4_decode_norm_gate_is_bit_exact(dtype):
-    from omlx.patches.mlx_vlm_qwen4_exp_compat import (
+    from sumire.patches.mlx_vlm_qwen4_exp_compat import (
         apply_mlx_vlm_qwen4_exp_compat_patch,
     )
 
@@ -465,7 +465,7 @@ def test_qwen4_prefill_route_is_bit_exact_across_chunks(
     from mlx.utils import tree_map
     from mlx_vlm.models.cache import ArraysCache
 
-    from omlx.patches.mlx_vlm_qwen4_exp_compat import (
+    from sumire.patches.mlx_vlm_qwen4_exp_compat import (
         apply_mlx_vlm_qwen4_exp_compat_patch,
     )
 
@@ -778,7 +778,7 @@ def test_one_row_fused_decode_keeps_in_projection_weights_once(monkeypatch):
 
 
 def test_qwen4_decode_format_range_matches_the_quantizer():
-    from omlx import oq
+    from sumire import oq
 
     assert prework_mod._ALLOWED_GROUPS == frozenset(oq._AFFINE_GROUP_SIZES)
     for bits in sorted(prework_mod._ALLOWED_BITS):
@@ -1061,7 +1061,7 @@ def test_fused_verify_replays_committed_rows_in_the_next_block(
     from mlx_vlm.models.cache import ArraysCache
     from mlx_vlm.models.qwen3_5 import language as q35
 
-    from omlx.patches import qwen35_gdn_verify_fused as fused_mod
+    from sumire.patches import qwen35_gdn_verify_fused as fused_mod
 
     args = SimpleNamespace(
         hidden_size=64,
@@ -1143,7 +1143,7 @@ def test_qwen4_verify_records_replay_rows_instead_of_states(
     committed states stay bit-exact to the stock recording across two blocks."""
     import copy
 
-    from omlx.patches.mlx_vlm_qwen4_exp_compat import (
+    from sumire.patches.mlx_vlm_qwen4_exp_compat import (
         apply_mlx_vlm_qwen4_exp_compat_patch,
     )
 
@@ -1227,7 +1227,7 @@ def _random_projection(input_dims, output_dims, bits, group_size, dtype=mx.bfloa
 def _real_qwen4_decode_module(
     signatures, seed, dtype=mx.bfloat16, hidden=2560, value_heads=HV
 ):
-    from omlx.patches import mlx_vlm_qwen4_exp_compat as compat
+    from sumire.patches import mlx_vlm_qwen4_exp_compat as compat
 
     compat.apply_mlx_vlm_qwen4_exp_compat_patch()
     from mlx_vlm.models.qwen4_exp.language import (
@@ -1323,7 +1323,7 @@ def patched_decode(monkeypatch):
 def test_qwen4_planned_decode_is_bit_identical_to_per_call_path(
     monkeypatch, patched_decode, signatures, step_fused, qmv
 ):
-    from omlx.patches.row_exact_qmv import OneRowQmv
+    from sumire.patches.row_exact_qmv import OneRowQmv
 
     monkeypatch.setattr(prework_mod, "_QWEN4_DECODE_STEP_FUSED", step_fused)
     monkeypatch.setattr(prework_mod, "_QWEN4_DECODE_QMV", qmv)
@@ -1408,7 +1408,7 @@ P = C + HV * DV + 2 * HV  # stacked in-projection row [qkv | z | b | a]
 def qwen4_verify(monkeypatch):
     """Patched decode and verify entries, the row-exact projection routing, and
     a count of fused verify launches."""
-    from omlx.patches import qwen35_verify_qmm
+    from sumire.patches import qwen35_verify_qmm
 
     monkeypatch.setattr(prework_mod, "_PATCHED", False)
     assert prework_mod.apply_qwen35_gdn_prework_patch()
@@ -1429,7 +1429,7 @@ def _verify_block(module, inputs, conv_state, recurrent_state, *, row_exact=True
     from mlx_vlm.models.cache import ArraysCache
     from mlx_vlm.models.qwen4_exp import language as q4
 
-    from omlx.patches import qwen35_verify_qmm
+    from sumire.patches import qwen35_verify_qmm
 
     cache = ArraysCache(size=2)
     cache[0], cache[1] = conv_state, recurrent_state

@@ -7,8 +7,8 @@ from __future__ import annotations
 import mlx.core as mx
 import pytest
 
-from omlx.patches.inkling2 import kernels, verify_attention
-from omlx.patches.qwen35_verify_qmm import set_verify_qmm_armed
+from sumire.patches.inkling2 import kernels, verify_attention
+from sumire.patches.qwen35_verify_qmm import set_verify_qmm_armed
 
 pytestmark = pytest.mark.skipif(not mx.metal.is_available(), reason="requires Metal")
 

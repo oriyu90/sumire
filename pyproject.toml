@@ -6,7 +6,7 @@ requires = [
     # Pin nanobind to match the ABI version MLX 0.32.5 was built with
     # (MLX pins nanobind v3.1.0 via FetchContent in its CMakeLists.txt).
     # A mismatched nanobind isolates the `mlx` NB_DOMAIN, so custom kernel
-    # extensions (omlx.custom_kernels.*) reject every mlx.core.array at the
+    # extensions (sumire.custom_kernels.*) reject every mlx.core.array at the
     # type caster with `incompatible function arguments`.
     "nanobind==3.1.0",
     "mlx==0.32.5",
@@ -14,14 +14,14 @@ requires = [
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "omlx"
+name = "sumire"
 dynamic = ["version"]
 description = "LLM inference server, optimized for your Mac"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.11,<3.14"
 authors = [
-    {name = "omlx contributors"}
+    {name = "sumire contributors"}
 ]
 keywords = ["llm", "mlx", "apple-silicon", "vllm", "inference", "transformers"]
 classifiers = [
@@ -39,7 +39,7 @@ classifiers = [
 
 dependencies = [
     # Vanilla MLX v0.32.5; optional custom kernels live under
-    # omlx.custom_kernels.* when built for release. The bundled kernel
+    # sumire.custom_kernels.* when built for release. The bundled kernel
     # binaries are ABI-coupled to this exact mlx version — bumping the pin
     # requires rebuilding them (OMLX_WITH_CUSTOM_KERNEL=1 setup.py build_ext).
     "mlx==0.32.5",
@@ -60,7 +60,7 @@ dependencies = [
     # silent "Processor not found" on every Whisper model. Pinning the
     # minimum here ensures resolution lands on a compatible version even
     # without the audio extra installed.
-    # See pmarreck/omlx#1 for full repro and root cause.
+    # See pmarreck/sumire#1 for full repro and root cause.
     "mistral-common>=1.10",
     "tokenizers>=0.19.0",
     # The admin downloader calls snapshot_download(dry_run=True) (1.0.0+)
@@ -83,7 +83,7 @@ dependencies = [
     "requests>=2.28.0",
     # OpenAI-compatible external endpoint client for admin benchmarks.
     # Already a transitive dep via huggingface-hub; pinned direct so
-    # omlx.admin.external_api can import it unconditionally at module top.
+    # sumire.admin.external_api can import it unconditionally at module top.
     "httpx>=0.27.0,<1",
     # SOCKS proxy support (used by httpx via huggingface-hub)
     "socksio>=1.0.0",
@@ -96,7 +96,7 @@ dependencies = [
     "tabulate>=0.9.0",
     # Resource monitoring
     "psutil>=5.9.0",
-    # Native process title support (shows as omlx-server instead of python)
+    # Native process title support (shows as sumire-server instead of python)
     "setproctitle>=1.3.3",
     # Server
     "fastapi>=0.108.0",
@@ -124,7 +124,7 @@ dependencies = [
 [project.optional-dependencies]
 grammar = [
     # Grammar-constrained decoding for structured output (requires torch ~2GB)
-    # Keep this native pair aligned with omlx/_torch_stub.py and the DMG
+    # Keep this native pair aligned with sumire/_torch_stub.py and the DMG
     # build. xgrammar 0.2.3 crashes at import with apache-tvm-ffi 0.1.13
     # on macOS arm64, so an open-ended resolver can break Homebrew installs
     # without any oMLX source change (#2428).
@@ -141,7 +141,7 @@ cluster = [
     # mDNS advertise/browse for cluster peer discovery (_omlx._tcp.local.).
     # Pure-Python; works in launchd agents. Absence disables mDNS only — the
     # IPv6 multicast fallback, manual peer add, and Tailscale paths keep
-    # working (see omlx/cluster/discovery.py).
+    # working (see sumire/cluster/discovery.py).
     "zeroconf>=0.131.0",
 ]
 modelscope = [
@@ -177,7 +177,7 @@ paroquant = [
 # Internal extra consumed by packaging/build.py to populate the
 # venvstacks mlx-base layer's requirements list. Listed here as the
 # single source of truth so the layer-template venvstacks.toml stays
-# version-free. End-users don't `pip install omlx[bundle]`; this is for
+# version-free. End-users don't `pip install sumire[bundle]`; this is for
 # the macOS .app build pipeline.
 #
 # Audio runtime dependencies are explicit because build.py installs the audio wheel
@@ -238,31 +238,31 @@ Documentation = "https://github.com/jundot/omlx#readme"
 Repository = "https://github.com/jundot/omlx"
 
 [project.scripts]
-omlx = "omlx.cli:main"
+sumire = "sumire.cli:main"
 
 [tool.setuptools.dynamic]
-version = {attr = "omlx._version.__version__"}
+version = {attr = "sumire._version.__version__"}
 
 [tool.setuptools.packages.find]
 # omlx_web ships in the same wheel. Without apps/ the wheel is API-only.
 where = [".", "apps/omlx-web"]
-include = ["omlx*"]
+include = ["sumire*"]
 
 [tool.setuptools.package-data]
-"omlx" = [
+"sumire" = [
     "oq_calibration_data.json",
     "oqe_calibration_data.json",
     "oqe_refine_calibration_data.json",
 ]
-"omlx.admin" = ["bench_corpora/*"]
+"sumire.admin" = ["bench_corpora/*"]
 "omlx_web" = ["templates/**/*.html", "static/**/*", "i18n/*.json"]
-"omlx.eval" = ["data/*.jsonl"]
-"omlx.patches.deepseek_v41" = ["LICENSE"]
-"omlx.custom_kernels.attention" = ["*.metallib", "*.so"]
-"omlx.custom_kernels.lowbit" = ["*.metallib", "*.so"]
-"omlx.custom_kernels.oqh" = ["*.metallib", "*.so"]
-"omlx.custom_kernels.quant_matmul" = ["*.metallib", "*.so"]
-"omlx.custom_kernels.sparse_index" = ["*.metallib", "*.so"]
+"sumire.eval" = ["data/*.jsonl"]
+"sumire.patches.deepseek_v41" = ["LICENSE"]
+"sumire.custom_kernels.attention" = ["*.metallib", "*.so"]
+"sumire.custom_kernels.lowbit" = ["*.metallib", "*.so"]
+"sumire.custom_kernels.oqh" = ["*.metallib", "*.so"]
+"sumire.custom_kernels.quant_matmul" = ["*.metallib", "*.so"]
+"sumire.custom_kernels.sparse_index" = ["*.metallib", "*.so"]
 
 [tool.uv]
 # mlx and mlx-lm are git-pinned; override transitive pins
@@ -282,7 +282,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "SIM"]
 ignore = ["E501", "B905"]
 # Vendored upstream files (mlx-vlm copies under patches) keep their
 # original formatting for pin-bump diffability.
-extend-exclude = ["omlx/patches/*/vendor"]
+extend-exclude = ["sumire/patches/*/vendor"]
 
 [tool.mypy]
 python_version = "3.11"

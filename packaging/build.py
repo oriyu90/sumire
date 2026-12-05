@@ -30,8 +30,8 @@ APP_NAME = "oMLX"
 
 
 def _read_version() -> str:
-    """Read version from omlx/_version.py (single source of truth)."""
-    version_file = SCRIPT_DIR.parent / "omlx" / "_version.py"
+    """Read version from sumire/_version.py (single source of truth)."""
+    version_file = SCRIPT_DIR.parent / "sumire" / "_version.py"
     content = version_file.read_text()
     match = re.search(r'__version__\s*=\s*"([^"]+)"', content)
     if not match:
@@ -396,7 +396,7 @@ def _find_wheel_for_package(pkg_name: str) -> Path | None:
 
 
 def _write_engine_commits(omlx_pkg_dir: Path):
-    """Write _engine_commits.json to the omlx package for runtime SHA display.
+    """Write _engine_commits.json to the sumire package for runtime SHA display.
 
     Extracts commit SHAs from venvstacks.toml git URLs and writes them
     so _get_engine_info() can show clickable commit links in the admin dashboard.
@@ -439,7 +439,7 @@ def _write_engine_commits(omlx_pkg_dir: Path):
 #   "<extra>" → [project.optional-dependencies].<extra>
 # Layers not listed here are left empty (e.g. cpython-3.11 has no deps).
 # When Jun's release path reintroduces a Python menubar application
-# layer, add an entry like {"omlx-app": ["menubar"]} alongside.
+# layer, add an entry like {"sumire-app": ["menubar"]} alongside.
 # Later sources override earlier ones on a name collision (PEP 503
 # normalized). [bundle] last means a bundle-specific [audio]-extra entry
 # wins over [project]'s plain entry for the same package.
@@ -714,7 +714,7 @@ def build_venvstacks():
     _install_paroquant(EXPORT_DIR)
 
     # Install xgrammar + apache-tvm-ffi --no-deps; oMLX uses the non-torch
-    # paths only, and omlx/_torch_stub.py satisfies xgrammar's import-time
+    # paths only, and sumire/_torch_stub.py satisfies xgrammar's import-time
     # references to torch so the runtime torch dep is unnecessary.
     _install_xgrammar(EXPORT_DIR)
 
@@ -807,17 +807,17 @@ def _install_paroquant(export_dir: Path):
 
 
 # xgrammar / tvm-ffi versions — single source of truth lives in
-# omlx/_torch_stub.py (the stub MUST track the actually-installed versions
+# sumire/_torch_stub.py (the stub MUST track the actually-installed versions
 # or imports fail). Importing keeps the two files from drifting apart.
 try:
-    from omlx._torch_stub import (
+    from sumire._torch_stub import (
         _TARGET_TVM_FFI_VERSIONS,
         _TARGET_XGRAMMAR_VERSIONS,
     )
 
     _XGRAMMAR_VERSION = _TARGET_XGRAMMAR_VERSIONS[0]
     _TVM_FFI_VERSION = _TARGET_TVM_FFI_VERSIONS[0]
-except Exception:  # pragma: no cover — build runs may not have omlx on path yet
+except Exception:  # pragma: no cover — build runs may not have sumire on path yet
     _XGRAMMAR_VERSION = "0.2.9"
     _TVM_FFI_VERSION = "0.1.11"
 
@@ -827,7 +827,7 @@ def _install_xgrammar(export_dir: Path):
 
     xgrammar declares torch>=1.10.0 as a runtime dep, but oMLX only exercises
     its non-torch paths (numpy bitmasks + MLX kernel). Shipping torch would
-    add ~500 MB to the bundle. omlx/_torch_stub.py satisfies xgrammar's
+    add ~500 MB to the bundle. sumire/_torch_stub.py satisfies xgrammar's
     import-time torch references so the package loads without real torch.
 
     Idempotent: a sentinel file is written after the last extract; if it's
@@ -1112,8 +1112,8 @@ def main():
     parser.add_argument("--write-engine-commits",
                         metavar="OMLX_PACKAGE_DIR",
                         help="Write _engine_commits.json into the given "
-                             "staged omlx package directory and exit. "
-                             "`build.sh` uses this after copying Resources/omlx.")
+                             "staged sumire package directory and exit. "
+                             "`build.sh` uses this after copying Resources/sumire.")
     parser.add_argument("--macos-target",
                         help="Target macOS version for mlx/mlx-metal wheels "
                              "(e.g. 26.0). Downloads platform-specific wheels "

@@ -10,9 +10,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-import omlx.server  # noqa: F401 — ensure server module is imported first
-import omlx.admin.auth as admin_auth
-import omlx.admin.routes as admin_routes
+import sumire.server  # noqa: F401 — ensure server module is imported first
+import sumire.admin.auth as admin_auth
+import sumire.admin.routes as admin_routes
 
 
 _LOOPBACK_REQUEST = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
@@ -369,7 +369,7 @@ class TestCheckUpdate:
         admin_routes._update_cache = {}
         admin_routes._update_cache_time = {}
         admin_routes._UPDATE_PREFS_PATH = Path(
-            "/tmp/omlx-test-missing-update-prefs.json"
+            "/tmp/sumire-test-missing-update-prefs.json"
         )
 
     @pytest.mark.asyncio
@@ -382,7 +382,7 @@ class TestCheckUpdate:
                 "html_url": "https://github.com/jundot/omlx/releases/tag/v99.0.0.dev1",
             }],
         )
-        with patch("omlx.admin.routes.asyncio") as mock_asyncio:
+        with patch("sumire.admin.routes.asyncio") as mock_asyncio:
             mock_asyncio.to_thread = _make_async_return(fake_resp)
             result = await admin_routes.check_update(is_admin=True)
 
@@ -399,7 +399,7 @@ class TestCheckUpdate:
                 "html_url": "https://github.com/jundot/omlx/releases/tag/v99.0.0",
             }],
         )
-        with patch("omlx.admin.routes.asyncio") as mock_asyncio:
+        with patch("sumire.admin.routes.asyncio") as mock_asyncio:
             mock_asyncio.to_thread = _make_async_return(fake_resp)
             result = await admin_routes.check_update(is_admin=True)
 
@@ -416,7 +416,7 @@ class TestCheckUpdate:
                 "html_url": "https://github.com/jundot/omlx/releases/tag/v99.0.0rc1",
             }],
         )
-        with patch("omlx.admin.routes.asyncio") as mock_asyncio:
+        with patch("sumire.admin.routes.asyncio") as mock_asyncio:
             mock_asyncio.to_thread = _make_async_return(fake_resp)
             result = await admin_routes.check_update(is_admin=True)
 

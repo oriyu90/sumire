@@ -12,7 +12,7 @@ copies, the OOM guard for the burst-finish RAM growth reported in #1383.
 import threading
 import time
 
-from omlx.scheduler import Scheduler, _StoreCacheGate
+from sumire.scheduler import Scheduler, _StoreCacheGate
 
 
 class TestCounter:

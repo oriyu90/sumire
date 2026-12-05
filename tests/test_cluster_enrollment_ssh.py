@@ -5,7 +5,7 @@ import stat
 
 import pytest
 
-from omlx.cluster.ssh_keys import pin_enrolled_host_key
+from sumire.cluster.ssh_keys import pin_enrolled_host_key
 
 
 def _key(material: bytes) -> str:

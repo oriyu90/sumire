@@ -9,13 +9,13 @@ import pytest
 mx = pytest.importorskip("mlx.core")
 nn = pytest.importorskip("mlx.nn")
 
-from omlx.oqh.modules import OqhAffineSwitchLinear  # noqa: E402
-from omlx.oqh.runtime import _FusedSwitchGLU, _rebase  # noqa: E402
-from omlx.patches.deepseek_v4.switch_layers import (  # noqa: E402
+from sumire.oqh.modules import OqhAffineSwitchLinear  # noqa: E402
+from sumire.oqh.runtime import _FusedSwitchGLU, _rebase  # noqa: E402
+from sumire.patches.deepseek_v4.switch_layers import (  # noqa: E402
     QuantizedSwitchLinear,
     SwitchGLU,
 )
-from omlx.patches.hy_v4 import language, layers, verify_dispatch  # noqa: E402
+from sumire.patches.hy_v4 import language, layers, verify_dispatch  # noqa: E402
 
 
 def fixture(bits):

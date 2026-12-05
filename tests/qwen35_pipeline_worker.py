@@ -54,7 +54,7 @@ def main() -> int:
 
     reference = run(model)  # stock mlx-lm forward, single process, no patch yet
 
-    from omlx.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
+    from sumire.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
 
     assert apply_mlx_lm_mtp_patch()
     patched_single = run(model)  # oMLX's replaced forward at world size 1
@@ -62,7 +62,7 @@ def main() -> int:
         assert mx.allclose(ref, got, atol=1e-4).item(), "patched forward drifted"
 
     if sys.argv[1] == "tensor":
-        from omlx.cluster.tensor_strategies import apply_tensor_strategy
+        from sumire.cluster.tensor_strategies import apply_tensor_strategy
 
         assert apply_tensor_strategy(model, group, mx_module=mx) == "qwen3_5"
     else:

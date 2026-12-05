@@ -21,40 +21,40 @@ from mlx_lm.models.cache import (  # noqa: E402
     KVCache,
 )
 
-from omlx import oq  # noqa: E402
-from omlx.adapter.output_parser import correct_tool_parser_type  # noqa: E402
-from omlx.api.thinking import prompt_opens_thinking  # noqa: E402
-from omlx.custom_kernels import nax  # noqa: E402
-from omlx.engine.vlm import (  # noqa: E402
+from sumire import oq  # noqa: E402
+from sumire.adapter.output_parser import correct_tool_parser_type  # noqa: E402
+from sumire.api.thinking import prompt_opens_thinking  # noqa: E402
+from sumire.custom_kernels import nax  # noqa: E402
+from sumire.engine.vlm import (  # noqa: E402
     _apply_template_thinking_mode,
     _count_image_tokens_real,
 )
-from omlx.models.vlm import VLMModelAdapter  # noqa: E402
-from omlx.patches.hy_v4 import (  # noqa: E402
+from sumire.models.vlm import VLMModelAdapter  # noqa: E402
+from sumire.patches.hy_v4 import (  # noqa: E402
     exact,
     indexing,
     language,  # noqa: E402
     layers,
     verify_dispatch,
 )
-from omlx.patches.hy_v4.config import VisionConfig  # noqa: E402
-from omlx.patches.hy_v4.flash import CompressedIndexer, Engram  # noqa: E402
-from omlx.patches.hy_v4.language import set_dspark_verify_armed  # noqa: E402
-from omlx.patches.hy_v4.layers import Indexer  # noqa: E402
-from omlx.patches.hy_v4.model import (  # noqa: E402
+from sumire.patches.hy_v4.config import VisionConfig  # noqa: E402
+from sumire.patches.hy_v4.flash import CompressedIndexer, Engram  # noqa: E402
+from sumire.patches.hy_v4.language import set_dspark_verify_armed  # noqa: E402
+from sumire.patches.hy_v4.layers import Indexer  # noqa: E402
+from sumire.patches.hy_v4.model import (  # noqa: E402
     Model,
     ModelConfig,
     dequantize_block_fp8,
 )
-from omlx.patches.hy_v4.processor import (  # noqa: E402
+from sumire.patches.hy_v4.processor import (  # noqa: E402
     HyV4ImageProcessor,
     HyV4Processor,
 )
-from omlx.patches.hy_v4.rope import rope_index  # noqa: E402
-from omlx.patches.hy_v4.tool_parser import parse_tool_call  # noqa: E402
-from omlx.patches.hy_v4.vision import VisionModel  # noqa: E402
-from omlx.patches.mlx_lm_mtp import cache_rollback  # noqa: E402
-from omlx.patches.qwen35_verify_qmm import apply_verify_qmm_patch  # noqa: E402
+from sumire.patches.hy_v4.rope import rope_index  # noqa: E402
+from sumire.patches.hy_v4.tool_parser import parse_tool_call  # noqa: E402
+from sumire.patches.hy_v4.vision import VisionModel  # noqa: E402
+from sumire.patches.mlx_lm_mtp import cache_rollback  # noqa: E402
+from sumire.patches.qwen35_verify_qmm import apply_verify_qmm_patch  # noqa: E402
 
 VOCAB = 320
 SEQ = 40
@@ -158,8 +158,8 @@ def _ids(seed, n=SEQ):
 def test_engram_ssd_matches_resident(tmp_path, monkeypatch, affine):
     from mlx_vlm import utils
 
-    from omlx.patches.hy_v4 import apply_patch
-    from omlx.patches.hy_v4.engram_ssd import load, plan_engram_ssd
+    from sumire.patches.hy_v4 import apply_patch
+    from sumire.patches.hy_v4.engram_ssd import load, plan_engram_ssd
 
     apply_patch()
     config = _flash_config()
@@ -250,7 +250,7 @@ def test_incremental_matches_full_forward(model):
 
 
 def test_flash_engram_submits_ids_before_prefix_only_for_ssd(tmp_path, monkeypatch):
-    from omlx.patches.deepseek_v41.storage import DiskEngramEmbedding
+    from sumire.patches.deepseek_v41.storage import DiskEngramEmbedding
 
     config = _flash_config()
     config["text_config"].update(hidden_size=8, hc_mult=1)
@@ -580,7 +580,7 @@ def _generate(model, prompts, count, use_mtp):
 
     from mlx_lm.generate import BatchGenerator
 
-    from omlx.models.vlm import VLMModelAdapter
+    from sumire.models.vlm import VLMModelAdapter
 
     lm = model.language_model
     lm.configure_mtp(use_mtp, 3)
@@ -614,7 +614,7 @@ def _generate(model, prompts, count, use_mtp):
 def test_mtp_generation_matches_greedy(monkeypatch, kind, bits):
     """Through the generator (draft, exact verify, accept, rollback), alone and
     with a second request, MTP emits each request's own greedy tokens."""
-    from omlx.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
+    from sumire.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
 
     assert apply_mlx_lm_mtp_patch()
     monkeypatch.setattr(language, "EXACT_VERIFY", True)
@@ -641,7 +641,7 @@ def test_mtp_drafts_for_concurrent_requests(monkeypatch, kind):
     In fp32 the batched and single-request arithmetic agree far below the
     logit gaps, so each request must emit what it emits alone.
     """
-    from omlx.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
+    from sumire.patches.mlx_lm_mtp import apply_mlx_lm_mtp_patch
 
     assert apply_mlx_lm_mtp_patch()
     model = _quantized_model(kind, None, dfly=True, calm=True, dtype=mx.float32)
@@ -692,7 +692,7 @@ def test_calibration_walk_matches_native_forward(model):
 def test_streamed_calibration_matches_resident(tmp_path, monkeypatch, kind):
     from mlx_vlm.utils import load_model
 
-    from omlx.patches.hy_v4 import apply_patch
+    from sumire.patches.hy_v4 import apply_patch
 
     apply_patch()
     cfg = _hy4_config() if kind == "hy4" else _flash_config()
@@ -805,7 +805,7 @@ def _sparse_reference(q, kv, idx, scale, q_pe, k_pe, sinks):
 
 @pytest.mark.skipif(not nax.is_nax_available(), reason="needs M5 tensor units")
 def test_nax_paths_match_their_references():
-    from omlx.patches.glm_moe_dsa.sparse_mla_nax import sparse_mla_attention_nax
+    from sumire.patches.glm_moe_dsa.sparse_mla_nax import sparse_mla_attention_nax
 
     def rel(a, b):
         a, b = a.astype(mx.float32), b.astype(mx.float32)

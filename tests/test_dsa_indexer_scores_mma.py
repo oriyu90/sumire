@@ -12,7 +12,7 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from omlx.custom_kernels.sparse_index import fast as glm_fast
+from sumire.custom_kernels.sparse_index import fast as glm_fast
 
 _MASK_FOLD_AVAILABLE = (
     glm_fast.is_native_available()
