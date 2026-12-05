@@ -222,6 +222,20 @@ ok "  + sumire, contracts, profiles"
 log "Clearing extended attributes before signing…"
 xattr -cr "$WORK_APP" 2>/dev/null || true
 
+# venv consoles point their pythonX.Y symlink at the uv-managed host runtime.
+# Point it at the embedded runtime so the bundle has no external symlink.
+FRAMEWORK_BIN="$PYTHON_DIR/framework-mlx-base/bin"
+if [ -d "$FRAMEWORK_BIN" ]; then
+    for link in "$FRAMEWORK_BIN"/python*; do
+        [ -L "$link" ] || continue
+        if [ "$(readlink "$link")" != "../../../cpython-3.11/bin/python3.11" ]; then
+            rm -f "$link"
+            ln -s ../../../cpython-3.11/bin/python3.11 "$link"
+        fi
+    done
+    ok "  + framework python links point at the embedded runtime"
+fi
+
 # Sign every non-system Mach-O file inside the bundle. Skip symlinks and
 # anything whose install name lives in /usr/lib or /System: those are OS
 # copies that codesign refuses to sign and that the bundle should not ship.
