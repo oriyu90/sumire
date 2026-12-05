@@ -2,32 +2,39 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/jundot/omlx/security/advisories/new), rather than public issues or pull requests.
+Please report vulnerabilities to the maintainer through
+[GitHub private vulnerability reporting](https://github.com/oriyu90/sumire/security/advisories/new),
+rather than public issues or pull requests. Do not put secrets (API keys,
+personal paths, private data) in a public issue when describing a problem.
 
-Include the affected version or commit, relevant configuration, a reproducible example, and the demonstrated impact. Clearly state the access an attacker needs and any required operator actions. Scanner output alone is not sufficient.
+Include the sumire version (or commit), macOS version, Mac chip and RAM,
+model variant, MTP/KV settings if relevant, a reproducible example, and the
+demonstrated impact. Clearly state the access an attacker needs. Scanner
+output alone is not sufficient.
 
 ## Supported versions
 
-Security fixes target the latest release and `main`. Older releases may require an upgrade.
+Security fixes target the latest release and `main`. sumire is at the
+`v0.1.0-alpha.1` development stage; older alpha builds may require an
+upgrade.
 
 ## Scope and trust assumptions
 
-oMLX is designed for personal use and deployments managed by a trusted administrator.
+sumire is a single-user local app: the API listener binds to `127.0.0.1` and
+the worker process is private to the app (socketpair IPC, no shared
+filesystem socket).
 
-- Local users and processes are trusted. Isolation from hostile local accounts or an already compromised host is outside the threat model.
-- API and admin authentication bypasses, unauthorized file or data access, and unintended code execution are in scope, including in the admin UI.
-- Administrators, installed model code, configured tools, and paired cluster nodes are trusted. Enabling `trust_remote_code` intentionally permits code execution with the server process's privileges.
-- oMLX does not provide isolation between mutually untrusted tenants.
-- Expected inference resource consumption and model-output quality issues are not, by themselves, security vulnerabilities. Other denial-of-service reports are assessed case by case.
-
-These assumptions do not exclude vulnerabilities that let an attacker bypass authentication or gain privileges they do not already have.
-
-## Deployment
-
-Keep oMLX updated. Configure an API key before exposing the server to a network, including through a reverse proxy or tunnel. Restrict access to intended clients and protect traffic over untrusted networks. Keep cluster communication on a trusted, access-controlled network.
-
-## Disclosure and credit
-
-I review reports on a best-effort basis. Please coordinate disclosure through the private report to allow time for a fix or mitigation.
-
-Reporters of confirmed vulnerabilities are credited in the relevant fix or advisory unless they prefer to remain anonymous. oMLX does not offer a paid bug bounty.
+- Local users and processes on the same Mac are trusted. Isolation from
+  hostile local accounts or an already compromised host is outside the threat
+  model.
+- The OpenAI-compatible API is authenticated with a per-installation API key
+  stored in the app's own Keychain service. An API authentication bypass or
+  unintended file access is in scope.
+- The inference worker runs embedded, sumire-owned Python; no user shell,
+  `PATH`, or home-directory environment is inherited. Environment values are
+  generated from sumire's own path contract before the worker starts.
+- Model downloads come only from the two pinned Hugging Face repositories;
+  updates come only from sumire's own GitHub Releases (see
+  `docs/decisions/0006-update-trust-boundary.md`). No telemetry is sent.
+- Distribution builds are currently ad-hoc signed and not notarized; the
+  trust boundary tightens when Developer ID signing and notarization land.
