@@ -1,0 +1,16 @@
+{
+  "product_id": "sumire",
+  "base_commit": "318f6c65e1ba74772233e67b0c0e1b094f5ba96c",
+  "source_url": "https://github.com/jundot/omlx",
+  "base_tag": "v0.8.5",
+  "upstream_ref_note": "Tag v0.8.5 (2026-12-05 clone). Resolved to full SHA above.",
+  "cherry_picks": [],
+  "python": "3.11.10 (embedded layer, cpython-3.11)",
+  "mlx": "0.32.5",
+  "mlx_lm": "git ml-explore/mlx-lm@0d4d3d04f8ab7ce4a51e7209e8615755a48ba94d",
+  "mlx_vlm": "git Neywa-Labs/mlx-vlm@36494b42c7676081aa3c14878b3175b90c2fedf4",
+  "transformers": "5.25.1",
+  "xcode": "27.2",
+  "macos_sdk": "27.x (macOS 27.2.1 host)",
+  "created": "2026-12-05"
+}
