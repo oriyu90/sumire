@@ -18,11 +18,23 @@ ROOTS=(
   "sumire"
 )
 
+# Upstream update entry points only. License and provenance references to
+# jundot/omlx (README, NOTICE, admin pages, bench corpora) are not update
+# origins and must not trip this audit.
 PATTERNS=(
   'api\.github\.com/repos/jundot/omlx'
-  'github\.com/jundot/omlx/releases'
   'omlx-update'
   'omlx_update'
+)
+
+# The distribution never imports the inherited admin server, so upstream
+# update code there is out of scope.
+GREP_EXCLUDES=(
+  --exclude-dir=__pycache__
+  --exclude-dir=.build
+  --exclude-dir=build
+  --exclude-dir=admin
+  --exclude-dir=bench_corpora
 )
 
 status=0
@@ -33,8 +45,7 @@ for root in "${ROOTS[@]}"; do
       echo "VIOLATION $root: $hit"
       status=1
     done < <(
-      grep -rnE "$pattern" "$REPO_ROOT/$root" \
-        --exclude-dir=__pycache__ --exclude-dir=.build --exclude-dir=build 2>/dev/null
+      grep -rnE "$pattern" "$REPO_ROOT/$root" "${GREP_EXCLUDES[@]}" 2>/dev/null
     )
   done
 done

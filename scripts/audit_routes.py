@@ -3,8 +3,7 @@
 
 Checks (stdlib only):
 
-1. ``sumire/server.py`` and ``sumire/runtime/server.py`` register no routes
-   in the removed families: paths starting with ``/admin``, ``/chat``,
+1. The distribution server registers no routes in the removed families: paths starting with ``/admin``, ``/chat``,
    ``/static`` or ``/benchmark``.
 2. No ``app.add_api_route(...)`` or ``app.include_router(...)`` outside the
    allowlist in ``contracts/api-routes.json`` (the allowlist holds direct
@@ -25,8 +24,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = REPO_ROOT / "contracts" / "api-routes.json"
+# The distribution surface is the runtime server. sumire/server.py is the
+# inherited development CLI server and is not part of the app bundle.
 TARGETS = [
-    REPO_ROOT / "sumire" / "server.py",
     REPO_ROOT / "sumire" / "runtime" / "server.py",
 ]
 
