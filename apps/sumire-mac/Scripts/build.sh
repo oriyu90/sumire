@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# build.sh — produce a runnable sumire.app via SwiftPM.
+#
+# Pipeline:
+#   1. swift build (release by default) — the Xcode project is not used.
+#   2. Stage build/Stage/sumire.app/Contents/{MacOS,Resources,Python}.
+#   3. Write Info.plist + entitlements, ad-hoc sign from the inside out.
+#
+# Usage:
+#   apps/sumire-mac/Scripts/build.sh              # Release build
+#   apps/sumire-mac/Scripts/build.sh release      # Release build
+#   apps/sumire-mac/Scripts/build.sh debug        # Debug build (dev bundle id)
+#   apps/sumire-mac/Scripts/build.sh release --bare   # Skip Python embed
+#
+# Env overrides:
+#   SUMIRE_BUILD_SKIP_PYTHON=1   # Skip the Python donor copy entirely
+#   SUMIRE_NEXT_OUT=/path/out    # Final stage location
+#   SUMIRE_DONOR_APP=/path.app   # Python donor (default /Applications/oMLX.app)
+
+set -euo pipefail
+
+CONFIG=Release
+BARE=0
+
+for arg in "$@"; do
+    case "$(echo "$arg" | tr '[:upper:]' '[:lower:]')" in
+        release) CONFIG=Release ;;
+        debug)   CONFIG=Debug ;;
+        --bare)  BARE=1 ;;
+        *) echo "error: unknown argument '$arg' (expected release|debug|--bare)" >&2; exit 2 ;;
+    esac
+done
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$PROJECT_DIR/../.." && pwd)"
+OUTPUT_DIR="${SUMIRE_NEXT_OUT:-$PROJECT_DIR/build/Stage}"
+BUILD_DIR="$PROJECT_DIR/build"
+SWIFT_BUILD_DIR="${SUMIRE_SPM_SCRATCH:-$PROJECT_DIR/.build}"
+
+LIGHT_BLUE="\033[1;34m"
+GREEN="\033[1;32m"
+YELLOW="\033[1;33m"
+RED="\033[1;31m"
+RESET="\033[0m"
+
+log()  { printf "${LIGHT_BLUE}[build.sh]${RESET} %s\n" "$*"; }
+ok()   { printf "${GREEN}[build.sh]${RESET} %s\n" "$*"; }
+warn() { printf "${YELLOW}[build.sh]${RESET} %s\n" "$*"; }
+die()  { printf "${RED}[build.sh ERROR]${RESET} %s\n" "$*" >&2; exit 1; }
+
+# --- Identity ---------------------------------------------------------------
+
+if [ "$CONFIG" = "Debug" ]; then
+    BUNDLE_ID="app.oriyu90.sumire.dev"
+    DATA_ROOT_NAME="sumire-dev"
+    SWIFT_CONFIG="debug"
+else
+    BUNDLE_ID="app.oriyu90.sumire"
+    DATA_ROOT_NAME="sumire"
+    SWIFT_CONFIG="release"
+fi
+APP_VERSION="0.1.0"
+BUILD_NUMBER="1"
+
+# --- Swift build ------------------------------------------------------------
+
+log "Building sumire ($CONFIG) with SwiftPM…"
+mkdir -p "$BUILD_DIR"
+swift build --package-path "$PROJECT_DIR" --scratch-path "$SWIFT_BUILD_DIR" -c "$SWIFT_CONFIG" >"$BUILD_DIR/swift-build.log" 2>&1 \
+    || { tail -40 "$BUILD_DIR/swift-build.log" >&2; die "swift build failed; full log: $BUILD_DIR/swift-build.log"; }
+
+BIN_PATH="$SWIFT_BUILD_DIR/$SWIFT_CONFIG/sumire"
+[ -x "$BIN_PATH" ] || die "Expected executable at $BIN_PATH — check $BUILD_DIR/swift-build.log."
+ok "Built $BIN_PATH"
+
+# --- Stage ------------------------------------------------------------------
+# The workspace may live on an SMB volume, where codesign rejects AppleDouble
+# resource forks. Stage and sign on local storage, then copy the signed bundle
+# to the output directory.
+
+STAGED_APP="$OUTPUT_DIR/sumire.app"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sumire-stage.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT
+WORK_APP="$WORK_DIR/sumire.app"
+CONTENTS="$WORK_APP/Contents"
+MACOS_DIR="$CONTENTS/MacOS"
+RESOURCES_DIR="$CONTENTS/Resources"
+PYTHON_DIR="$RESOURCES_DIR/Python"
+
+log "Staging bundle in $WORK_APP"
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$PYTHON_DIR"
+
+cp "$BIN_PATH" "$MACOS_DIR/sumire"
+chmod +x "$MACOS_DIR/sumire"
+xattr -cr "$MACOS_DIR/sumire" 2>/dev/null || true
+ok "  + Contents/MacOS/sumire"
+
+# --- Info.plist -------------------------------------------------------------
+
+INFO_PLIST="$CONTENTS/Info.plist"
+cat >"$INFO_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>sumire</string>
+	<key>CFBundleExecutable</key>
+	<string>sumire</string>
+	<key>CFBundleIdentifier</key>
+	<string>$BUNDLE_ID</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>sumire</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$APP_VERSION</string>
+	<key>CFBundleVersion</key>
+	<string>$BUILD_NUMBER</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 oriyu90. All rights reserved.</string>
+	<key>NSSupportsAutomaticTermination</key>
+	<true/>
+	<key>NSSupportsSuddenTermination</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$BUNDLE_ID.url</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>sumireapp</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
+PLIST
+ok "  + Contents/Info.plist ($BUNDLE_ID $APP_VERSION/$BUILD_NUMBER)"
+
+# --- Entitlements -----------------------------------------------------------
+
+ENTITLEMENTS="$BUILD_DIR/sumire.entitlements"
+cat >"$ENTITLEMENTS" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<false/>
+</dict>
+</plist>
+PLIST
+ok "  + entitlements"
+
+# --- Python donor -----------------------------------------------------------
+
+SKIP_PYTHON=0
+if [ "$BARE" -eq 1 ] || [ -n "${SUMIRE_BUILD_SKIP_PYTHON:-}" ]; then
+    SKIP_PYTHON=1
+fi
+
+if [ "$SKIP_PYTHON" -eq 1 ]; then
+    warn "Python embed skipped (SUMIRE_BUILD_SKIP_PYTHON or --bare). The worker cannot spawn."
+else
+    DONOR_APP="${SUMIRE_DONOR_APP:-/Applications/oMLX.app}"
+    DONOR_PYTHON="$DONOR_APP/Contents/Resources/Python"
+    [ -d "$DONOR_PYTHON" ] || die "Donor Python payload not found: $DONOR_PYTHON"
+
+    log "Copying Python donor layers from $DONOR_APP…"
+    rm -rf "$PYTHON_DIR/cpython-3.11" "$PYTHON_DIR/framework-mlx-base"
+    cp -c "$DONOR_PYTHON/cpython-3.11" "$PYTHON_DIR/cpython-3.11" \
+        || cp -R "$DONOR_PYTHON/cpython-3.11" "$PYTHON_DIR/cpython-3.11"
+    ok "  + cpython-3.11"
+    cp -c "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base" \
+        || cp -R "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base"
+    ok "  + framework-mlx-base"
+
+    if [ -d "$DONOR_PYTHON/__venvstacks__" ]; then
+        rm -rf "$PYTHON_DIR/__venvstacks__"
+        cp -c "$DONOR_PYTHON/__venvstacks__" "$PYTHON_DIR/__venvstacks__" \
+            || cp -R "$DONOR_PYTHON/__venvstacks__" "$PYTHON_DIR/__venvstacks__"
+        ok "  + __venvstacks__"
+    fi
+fi
+
+# --- Sign -------------------------------------------------------------------
+
+log "Clearing extended attributes before signing…"
+xattr -cr "$WORK_APP" 2>/dev/null || true
+
+log "Ad-hoc signing embedded native code…"
+while IFS= read -r -d '' path; do
+    case "$(file -b "$path" 2>/dev/null || true)" in
+        *Mach-O*) codesign --force --sign - "$path" >/dev/null 2>&1 || true ;;
+    esac
+done < <(find "$RESOURCES_DIR/Python" -type f \( -name '*.so' -o -name '*.dylib' -o -name '*.bundle' -o -perm -100 \) -print0 2>/dev/null)
+
+log "Signing app bundle (inside out)…"
+codesign --force --sign - --entitlements "$ENTITLEMENTS" "$WORK_APP"
+codesign --verify --strict --verbose=1 "$WORK_APP" >/dev/null 2>&1 \
+    || die "codesign --verify failed for $WORK_APP"
+ok "  + signed and verified"
+
+log "Copying signed bundle to $STAGED_APP…"
+mkdir -p "$(dirname "$STAGED_APP")"
+# Replace via rename so a locked or running old bundle on network storage
+# does not break the staging step.
+if [ -e "$STAGED_APP" ]; then
+    OLD_APP="$STAGED_APP.old.$$"
+    mv "$STAGED_APP" "$OLD_APP" 2>/dev/null || rm -rf "$STAGED_APP" || true
+    rm -rf "$OLD_APP" 2>/dev/null || true
+fi
+ditto "$WORK_APP" "$STAGED_APP"
+xattr -cr "$STAGED_APP" 2>/dev/null || true
+
+# --- Done -------------------------------------------------------------------
+
+ok "Done."
+echo
+echo "Bundle ready: $STAGED_APP"
+echo "Bundle id:    $BUNDLE_ID"
+echo "Data root:    ~/Library/Application Support/$DATA_ROOT_NAME"
+echo
+echo "To launch:"
+echo "  open '$STAGED_APP'"

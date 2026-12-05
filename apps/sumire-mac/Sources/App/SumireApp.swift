@@ -1,0 +1,50 @@
+// SwiftUI shell. The main Settings window is a `Window` scene managed by SwiftUI.
+// AppDelegate stays in charge of the menubar + server bootstrap + Welcome wizard.
+
+import Darwin
+import SwiftUI
+
+@main
+enum SumireEntryPoint {
+    static func main() {
+        do {
+            if let request = try UpdateInstaller.workerRequest(from: CommandLine.arguments) {
+                exit(UpdateInstaller.runWorker(request))
+            }
+        } catch {
+            NSLog("sumire: invalid updater worker invocation: %@", error.localizedDescription)
+            exit(EXIT_FAILURE)
+        }
+
+        SumireApp.main()
+    }
+}
+
+struct SumireApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        // Empty title string keeps the toolbar zone free of "sumire" text
+        Window("", id: "main") {
+            SettingsView()
+                .environment(appDelegate.services)
+        }
+        .defaultLaunchBehavior(.suppressed)
+        .handlesExternalEvents(matching: ["main"])
+        .windowResizability(.contentSize)
+        // Replace the system "Quit sumire" command (Cmd-Q from the in-app menu).
+        // Cmd-Q hides every visible window AND drops the Dock icon — same path
+        // as Dock → Quit (`applicationShouldTerminate`). The menubar status
+        // item's "Quit sumire" remains the only in-app path to fully terminate.
+        .commands {
+            CommandGroup(replacing: .appTermination) {
+                Button(String(localized: "app.command.close_window",
+                              defaultValue: "Close Window",
+                              comment: "App menu command that hides all windows and drops the Dock icon")) {
+                    appDelegate.hideWindowsAndDropDockIcon()
+                }
+                .keyboardShortcut("q", modifiers: .command)
+            }
+        }
+    }
+}

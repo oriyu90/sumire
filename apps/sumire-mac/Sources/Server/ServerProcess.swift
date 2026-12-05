@@ -1,0 +1,733 @@
+// ServerProcess — lifecycle owner for the `sumire` Python worker child process.
+//
+// State machine:
+//   stopped ─start()→ starting ─IPC handshake→ running ─health fail×3→ unresponsive
+//                       │                       │ ↑                       │
+//                       │                       │ └─health or status OK──┘
+//                       │                       │
+//                       │                       └─process exit → auto-restart
+//                       └─process exit during startup → auto-restart
+//
+//   stop()  : * → stopping → SIGTERM → wait ≤15s → SIGKILL → stopped
+//   forceRestart() : * → SIGKILL → start()
+//   crashes : auto-restart with 5/15/60s backoff, 3/10min, 6/24h budget
+//
+// Spawn invocation:
+//   <python> -I -B -m sumire.runtime.bootstrap
+//   cwd: ~/Library/Application Support/sumire/Runtime (dev: sumire-dev)
+//   IPC: socketpair(AF_UNIX, SOCK_STREAM), worker FD via SUMIRE_IPC_FD
+//   Frame: 4-byte big-endian length + UTF-8 JSON, max 256 KiB
+//
+// Dev override: SUMIRE_DEV_WORKER_SCRIPT spawns <python> <script> instead.
+
+import Foundation
+import Darwin
+
+// MARK: - Auto-restart budget (persisted)
+
+struct RestartBudget: Codable, Sendable {
+    let shortTermMax: Int = 3
+    let shortTermWindow: TimeInterval = 600
+    let longTermMax: Int = 6
+    let longTermWindow: TimeInterval = 86400
+
+    private(set) var restartTimestamps: [TimeInterval] = []
+
+    mutating func recordRestart(at date: Date = Date()) {
+        restartTimestamps.append(date.timeIntervalSince1970)
+        pruneOldEntries()
+    }
+
+    mutating func pruneOldEntries() {
+        let now = Date().timeIntervalSince1970
+        restartTimestamps = restartTimestamps.filter { now - $0 <= longTermWindow }
+    }
+
+    var shortTermCount: Int {
+        let now = Date().timeIntervalSince1970
+        return restartTimestamps.filter { now - $0 <= shortTermWindow }.count
+    }
+
+    var longTermCount: Int {
+        let now = Date().timeIntervalSince1970
+        return restartTimestamps.filter { now - $0 <= longTermWindow }.count
+    }
+
+    func canRestart() -> Bool {
+        shortTermCount < shortTermMax && longTermCount < longTermMax
+    }
+
+    func nextBackoff(attempt: Int) -> TimeInterval {
+        let backoffs: [TimeInterval] = [5, 15, 60]
+        let idx = min(attempt - 1, backoffs.count - 1)
+        return backoffs[idx]
+    }
+
+    mutating func reset() {
+        restartTimestamps = []
+    }
+}
+
+// MARK: - Port conflict payload
+
+struct PortConflict: Sendable, Equatable {
+    let pid: pid_t?
+    let isSumire: Bool
+}
+
+// MARK: - ServerProcess
+
+final class ServerProcess: @unchecked Sendable {
+    enum State: Equatable, Sendable {
+        case stopped
+        case starting
+        case running(pid: Int32)
+        case stopping
+        case unresponsive(pid: Int32)
+        case failed(message: String)
+        case blocked(reasons: Set<String>)
+
+        var isRunningLike: Bool {
+            switch self {
+            case .running, .unresponsive: return true
+            default: return false
+            }
+        }
+    }
+
+    enum StartResult: Sendable {
+        case started
+        case alreadyRunning
+        case portConflict(PortConflict)
+    }
+
+    enum StartError: Error, LocalizedError, CustomStringConvertible {
+        case spawnFailed(String)
+        case invalidPort
+        case ipcSetupFailed(String)
+
+        var description: String {
+            switch self {
+            case .spawnFailed(let m): return "Spawn failed: \(m)"
+            case .invalidPort: return "Port must be between 1 and 65535."
+            case .ipcSetupFailed(let m): return "IPC setup failed: \(m)"
+            }
+        }
+        var errorDescription: String? { description }
+    }
+
+    static let stateDidChangeNotification = Notification.Name("SumireServerProcessStateDidChange")
+    static let portConflictNotification = Notification.Name("SumireServerPortConflict")
+    static let ipcConnectedNotification = Notification.Name("SumireIPCConnected")
+
+    // Inputs
+    private(set) var bindAddress: String
+    var host: String { AppConfig.connectableHost(for: bindAddress) }
+    private(set) var port: Int
+    private(set) var basePath: URL
+    private let runtime: PythonRuntime
+    private var resolver: PortConflictResolver
+
+    // Tunables
+    private let healthCheckInterval: TimeInterval = 5
+    private let maxHealthFailures = 3
+    private let auxiliaryHealthFreshness: TimeInterval = 15
+    private let stopGraceSeconds: TimeInterval = 15
+
+    // State
+    private(set) var state: State = .stopped
+    private var process: Process?
+    private var logHandle: FileHandle?
+    private var healthTask: Task<Void, Never>?
+    private var consecutiveFailures = 0
+    private var restartBudget = RestartBudget()
+    private var lastAuxiliaryHealthyAt: Date?
+    private var expectingExit = false
+    private let logURL: URL
+    private var adoptedPID: Int32?
+    private var ipcSocket: Int32 = -1
+    private var workerEpoch: UUID?
+    private var installationID: String
+
+    // Persistence
+    private let budgetURL: URL
+
+    init(
+        runtime: PythonRuntime,
+        bindAddress: String = "127.0.0.1",
+        port: Int = ProductIdentity.effectiveDefaultPort,
+        basePath: URL = URL(fileURLWithPath: SumirePaths.currentBasePath(), isDirectory: true)
+    ) {
+        self.runtime = runtime
+        self.bindAddress = bindAddress
+        self.port = port
+        self.basePath = basePath
+        self.logURL = SumirePaths.serverLogURL
+        self.resolver = PortConflictResolver(host: AppConfig.connectableHost(for: bindAddress), port: port)
+        self.budgetURL = SumirePaths.stateDir.appendingPathComponent("restart_budget.json")
+        self.installationID = Self.loadOrCreateInstallationID()
+        loadRestartBudget()
+    }
+
+    // MARK: - Public surface
+
+    var isRunning: Bool {
+        if case .running = state { return true }
+        if case .unresponsive = state { return true }
+        return process?.isRunning == true
+    }
+
+    var pid: Int32? { process?.processIdentifier ?? adoptedPID }
+    var serverLogURL: URL { logURL }
+    var currentWorkerEpoch: UUID? { workerEpoch }
+    var currentInstallationID: String { installationID }
+
+    /// Adopt a sumire worker that is already running on the configured port.
+    /// Returns false when the reported PID is missing or no longer alive.
+    @discardableResult
+    func adoptExternal(_ conflict: PortConflict) -> Bool {
+        guard let externalPID = conflict.pid, kill(externalPID, 0) == 0 else { return false }
+        adoptedPID = externalPID
+        update(.running(pid: externalPID))
+        return true
+    }
+
+    // MARK: - Reconfigure (only while stopped)
+
+    enum ReconfigureError: Error { case serverIsLive }
+    func reconfigure(bindAddress: String? = nil, port: Int? = nil, basePath: URL? = nil) throws {
+        switch state {
+        case .running, .starting, .stopping, .unresponsive, .blocked:
+            throw ReconfigureError.serverIsLive
+        case .stopped, .failed:
+            break
+        }
+        if let bindAddress { self.bindAddress = bindAddress }
+        if let port { self.port = port }
+        if let basePath { self.basePath = basePath }
+        self.resolver = PortConflictResolver(host: host, port: self.port)
+    }
+
+    // MARK: - Start
+
+    @discardableResult
+    func start() throws -> StartResult {
+        switch state {
+        case .running, .starting, .unresponsive:
+            return .alreadyRunning
+        default:
+            break
+        }
+
+        if !restartBudget.canRestart(), case .failed = state {
+            update(.blocked(reasons: ["restart_budget_exhausted"]))
+            throw StartError.spawnFailed("Restart budget exhausted (3/10min, 6/24h). Manual retry required.")
+        }
+
+        let saved = try AppConfig.readSettings(basePath: basePath.path)
+        let env = ProcessInfo.processInfo.environment
+        let nextHost = savedBindAddress(saved)
+        let nextPort = env["SUMIRE_PORT"].flatMap(Int.init) ?? saved.port ?? port
+        guard (1...65535).contains(nextPort) else {
+            throw StartError.invalidPort
+        }
+        try reconfigure(bindAddress: nextHost, port: nextPort)
+
+        if resolver.isPortInUseSync() {
+            let conflict = resolver.conflictSync()
+            update(.failed(message: "Port \(port) in use" + (conflict.isSumire ? " (sumire server already running)" : "")))
+            postPortConflict(conflict)
+            return .portConflict(conflict)
+        }
+
+        try doStart()
+        return .started
+    }
+
+    private func savedBindAddress(_ saved: AppConfig.ServerSettingsSlice) -> String {
+        ProcessInfo.processInfo.environment["SUMIRE_HOST"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? saved.bindAddress ?? bindAddress
+    }
+
+    // MARK: - Stop
+
+    func stop(timeout: TimeInterval? = nil) async {
+        guard isRunning || state == .starting else { return }
+
+        update(.stopping)
+        expectingExit = true
+        cancelHealthLoop()
+        closeIPC()
+
+        let timeout = timeout ?? stopGraceSeconds
+        if let proc = process, proc.isRunning {
+            kill(proc.processIdentifier, SIGTERM)
+
+            let deadline = Date().addingTimeInterval(timeout)
+            while proc.isRunning && Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if proc.isRunning {
+                kill(proc.processIdentifier, SIGKILL)
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+        } else if let externalPID = adoptedPID {
+            _ = await resolver.killExternal(externalPID, timeout: timeout)
+        }
+
+        if state != .stopped { update(.stopped) }
+        expectingExit = false
+        process = nil
+        adoptedPID = nil
+        lastAuxiliaryHealthyAt = nil
+        closeLog()
+    }
+
+    // MARK: - Force Restart
+
+    @discardableResult
+    func forceRestart() async throws -> StartResult {
+        expectingExit = true
+        cancelHealthLoop()
+        closeIPC()
+        if let proc = process, proc.isRunning {
+            kill(proc.processIdentifier, SIGKILL)
+            let deadline = Date().addingTimeInterval(2)
+            while proc.isRunning && Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        } else if let externalPID = adoptedPID {
+            _ = await resolver.killExternal(externalPID, timeout: 2)
+        }
+        process = nil
+        adoptedPID = nil
+        closeLog()
+        restartBudget.reset()
+        consecutiveFailures = 0
+        lastAuxiliaryHealthyAt = nil
+        expectingExit = false
+        update(.stopped)
+        return try start()
+    }
+
+    // MARK: - Synchronous reap (for signal handlers)
+
+    func reapSync(timeout: TimeInterval = 8) {
+        guard let proc = process, proc.isRunning else { return }
+        let pid = proc.processIdentifier
+        kill(pid, SIGTERM)
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, kill(pid, 0) == 0 {
+            usleep(100_000)
+        }
+        if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+    }
+
+    // MARK: - Auxiliary health (from IPC /stats)
+
+    @MainActor
+    func recordAuxiliaryHealthSuccess(at date: Date = Date()) {
+        let livePID: Int32?
+        if let process, process.isRunning {
+            livePID = process.processIdentifier
+        } else if let externalPID = adoptedPID, kill(externalPID, 0) == 0 {
+            livePID = externalPID
+        } else {
+            livePID = nil
+        }
+        guard let livePID else { return }
+        lastAuxiliaryHealthyAt = date
+        restartBudget.recordRestart(at: date)
+        consecutiveFailures = 0
+        switch state {
+        case .starting, .unresponsive:
+            update(.running(pid: livePID))
+        default:
+            break
+        }
+    }
+
+    // MARK: - Internal — spawn
+
+    private func doStart() throws {
+        try ensureDir(basePath)
+        try ensureDir(logURL.deletingLastPathComponent())
+        consecutiveFailures = 0
+        lastAuxiliaryHealthyAt = nil
+
+        if !FileManager.default.fileExists(atPath: logURL.path) {
+            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        }
+        let handle = try FileHandle(forWritingTo: logURL)
+        try handle.seekToEnd()
+        logHandle = handle
+
+        // Create socketpair for IPC
+        var sockets: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets) == 0 else {
+            throw StartError.ipcSetupFailed("socketpair failed: \(String(cString: strerror(errno)))")
+        }
+        ipcSocket = sockets[0]  // Parent end
+        let workerSocket = sockets[1]  // Worker end
+
+        // Make parent socket non-blocking
+        let flags = fcntl(ipcSocket, F_GETFL, 0)
+        fcntl(ipcSocket, F_SETFL, flags | O_NONBLOCK)
+
+        let proc = Process()
+        proc.executableURL = runtime.executable
+        proc.arguments = makeArguments()
+        proc.currentDirectoryURL = URL(fileURLWithPath: SumirePaths.runtimeDir.path, isDirectory: true)
+        var environment = runtime.makeEnvironment(
+            ipcFD: workerSocket,
+            configPath: SumirePaths.configDir.appendingPathComponent("current.json").path,
+            installationID: installationID,
+            rootPath: SumirePaths.applicationSupportRoot.path,
+            cwd: SumirePaths.runtimeDir.path
+        )
+        environment["SUMIRE_STARTUP_NOTICE_PATH"] = SumirePaths.startupNoticeURL.path
+        proc.environment = environment
+        proc.standardOutput = handle
+        proc.standardError = handle
+        proc.terminationHandler = { [weak self] term in
+            DispatchQueue.main.async {
+                self?.handleProcessExit(code: term.terminationStatus, pid: term.processIdentifier)
+            }
+        }
+
+        workerEpoch = UUID()
+        update(.starting)
+        do {
+            try proc.run()
+        } catch {
+            closeIPC()
+            closeLog()
+            update(.failed(message: "spawn failed: \(error.localizedDescription)"))
+            throw StartError.spawnFailed(error.localizedDescription)
+        }
+        process = proc
+        startHealthCheckLoop()
+        startIPCReader()
+    }
+
+    private func makeArguments() -> [String] {
+        let env = ProcessInfo.processInfo.environment
+        if let dev = env["SUMIRE_DEV_WORKER_SCRIPT"], !dev.isEmpty {
+            return [dev, "--host", bindAddress, "--port", String(port)]
+        }
+        return [
+            "-I", "-B", "-m", "sumire.runtime.bootstrap",
+        ]
+    }
+
+    // MARK: - IPC
+
+    private func startIPCReader() {
+        Task.detached { [weak self] in
+            guard let self else { return }
+            var buffer = Data()
+            let expectedEpoch = self.workerEpoch
+            while true {
+                guard self.workerEpoch == expectedEpoch else { break }
+                var chunk = Data(count: 4096)
+                let bytesRead = chunk.withUnsafeMutableBytes { ptr in
+                    read(self.ipcSocket, ptr.baseAddress!, ptr.count)
+                }
+                if bytesRead <= 0 { break }
+                chunk.count = bytesRead
+                buffer.append(chunk)
+                while buffer.count >= 4 {
+                    let length = buffer.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self).bigEndian }
+                    guard length <= 256 * 1024 else { break } // Max 256 KiB
+                    guard buffer.count >= 4 + Int(length) else { break }
+                    let messageData = buffer.subdata(in: 4..<4+Int(length))
+                    buffer.removeFirst(4 + Int(length))
+                    self.handleIPCMessage(messageData)
+                }
+            }
+            await MainActor.run { self.closeIPC() }
+        }
+    }
+
+    private func handleIPCMessage(_ data: Data) {
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let type = json["type"] as? String {
+                switch type {
+                case "runtime.ready":
+                    NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
+                case "runtime.status":
+                    Task { @MainActor in self.recordAuxiliaryHealthSuccess() }
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    func sendIPCMessage(_ dict: [String: Any]) {
+        guard ipcSocket >= 0 else { return }
+        guard let data = try? JSONSerialization.data(withJSONObject: dict) else { return }
+        var length = UInt32(data.count).bigEndian
+        var buffer = Data()
+        buffer.append(Data(bytes: &length, count: 4))
+        buffer.append(data)
+        _ = buffer.withUnsafeBytes { write(ipcSocket, $0.baseAddress!, buffer.count) }
+    }
+
+    private func closeIPC() {
+        if ipcSocket >= 0 {
+            close(ipcSocket)
+            ipcSocket = -1
+        }
+    }
+
+    // MARK: - Process exit handling
+
+    private func handleProcessExit(code: Int32, pid: Int32) {
+        cancelHealthLoop()
+        lastAuxiliaryHealthyAt = nil
+        let wasExpectingExit = expectingExit
+        expectingExit = false
+        process = nil
+        closeIPC()
+        closeLog()
+
+        if wasExpectingExit {
+            update(.stopped)
+            return
+        }
+
+        switch state {
+        case .starting:
+            tryAutoRestart(reason: "Worker exited with code \(code) during startup")
+        case .running, .unresponsive:
+            tryAutoRestart(reason: "Worker exited with code \(code)")
+        default:
+            update(.stopped)
+        }
+    }
+
+    private func tryAutoRestart(reason: String) {
+        guard restartBudget.canRestart() else {
+            update(.blocked(reasons: ["restart_budget_exhausted", "last_reason: \(reason)"]))
+            saveRestartBudget()
+            return
+        }
+
+        let attempt = restartBudget.shortTermCount + 1
+        let backoff = restartBudget.nextBackoff(attempt: attempt)
+
+        NSLog("sumire: auto-restart \(attempt)/\(restartBudget.shortTermMax) in \(Int(backoff))s — \(reason)")
+        update(.starting)
+
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(backoff))
+            guard let self else { return }
+            guard case .starting = self.state else { return }
+            self.update(.stopped)
+            do {
+                try self.start()
+                self.restartBudget.recordRestart()
+                self.saveRestartBudget()
+            } catch {
+                self.update(.failed(message: "Auto-restart failed: \(error)"))
+            }
+        }
+    }
+
+    // MARK: - Health check loop
+
+    private func startHealthCheckLoop() {
+        cancelHealthLoop()
+        healthTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.tickHealth()
+                try? await Task.sleep(for: .seconds(self.healthCheckInterval))
+            }
+        }
+    }
+
+    private func cancelHealthLoop() {
+        healthTask?.cancel()
+        healthTask = nil
+    }
+
+    @MainActor
+    private func tickHealth() async {
+        switch state {
+        case .starting, .running, .unresponsive:
+            break
+        default:
+            return
+        }
+
+        _ = consumeStartupNotice()
+
+        let probedProcess = process
+        let probedAdoptedPID = adoptedPID
+        let activePID: Int32
+        if let probedProcess {
+            guard probedProcess.isRunning else { return }
+            activePID = probedProcess.processIdentifier
+        } else if let probedAdoptedPID {
+            guard kill(probedAdoptedPID, 0) == 0 else {
+                adoptedPID = nil
+                cancelHealthLoop()
+                update(.stopped)
+                return
+            }
+            activePID = probedAdoptedPID
+        } else {
+            return
+        }
+
+        let ipcHealthy = ipcSocket >= 0
+        let httpHealthy = await resolver.probeHealth()
+
+        let probeOK = ipcHealthy || httpHealthy.ok
+        let now = Date()
+
+        switch state {
+        case .starting:
+            if probeOK || hasRecentAuxiliaryHealth(now: now) {
+                markHealthy(pid: activePID, at: now)
+            } else {
+                logHealthProbeFailure(httpHealthy, failures: consecutiveFailures)
+            }
+        case .running(let pid), .unresponsive(let pid):
+            if probeOK {
+                markHealthy(pid: pid, at: now)
+            } else if hasRecentAuxiliaryHealth(now: now) {
+                logHealthProbeFailure(httpHealthy, failures: consecutiveFailures, suppressed: true)
+                markHealthy(pid: pid, at: now)
+            } else {
+                consecutiveFailures += 1
+                logHealthProbeFailure(httpHealthy, failures: consecutiveFailures)
+                if consecutiveFailures >= maxHealthFailures, case .running = state {
+                    update(.unresponsive(pid: pid))
+                }
+            }
+        default:
+            return
+        }
+    }
+
+    @MainActor
+    private func markHealthy(pid: Int32, at date: Date) {
+        consecutiveFailures = 0
+        switch state {
+        case .starting, .unresponsive:
+            update(.running(pid: pid))
+        default:
+            break
+        }
+    }
+
+    private func hasRecentAuxiliaryHealth(now: Date) -> Bool {
+        guard let lastAuxiliaryHealthyAt else { return false }
+        return now.timeIntervalSince(lastAuxiliaryHealthyAt) <= auxiliaryHealthFreshness
+    }
+
+    private func logHealthProbeFailure(_ result: HealthProbeResult, failures: Int, suppressed: Bool = false) {
+        let status = result.statusCode.map(String.init) ?? "none"
+        let error = result.errorDescription ?? "none"
+        NSLog("sumire: health probe failed url=\(result.url) latency_ms=\(result.latencyMs) status=\(status) error=\(error) failures=\(failures) suppressed=\(suppressed)")
+    }
+
+    // MARK: - Startup notice
+
+    func prepareStartupNotice() -> URL {
+        SumirePaths.startupNoticeURL
+    }
+
+    @MainActor
+    func consumeStartupNotice() -> String? {
+        let url = SumirePaths.startupNoticeURL
+        guard let message = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        try? FileManager.default.removeItem(at: url)
+        if let saved = try? AppConfig.readSettings(basePath: basePath.path) {
+            bindAddress = savedBindAddress(saved)
+        }
+        resolver = PortConflictResolver(host: host, port: port)
+        NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
+        return message
+    }
+
+    // MARK: - Restart budget persistence
+
+    private func loadRestartBudget() {
+        guard FileManager.default.fileExists(atPath: budgetURL.path),
+              let data = try? Data(contentsOf: budgetURL),
+              let budget = try? JSONDecoder().decode(RestartBudget.self, from: data)
+        else { return }
+        restartBudget = budget
+    }
+
+    private func saveRestartBudget() {
+        try? FileManager.default.createDirectory(at: budgetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(restartBudget) {
+            try? data.write(to: budgetURL, options: [.atomic])
+        }
+    }
+
+    private static func loadOrCreateInstallationID() -> String {
+        let url = SumirePaths.stateDir.appendingPathComponent("installation_id")
+        if FileManager.default.fileExists(atPath: url.path),
+           let id = try? String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+           !id.isEmpty {
+            return id
+        }
+        let newID = UUID().uuidString
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? newID.write(to: url, atomically: true, encoding: .utf8)
+        return newID
+    }
+
+    // MARK: - Helpers
+
+    private func ensureDir(_ url: URL) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    private func closeLog() {
+        try? logHandle?.close()
+        logHandle = nil
+    }
+
+    private func update(_ next: State) {
+        guard state != next else { return }
+        state = next
+        let note = Self.stateDidChangeNotification
+        if Thread.isMainThread {
+            NotificationCenter.default.post(name: note, object: self)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                NotificationCenter.default.post(name: note, object: self)
+            }
+        }
+    }
+
+    private func postPortConflict(_ conflict: PortConflict) {
+        let note = Self.portConflictNotification
+        if Thread.isMainThread {
+            NotificationCenter.default.post(name: note, object: self, userInfo: ["conflict": conflict])
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                NotificationCenter.default.post(name: note, object: self, userInfo: ["conflict": conflict])
+            }
+        }
+    }
+}
+
+// MARK: - Health probe result
+
+struct HealthProbeResult: Sendable {
+    let ok: Bool
+    let url: URL
+    let latencyMs: Int
+    let statusCode: Int?
+    let errorDescription: String?
+}

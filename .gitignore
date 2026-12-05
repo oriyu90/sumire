@@ -133,3 +133,13 @@ tq_batch_memory.md
 .claude/
 issues.md
 clusterPlan.md
+
+# Swift Package Manager build artifacts
+.build/
+.swiftpm/
+Package.resolved
+
+# sumire app build outputs
+apps/sumire-mac/build/
+apps/sumire-mac/.build/
+apps/sumire-mac/dist/
