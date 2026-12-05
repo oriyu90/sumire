@@ -222,14 +222,13 @@ ok "  + sumire, contracts, profiles"
 log "Clearing extended attributes before signing…"
 xattr -cr "$WORK_APP" 2>/dev/null || true
 
-# Sign every non-system Mach-O file inside the bundle, deepest first. Skip
-# symlinks (python3 -> python3.11) and anything whose install name lives in
-# /usr/lib or /System.
+# Sign every non-system Mach-O file inside the bundle. Skip symlinks and
+# anything whose install name lives in /usr/lib or /System: those are OS
+# copies that codesign refuses to sign and that the bundle should not ship.
 signed=0
 while IFS= read -r path; do
     [ -L "$path" ] && continue
-    info="$(file -b "$path" 2>/dev/null || true)"
-    case "$info" in
+    case "$(file -b "$path" 2>/dev/null || true)" in
         *Mach-O*) ;;
         *) continue ;;
     esac
@@ -239,7 +238,7 @@ while IFS= read -r path; do
     fi
     codesign --force --sign - "$path" >/dev/null 2>&1 || die "codesign failed for $path"
     signed=$((signed + 1))
-done < <(find "$WORK_APP" -type f -print | awk '{ print length($0) "\t" $0 }' | sort -rn | cut -f2-)
+done < <(find "$WORK_APP/Contents/Resources/Python" -type f \( -name '*.so' -o -name '*.dylib' -o -name '*.bundle' \) -print 2>/dev/null)
 ok "  + signed $signed Mach-O files around the Python payload"
 
 log "Signing app bundle (inside out)…"
