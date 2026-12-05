@@ -178,11 +178,19 @@ fi
 if [ "$SKIP_PYTHON" -eq 1 ]; then
     warn "Python embed skipped (SUMIRE_BUILD_SKIP_PYTHON or --bare). The worker cannot spawn."
 else
-    DONOR_APP="${SUMIRE_DONOR_APP:-/Applications/oMLX.app}"
-    DONOR_PYTHON="$DONOR_APP/Contents/Resources/Python"
-    [ -d "$DONOR_PYTHON" ] || die "Donor Python payload not found: $DONOR_PYTHON"
+    DONOR_APP="${SUMIRE_DONOR_APP:-}"
+    EXPORT_PYTHON="$REPO_ROOT/packaging/_export"
+    if [ -n "$DONOR_APP" ]; then
+        [ -d "$DONOR_APP/Contents/Resources/Python" ] || die "Python donor not found: $DONOR_APP"
+        DONOR_PYTHON="$DONOR_APP/Contents/Resources/Python"
+    elif [ -d "$EXPORT_PYTHON/cpython-3.11" ]; then
+        warn "Using an ad-hoc assembled Python layer from packaging/_export."
+        DONOR_PYTHON="$EXPORT_PYTHON"
+    else
+        die "No sumire-owned Python layer at $EXPORT_PYTHON and no SUMIRE_DONOR_APP. Run packaging/build.py --venvstacks-only first."
+    fi
 
-    log "Copying Python donor layers from $DONOR_APP…"
+    log "Embedding Python layers from $DONOR_PYTHON…"
     rm -rf "$PYTHON_DIR/cpython-3.11" "$PYTHON_DIR/framework-mlx-base"
     cp -c "$DONOR_PYTHON/cpython-3.11" "$PYTHON_DIR/cpython-3.11" \
         || cp -R "$DONOR_PYTHON/cpython-3.11" "$PYTHON_DIR/cpython-3.11"
@@ -190,13 +198,6 @@ else
     cp -c "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base" \
         || cp -R "$DONOR_PYTHON/framework-mlx-base" "$PYTHON_DIR/framework-mlx-base"
     ok "  + framework-mlx-base"
-
-    if [ -d "$DONOR_PYTHON/__venvstacks__" ]; then
-        rm -rf "$PYTHON_DIR/__venvstacks__"
-        cp -c "$DONOR_PYTHON/__venvstacks__" "$PYTHON_DIR/__venvstacks__" \
-            || cp -R "$DONOR_PYTHON/__venvstacks__" "$PYTHON_DIR/__venvstacks__"
-        ok "  + __venvstacks__"
-    fi
 fi
 
 # --- sumire Python package --------------------------------------------------
