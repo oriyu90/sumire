@@ -220,7 +220,9 @@ ok "  + sumire, contracts, profiles"
 # --- Sign -------------------------------------------------------------------
 
 log "Clearing extended attributes before signing…"
-xattr -cr "$WORK_APP" 2>/dev/null || true
+while IFS= read -r -d '' f; do
+    xattr -c "$f" 2>/dev/null || true
+done < <(find "$WORK_APP" -print0)
 
 # venv consoles point their pythonX.Y symlink at the uv-managed host runtime.
 # Point it at the embedded runtime so the bundle has no external symlink.
@@ -273,7 +275,9 @@ if [ -e "$STAGED_APP" ]; then
     rm -rf "$OLD_APP" 2>/dev/null || true
 fi
 ditto "$WORK_APP" "$STAGED_APP"
-xattr -cr "$STAGED_APP" 2>/dev/null || true
+while IFS= read -r -d '' f; do
+    xattr -c "$f" 2>/dev/null || true
+done < <(find "$STAGED_APP" -print0)
 
 # --- Done -------------------------------------------------------------------
 
