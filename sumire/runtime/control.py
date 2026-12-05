@@ -35,6 +35,7 @@ class IpcFrame:
     operation_id: Optional[str] = None
     phase: Optional[str] = None
     progress: Optional[Dict[str, Any]] = None
+    variant: Optional[str] = None
 
 
 class ControlProtocol:

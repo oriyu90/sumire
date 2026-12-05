@@ -45,6 +45,7 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             "required_files": ["config.json", "model.safetensors.index.json"],
             "hash_source": "hf_hub"
         }''')
+        (self.root / "Models" / "oq4e" / "b1d7aca0dc5f401bf07da858244b37766b6a3d4d").mkdir(parents=True)
         (self.root / "contracts").mkdir(parents=True)
         (self.root / "contracts" / "config.schema.json").write_text('''{
             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -74,6 +75,12 @@ class TestBootstrapRoundtrip(unittest.TestCase):
         data = json.dumps(frame, separators=(",", ":")).encode("utf-8")
         length = struct.pack(">I", len(data))
         sock.sendall(length + data)
+
+    def _recv_response(self, sock: socket.socket, request_id: str) -> dict:
+        while True:
+            frame = self._recv_frame(sock)
+            if frame is None or frame.get("kind") == "response":
+                return frame
 
     def _recv_frame(self, sock: socket.socket) -> dict:
         length_bytes = sock.recv(4)
@@ -295,10 +302,9 @@ class TestBootstrapRoundtrip(unittest.TestCase):
                 "params": {"variant": "oq4e"},
             }
             self._send_frame(sock2, request)
-            response = self._recv_frame(sock2)
+            response = self._recv_response(sock2, "req-engine-prepare")
             self.assertIsNotNone(response)
             self.assertEqual(response.get("id"), "req-engine-prepare")
-            # Should return operation_id (now implemented)
             self.assertTrue(response.get("ok"))
             self.assertIn("operation_id", response.get("result", {}))
 
@@ -311,10 +317,9 @@ class TestBootstrapRoundtrip(unittest.TestCase):
                 "params": {},
             }
             self._send_frame(sock2, request)
-            response = self._recv_frame(sock2)
+            response = self._recv_response(sock2, "req-engine-unload")
             self.assertIsNotNone(response)
             self.assertEqual(response.get("id"), "req-engine-unload")
-            # Should return ok (now implemented)
             self.assertTrue(response.get("ok"))
 
         finally:
