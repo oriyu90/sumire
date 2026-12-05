@@ -16,6 +16,7 @@ from .control import ControlProtocol, CONTROL_PROTOCOL_VERSION, MAX_FRAME_BYTES,
 from .observability import BoundedQueue, BoundedHandler, setup_observability
 from .profiles import ProfileRegistry, ProfileStatus
 from .config_adapter import ConfigAdapter, RuntimeConfig, DEFAULT_CONFIG
+from .engine import EngineManager
 
 
 BUILD_INFO = "sumire-runtime-0.1.0"
@@ -35,7 +36,14 @@ def _not_implemented(method: str) -> Dict[str, Any]:
     return {"error": create_error_response("NOT_IMPLEMENTED", "method_not_implemented", {"method": method})}
 
 
-def _make_handlers(paths: SumirePaths, profiles: ProfileRegistry, config_adapter: ConfigAdapter, control: ControlProtocol) -> Dict[str, Any]:
+def _make_handlers(
+    paths: SumirePaths,
+    profiles: ProfileRegistry,
+    config_adapter: ConfigAdapter,
+    control: ControlProtocol,
+    runtime_config: RuntimeConfig,
+    engine_manager: EngineManager,
+) -> Dict[str, Any]:
     def runtime_hello(params: Dict[str, Any]) -> Dict[str, Any]:
         _state["state"] = "idle_unloaded"
         return {
@@ -50,14 +58,15 @@ def _make_handlers(paths: SumirePaths, profiles: ProfileRegistry, config_adapter
         }
 
     def runtime_status(params: Dict[str, Any]) -> Dict[str, Any]:
+        engine_status = engine_manager.get_status()
         return {
             "state": _state["state"],
             "effective": _state["effective_config"] or {},
-            "active": _state["active_model_variant"],
+            "active": engine_status.get("variant"),
             "waiting": 0,
             "ram": _state["ram_bytes"],
-            "model_variant": _state["active_model_variant"],
-            "mtp_effective": _state["mtp_effective"],
+            "model_variant": engine_status.get("variant"),
+            "mtp_effective": engine_status.get("mtp", "off"),
         }
 
     def config_prepare(params: Dict[str, Any]) -> Dict[str, Any]:
@@ -70,6 +79,8 @@ def _make_handlers(paths: SumirePaths, profiles: ProfileRegistry, config_adapter
         result = config_adapter.apply(candidate_revision)
         if "error" not in result:
             _state["effective_config"] = result.get("effective", {})
+            # Update runtime config in engine manager
+            engine_manager.runtime_config = runtime_config
         return result
 
     def config_abort(params: Dict[str, Any]) -> Dict[str, Any]:
@@ -79,14 +90,18 @@ def _make_handlers(paths: SumirePaths, profiles: ProfileRegistry, config_adapter
     def worker_shutdown(params: Dict[str, Any]) -> Dict[str, Any]:
         mode = params.get("mode", "drain")
         _state["state"] = "stopped"
+        engine_manager.shutdown()
         control.shutdown()
         return {"ok": True}
 
     def engine_prepare(params: Dict[str, Any]) -> Dict[str, Any]:
-        return _not_implemented("engine.prepare")
+        variant = params.get("variant")
+        if not variant:
+            return {"error": create_error_response("INVALID_REQUEST", "missing_variant", {})}
+        return engine_manager.prepare(variant)
 
     def engine_unload(params: Dict[str, Any]) -> Dict[str, Any]:
-        return _not_implemented("engine.unload")
+        return engine_manager.unload()
 
     def model_import(params: Dict[str, Any]) -> Dict[str, Any]:
         return _not_implemented("model.import")
@@ -139,15 +154,21 @@ def main() -> int:
 
     control = ControlProtocol(ipc_fd, paths, BUILD_INFO)
 
-    handlers = _make_handlers(paths, profiles, config_adapter, control)
-    for method, handler in handlers.items():
-        control.register_handler(method, handler)
-
+    # Load initial config (use DEFAULT_CONFIG if file is missing or invalid)
     try:
         cfg = config_adapter.load_and_validate(paths.config_path)
         _state["effective_config"] = cfg.to_dict()
+        runtime_config = cfg
     except Exception:
-        _state["effective_config"] = {}
+        _state["effective_config"] = DEFAULT_CONFIG.to_dict()
+        runtime_config = DEFAULT_CONFIG
+
+    # Create engine manager with loaded config
+    engine_manager = EngineManager(paths, profiles, config_adapter, control, runtime_config)
+
+    handlers = _make_handlers(paths, profiles, config_adapter, control, runtime_config, engine_manager)
+    for method, handler in handlers.items():
+        control.register_handler(method, handler)
 
     control.run()
     return 0

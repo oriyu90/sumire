@@ -270,7 +270,8 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             time.sleep(0.5)
             self._recv_frame(sock2)
 
-            for method in ["engine.prepare", "engine.unload", "model.import", "model.verify", "cache.clear", "diagnostics.start", "diagnostics.stop"]:
+            # Methods still NOT_IMPLEMENTED
+            for method in ["model.import", "model.verify", "cache.clear", "diagnostics.start", "diagnostics.stop"]:
                 request = {
                     "protocol_version": 1,
                     "kind": "request",
@@ -284,6 +285,37 @@ class TestBootstrapRoundtrip(unittest.TestCase):
                 self.assertEqual(response.get("id"), f"req-{method.replace('.', '-')}")
                 self.assertFalse(response.get("ok"))
                 self.assertEqual(response.get("error", {}).get("code"), "NOT_IMPLEMENTED")
+
+            # engine.prepare - now implemented (requires variant parameter)
+            request = {
+                "protocol_version": 1,
+                "kind": "request",
+                "id": "req-engine-prepare",
+                "method": "engine.prepare",
+                "params": {"variant": "oq4e"},
+            }
+            self._send_frame(sock2, request)
+            response = self._recv_frame(sock2)
+            self.assertIsNotNone(response)
+            self.assertEqual(response.get("id"), "req-engine-prepare")
+            # Should return operation_id (now implemented)
+            self.assertTrue(response.get("ok"))
+            self.assertIn("operation_id", response.get("result", {}))
+
+            # engine.unload - now implemented
+            request = {
+                "protocol_version": 1,
+                "kind": "request",
+                "id": "req-engine-unload",
+                "method": "engine.unload",
+                "params": {},
+            }
+            self._send_frame(sock2, request)
+            response = self._recv_frame(sock2)
+            self.assertIsNotNone(response)
+            self.assertEqual(response.get("id"), "req-engine-unload")
+            # Should return ok (now implemented)
+            self.assertTrue(response.get("ok"))
 
         finally:
             proc.terminate()

@@ -9,6 +9,7 @@ from .profiles import ModelProfile, ProfileRegistry
 from .config_adapter import ConfigAdapter, DEFAULT_CONFIG, RuntimeConfig
 from .bootstrap import BootstrapError, main
 from .server import create_app, ServerManager, StubEngine
+from .engine import EngineManager, EngineState, EngineOperation
 
 __all__ = [
     "SumirePaths",
@@ -28,4 +29,7 @@ __all__ = [
     "create_app",
     "ServerManager",
     "StubEngine",
+    "EngineManager",
+    "EngineState",
+    "EngineOperation",
 ]
