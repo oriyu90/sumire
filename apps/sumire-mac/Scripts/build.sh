@@ -200,13 +200,18 @@ else
 fi
 
 # --- sumire Python package --------------------------------------------------
-# The worker imports sumire.runtime.bootstrap from Contents/Resources; contracts
-# and profiles are read from the same root so the bundle is self-contained.
 
 log "Embedding sumire package, contracts and profiles…"
 rm -rf "$RESOURCES_DIR/sumire" "$RESOURCES_DIR/contracts" "$RESOURCES_DIR/profiles"
 mkdir -p "$RESOURCES_DIR/sumire"
-( cd "$REPO_ROOT/sumire" && find . -name '*.py' -print0 | cpio -0pdm --quiet "$RESOURCES_DIR/sumire" )
+while IFS= read -r -d '' rel; do
+    rel="${rel#./}"
+    case "$rel" in
+        __pycache__/*|*/__pycache__/*|*.pyc|admin/*|eval/*|cluster/*|mcp/*) continue ;;
+    esac
+    mkdir -p "$RESOURCES_DIR/sumire/$(dirname "$rel")"
+    cp "$REPO_ROOT/sumire/$rel" "$RESOURCES_DIR/sumire/$rel"
+done < <(cd "$REPO_ROOT/sumire" && find . -name '*.py' -print0)
 cp -R "$REPO_ROOT/contracts" "$RESOURCES_DIR/contracts"
 cp -R "$REPO_ROOT/profiles" "$RESOURCES_DIR/profiles"
 ok "  + sumire, contracts, profiles"
