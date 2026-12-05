@@ -50,8 +50,13 @@ web:
 	cd apps/omlx-web && $(PYTHON) build_css.py && $(PYTHON) normalize_i18n.py
 
 # Build a runnable macOS app bundle with freshly compiled native custom kernels.
+# Build sumire.app (SwiftPM + ad-hoc signing). SUMIRE_BUILD_SKIP_PYTHON=1 for a bare shell.
 app:
-	apps/omlx-mac/Scripts/build.sh release --with-custom-kernel
+	apps/sumire-mac/Scripts/build.sh release
+
+# Build the DMG from the staged app.
+dmg:
+	apps/sumire-mac/Scripts/make-dmg.sh
 
 # Validate contract files against their schemas.
 contracts:
