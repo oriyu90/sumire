@@ -1,4 +1,17 @@
-# oMLX macOS app packaging
+# sumire macOS app packaging
+
+## sumire distribution
+
+On macOS arm64 with `uv` and Xcode installed, create a new runtime export, then stage the app from that export. No oMLX installation or model download is needed for the build.
+
+```bash
+bash packaging/build-runtime.sh "$PWD/packaging/_export"
+SUMIRE_PYTHON_EXPORT="$PWD/packaging/_export" make app
+```
+
+[`runtime-requirements.in`](runtime-requirements.in) lists the distribution dependency roots; [`runtime-requirements.lock`](runtime-requirements.lock) pins resolved versions and Git commits. The build pins CPython 3.11.15. This version lock is not a signed or hash-verified release manifest. Do not use an oMLX donor for sumire distribution. For alpha publication, see the [release checklist](../docs/release/checklist.md).
+
+## Legacy upstream packaging (development reference only)
 
 This directory builds the venvstacks Python layers that the Swift app embeds. The `.app` itself is built by [`apps/omlx-mac/Scripts/build.sh`](../apps/omlx-mac/Scripts/build.sh), which takes the `_export/` tree from here.
 
