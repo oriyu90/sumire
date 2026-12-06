@@ -1,12 +1,34 @@
 """
 Configuration adapter: schema validation and one-way mapping to narrow RuntimeConfig.
+
+Config candidate lifecycle (revision semantics):
+- ``_config_revision`` is the id of the newest config candidate. ``0`` means no
+  candidate has been prepared since adapter creation (or since the last
+  ``load_and_validate`` / ``abort``).
+- ``prepare(patch, expected_revision)`` accepts only
+  ``expected_revision == _config_revision``. It deep-merges the patch into a
+  copy of the current config dict (nested dicts merge key-by-key; lists and
+  scalars are replaced), validates the merged candidate against the config
+  schema and stores it together with the new candidate revision. Exactly one
+  candidate is pending at a time; preparing again from the same revision
+  replaces the pending candidate (latest wins).
+- ``apply(candidate_revision)`` accepts only the pending (newest) candidate.
+  On success it replaces ``_current_config`` with the candidate config and
+  records the previous effective config in ``_last_good_config`` - the restore
+  target if a later step needs to roll back. On mismatch or invalid candidate
+  it returns an error, leaves ``_current_config`` unchanged and keeps the
+  pending candidate so ``abort`` can discard it.
+- ``abort(candidate_revision)`` discards the pending (unapplied) candidate and
+  steps the revision back; ``_current_config`` and ``_last_good_config`` are
+  untouched. Aborting an applied or unknown revision is a lenient no-op that
+  still returns ``{"ok": True}``.
 """
 
+import copy
 import json
-import os
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Dict, Any, Optional
+from typing import Callable, Dict, Any, Optional, Tuple
 import jsonschema
 
 from .profiles import ProfileRegistry, ProfileStatus
@@ -96,6 +118,39 @@ class RuntimeConfig:
 
 DEFAULT_CONFIG = RuntimeConfig()
 
+# Sections whose consumers are bound at worker startup and cannot be updated
+# in-process: ServerManager binds api.port/api.bind (and workers=1) in the
+# uvicorn config when the listener starts, and the observability bounded queue
+# (logging.bounded_queue_size/bytes) is built in bootstrap and in create_app.
+# Changes to these sections are accepted and surfaced via ``restart_required``;
+# they take effect on the next worker start. The remaining sections are not
+# structurally restart-bound (see EngineManager._generate_chat, which reads
+# context_max_total_tokens per call).
+RESTART_REQUIRED_SECTIONS = ("api", "logging")
+
+
+@dataclass
+class _PendingCandidate:
+    revision: int
+    config: Dict[str, Any]
+    restart_sections: Tuple[str, ...]
+
+
+def _deep_merge(base: Dict[str, Any], patch: Dict[str, Any]) -> Dict[str, Any]:
+    """Recursively merge ``patch`` into a copy of ``base``.
+
+    Nested dicts are merged key-by-key; lists and scalars in ``patch`` replace
+    the base values. Neither input is mutated: untouched branches keep the
+    (already copied) base values and patched values are deep-copied.
+    """
+    merged = dict(base)
+    for key, value in patch.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
 
 class ConfigAdapter:
     def __init__(self, schema_path: Path, profiles_dir: Path):
@@ -105,21 +160,35 @@ class ConfigAdapter:
         self._config_revision = 0
         self._last_good_config: Optional[RuntimeConfig] = None
         self._current_config: RuntimeConfig = DEFAULT_CONFIG
+        self._pending_candidate: Optional[_PendingCandidate] = None
+
+    @property
+    def current_config(self) -> RuntimeConfig:
+        """The currently effective config object.
+
+        Consumers (bootstrap, EngineManager, ServerManager) should re-read this
+        after a successful ``apply`` instead of holding the pre-apply object.
+        """
+        return self._current_config
 
     def load_and_validate(self, config_path: Path) -> RuntimeConfig:
         if not config_path.exists():
             self._current_config = DEFAULT_CONFIG
-            return DEFAULT_CONFIG
+        else:
+            with open(config_path, "r", encoding="utf-8") as f:
+                config_data = json.load(f)
 
-        with open(config_path, "r", encoding="utf-8") as f:
-            config_data = json.load(f)
+            try:
+                jsonschema.validate(instance=config_data, schema=self._schema)
+            except jsonschema.ValidationError as e:
+                raise ValueError(f"CONFIG_INVALID: {e.message}")
 
-        try:
-            jsonschema.validate(instance=config_data, schema=self._schema)
-        except jsonschema.ValidationError as e:
-            raise ValueError(f"CONFIG_INVALID: {e.message}")
+            self._current_config = self._apply_to_settings(config_data)
 
-        self._current_config = self._apply_to_settings(config_data)
+        # A fresh load establishes a new baseline: any pending candidate is
+        # discarded and the revision sequence restarts at 0.
+        self._pending_candidate = None
+        self._config_revision = 0
         return self._current_config
 
     def _apply_to_settings(self, config_data: Dict[str, Any]) -> RuntimeConfig:
@@ -183,7 +252,9 @@ class ConfigAdapter:
         if expected_revision != self._config_revision:
             return {"error": create_error_response("CONFIG_INVALID", "revision_mismatch", {"expected": self._config_revision, "got": expected_revision})}
 
-        candidate = {**self._current_config.to_dict(), **patch}
+        if not isinstance(patch, dict):
+            return {"error": create_error_response("CONFIG_INVALID", "expected_object_patch", {})}
+        candidate = _deep_merge(copy.deepcopy(self._current_config.to_dict()), patch)
         try:
             jsonschema.validate(instance=candidate, schema=self._schema)
         except jsonschema.ValidationError as e:
@@ -191,7 +262,16 @@ class ConfigAdapter:
 
         self._config_revision += 1
         candidate_revision = self._config_revision
+        restart_sections = tuple(section for section in RESTART_REQUIRED_SECTIONS if section in patch)
         apply_mode = self._determine_apply_mode(patch)
+
+        # Store the candidate together with its revision; ``apply`` is the only
+        # path that turns it into the effective config.
+        self._pending_candidate = _PendingCandidate(
+            revision=candidate_revision,
+            config=candidate,
+            restart_sections=restart_sections,
+        )
 
         warnings = []
         for variant, mtp in candidate.get("generation", {}).get("mtp_by_variant", {}).items():
@@ -202,18 +282,52 @@ class ConfigAdapter:
         return {
             "candidate_revision": candidate_revision,
             "apply_mode": apply_mode,
+            "restart_required": list(restart_sections),
             "warnings": warnings,
         }
 
-    def apply(self, candidate_revision: int) -> Dict[str, Any]:
-        if candidate_revision != self._config_revision:
-            return {"error": create_error_response("CONFIG_INVALID", "candidate_revision_mismatch", {})}
+    def apply(self, candidate_revision: int, persist: Callable[[RuntimeConfig], None] | None = None) -> Dict[str, Any]:
+        pending = self._pending_candidate
+        if (
+            pending is None
+            or candidate_revision != self._config_revision
+            or pending.revision != candidate_revision
+        ):
+            return {"error": create_error_response("CONFIG_INVALID", "candidate_revision_mismatch", {"expected": self._config_revision, "got": candidate_revision})}
 
-        self._last_good_config = RuntimeConfig(**self._current_config.__dict__)
-        return {"applied_revision": candidate_revision, "effective": self._current_config.to_dict()}
+        try:
+            new_config = self._apply_to_settings(copy.deepcopy(pending.config))
+        except ValueError as e:
+            # Invalid candidate (e.g., MTP requested for a verified variant
+            # without MTP support): keep the current config and the last-good
+            # snapshot, and keep the pending candidate so abort() can discard
+            # it.
+            return {"error": create_error_response("CONFIG_INVALID", "validation_failed", {"message": str(e)})}
+
+        if persist is not None:
+            try:
+                persist(new_config)
+            except OSError:
+                return {"error": create_error_response("CONFIG_APPLY_FAILED", "write_failed", {})}
+        self._last_good_config = copy.deepcopy(self._current_config)
+        self._current_config = new_config
+        self._pending_candidate = None
+        return {
+            "applied_revision": candidate_revision,
+            "effective": new_config.to_dict(),
+            "restart_required": list(pending.restart_sections),
+        }
 
     def abort(self, candidate_revision: int) -> Dict[str, Any]:
-        if candidate_revision == self._config_revision:
+        pending = self._pending_candidate
+        if (
+            pending is not None
+            and candidate_revision == self._config_revision
+            and pending.revision == candidate_revision
+        ):
+            # Discard the pending candidate and step the revision back; the
+            # effective config is untouched.
+            self._pending_candidate = None
             self._config_revision -= 1
         return {"ok": True}
 
@@ -221,7 +335,7 @@ class ConfigAdapter:
         return self._current_config.to_dict()
 
     def _determine_apply_mode(self, patch: Dict[str, Any]) -> str:
-        if any(k in patch for k in ("api", "logging")):
+        if any(k in patch for k in RESTART_REQUIRED_SECTIONS):
             return "reload"
         return "immediate"
 

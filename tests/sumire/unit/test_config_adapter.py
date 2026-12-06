@@ -1,0 +1,387 @@
+"""
+Unit tests for sumire.runtime.config_adapter (ConfigAdapter prepare/apply/abort).
+
+Covers the R1-R5 requirements: candidate storage and apply reflection, deep
+merge of nested sections, revision mismatch, schema-violation and MTP
+conversion failures with fail-keep semantics, abort/revision semantics,
+restart_required flags for api/logging, empty-patch no-ops, DEFAULT_CONFIG
+isolation, and load_and_validate baseline reset.
+"""
+
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from sumire.runtime.config_adapter import (
+    ConfigAdapter,
+    RuntimeConfig,
+    DEFAULT_CONFIG,
+    RESTART_REQUIRED_SECTIONS,
+)
+
+
+PROFILE_VERIFIED_NO_MTP = {
+    "variant": "nomtp-verified",
+    "repo": "studio-rizi/fake-model",
+    "revision": "aaaa1111",
+    "status": "verified",
+    "bytes": 1024,
+    "architecture": "qwen4_moe",
+    "quantization": "oQ4e",
+    "mtp": False,
+    "context_limit": 32768,
+    "required_files": ["config.json"],
+    "hash_source": "hf_hub",
+}
+
+PROFILE_PENDING_MTP = {
+    "variant": "pend-mtp",
+    "repo": "studio-rizi/fake-model-2",
+    "revision": "bbbb2222",
+    "status": "pending_verification",
+    "bytes": 2048,
+    "architecture": "qwen4_moe",
+    "quantization": "oQ4e-mtp",
+    "mtp": True,
+    "context_limit": 32768,
+    "required_files": ["config.json"],
+    "hash_source": "hf_hub",
+}
+
+
+class TestConfigAdapter(unittest.TestCase):
+    def setUp(self):
+        self.repo_root = Path(__file__).resolve().parents[3]
+        self.schema_path = self.repo_root / "contracts" / "config.schema.json"
+        self.tmp_dir = Path(tempfile.mkdtemp())
+        self.profiles_dir = self.tmp_dir / "profiles" / "models"
+        self.profiles_dir.mkdir(parents=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+    def _adapter(self, *profiles):
+        """Build a ConfigAdapter against the real contract schema.
+
+        Profile JSON files are written first so ProfileRegistry picks them up
+        during __init__.
+        """
+        for profile in profiles:
+            (self.profiles_dir / f"{profile['variant']}.json").write_text(
+                json.dumps(profile), encoding="utf-8"
+            )
+        return ConfigAdapter(self.schema_path, self.profiles_dir)
+
+    # R1/R2: prepare stores the candidate; apply reflects the values.
+
+    def test_persistence_failure_keeps_effective_configuration(self):
+        adapter = self._adapter()
+        revision = adapter.prepare({"generation": {"max_tokens": 8}}, 0)["candidate_revision"]
+
+        def fail(_):
+            raise OSError("simulated write error")
+
+        self.assertEqual(adapter.apply(revision, persist=fail)["error"]["code"], "CONFIG_APPLY_FAILED")
+        self.assertEqual(adapter.current_config.generation_max_tokens, 4096)
+        self.assertEqual(adapter.apply(revision)["effective"]["generation"]["max_tokens"], 8)
+
+    def test_prepare_stores_candidate_and_apply_reflects_values(self):
+        adapter = self._adapter()
+        before = adapter.current_config.to_dict()
+
+        prepared = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        self.assertEqual(prepared["candidate_revision"], 1)
+        self.assertEqual(prepared["apply_mode"], "immediate")
+        self.assertEqual(prepared["warnings"], [])
+        # prepare alone must not change the effective config.
+        self.assertEqual(adapter.current_config.to_dict(), before)
+
+        applied = adapter.apply(1)
+        self.assertEqual(applied["applied_revision"], 1)
+        self.assertEqual(applied["effective"]["generation"]["max_tokens"], 8192)
+        # Sibling keys survive the one-key patch (deep merge).
+        self.assertEqual(applied["effective"]["generation"]["temperature"], 0.7)
+        # The effective config object really changed.
+        self.assertEqual(adapter.current_config.generation_max_tokens, 8192)
+        self.assertEqual(adapter._config_revision, 1)
+        self.assertIsNone(adapter._pending_candidate)
+
+    def test_apply_rejects_stale_candidate_latest_wins(self):
+        adapter = self._adapter()
+        adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        second = adapter.prepare({"generation": {"max_tokens": 16384}}, expected_revision=1)
+        self.assertEqual(second["candidate_revision"], 2)
+
+        stale = adapter.apply(1)
+        self.assertIn("error", stale)
+        self.assertEqual(stale["error"]["code"], "CONFIG_INVALID")
+        self.assertEqual(stale["error"]["message_key"], "candidate_revision_mismatch")
+        # Fail keeps the current config.
+        self.assertEqual(adapter.current_config.generation_max_tokens, 4096)
+
+        latest = adapter.apply(2)
+        self.assertEqual(latest["applied_revision"], 2)
+        self.assertEqual(latest["effective"]["generation"]["max_tokens"], 16384)
+
+    def test_prepare_revision_mismatch(self):
+        adapter = self._adapter()
+        result = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=7)
+        self.assertEqual(result["error"]["code"], "CONFIG_INVALID")
+        self.assertEqual(result["error"]["message_key"], "revision_mismatch")
+        self.assertEqual(result["error"]["params"], {"expected": 0, "got": 7})
+        self.assertIsNone(adapter._pending_candidate)
+        self.assertEqual(adapter._config_revision, 0)
+
+    def test_deep_merge_preserves_sibling_keys_and_replaces_lists(self):
+        adapter = self._adapter()
+        # Baseline with sibling state inside generation.
+        first = adapter.prepare(
+            {
+                "generation": {
+                    "stop_sequences": ["<old>"],
+                    "mtp_by_variant": {"alpha": "off"},
+                }
+            },
+            expected_revision=0,
+        )
+        adapter.apply(first["candidate_revision"])
+
+        patch = {
+            "generation": {
+                "max_tokens": 8192,
+                "mtp_by_variant": {"beta": "on"},
+                "stop_sequences": ["<new>"],
+            }
+        }
+        patch_copy = json.loads(json.dumps(patch))
+        second = adapter.prepare(patch, expected_revision=1)
+        # The caller's patch must not be mutated.
+        self.assertEqual(patch, patch_copy)
+
+        applied = adapter.apply(second["candidate_revision"])
+        gen = applied["effective"]["generation"]
+        self.assertEqual(gen["max_tokens"], 8192)
+        # Untouched scalars survive.
+        self.assertEqual(gen["temperature"], 0.7)
+        self.assertEqual(gen["top_k"], 50)
+        # Nested dict merges key-by-key.
+        self.assertEqual(gen["mtp_by_variant"], {"alpha": "off", "beta": "on"})
+        # Lists are replaced, not concatenated.
+        self.assertEqual(gen["stop_sequences"], ["<new>"])
+        # Other sections keep their values.
+        self.assertEqual(applied["effective"]["context"]["system_prompt_reserved"], 4096)
+        self.assertEqual(applied["effective"]["admission"]["max_active_requests"], 1)
+
+    def test_schema_violation_rejected_without_storing_candidate(self):
+        adapter = self._adapter()
+        bad = adapter.prepare({"generation": {"max_tokens": 99999}}, expected_revision=0)
+        self.assertEqual(bad["error"]["code"], "CONFIG_INVALID")
+        self.assertEqual(bad["error"]["message_key"], "validation_failed")
+        self.assertIsNone(adapter._pending_candidate)
+
+        unknown = adapter.prepare({"bogus_section": {}}, expected_revision=0)
+        self.assertEqual(unknown["error"]["message_key"], "validation_failed")
+
+        # The revision did not advance; a valid prepare still works from 0.
+        good = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        self.assertEqual(good["candidate_revision"], 1)
+
+    # R2: apply-time conversion failure keeps current and last-good (fail-keep).
+
+    def test_apply_mtp_failure_keeps_current_and_pending_candidate(self):
+        adapter = self._adapter(PROFILE_VERIFIED_NO_MTP)
+        prepared = adapter.prepare({"generation": {"mtp_by_variant": {"nomtp-verified": "on"}}}, expected_revision=0)
+        self.assertEqual(prepared["candidate_revision"], 1)
+
+        applied = adapter.apply(1)
+        self.assertIn("error", applied)
+        self.assertEqual(applied["error"]["code"], "CONFIG_INVALID")
+        self.assertEqual(applied["error"]["message_key"], "validation_failed")
+        self.assertIn("does not support MTP", applied["error"]["params"]["message"])
+        # Fail keeps: current unchanged, no last-good snapshot yet.
+        self.assertEqual(adapter.current_config.generation_mtp_by_variant, {})
+        self.assertIsNone(adapter._last_good_config)
+        # The pending candidate is kept so abort() can discard it.
+        self.assertIsNotNone(adapter._pending_candidate)
+
+        aborted = adapter.abort(1)
+        self.assertEqual(aborted, {"ok": True})
+        self.assertIsNone(adapter._pending_candidate)
+
+        # Revision stepped back: prepare from 0 succeeds again.
+        again = adapter.prepare({"generation": {"mtp_by_variant": {"nomtp-verified": "off"}}}, expected_revision=0)
+        self.assertEqual(again["candidate_revision"], 1)
+        applied2 = adapter.apply(1)
+        self.assertEqual(applied2["effective"]["generation"]["mtp_by_variant"], {"nomtp-verified": "off"})
+
+    def test_pending_variant_mtp_downgraded_with_warning(self):
+        adapter = self._adapter(PROFILE_PENDING_MTP)
+        prepared = adapter.prepare({"generation": {"mtp_by_variant": {"pend-mtp": "on"}}}, expected_revision=0)
+        self.assertEqual(len(prepared["warnings"]), 1)
+        self.assertIn("pend-mtp", prepared["warnings"][0])
+        self.assertIn("request_fallback", prepared["warnings"][0])
+
+        applied = adapter.apply(1)
+        self.assertEqual(applied["effective"]["generation"]["mtp_by_variant"], {"pend-mtp": "request_fallback"})
+
+    def test_last_good_config_records_previous_effective_config(self):
+        adapter = self._adapter()
+        initial = adapter.current_config.to_dict()
+
+        first = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        adapter.apply(first["candidate_revision"])
+        self.assertIsNotNone(adapter._last_good_config)
+        self.assertEqual(adapter._last_good_config.to_dict(), initial)
+
+        second = adapter.prepare({"admission": {"max_active_requests": 4}}, expected_revision=1)
+        adapter.apply(second["candidate_revision"])
+        # Last-good now holds the config effective before the second apply.
+        self.assertEqual(adapter._last_good_config.generation_max_tokens, 8192)
+        self.assertEqual(adapter._last_good_config.admission_max_active_requests, 1)
+
+    # R3: abort discards the pending candidate and keeps the current config.
+
+    def test_abort_discards_candidate_and_preserves_current(self):
+        adapter = self._adapter()
+        before = adapter.current_config.to_dict()
+
+        prepared = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        aborted = adapter.abort(prepared["candidate_revision"])
+        self.assertEqual(aborted, {"ok": True})
+        self.assertEqual(adapter.current_config.to_dict(), before)
+        self.assertIsNone(adapter._pending_candidate)
+
+        # Revision stepped back: prepare from 0 succeeds and yields 1 again.
+        again = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        self.assertEqual(again["candidate_revision"], 1)
+
+    def test_abort_lenient_for_stale_applied_and_unknown_revisions(self):
+        adapter = self._adapter()
+
+        # Stale revision while a candidate is pending: no-op, candidate kept.
+        prepared = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        self.assertEqual(adapter.abort(0), {"ok": True})
+        self.assertIsNotNone(adapter._pending_candidate)
+        self.assertEqual(adapter._config_revision, 1)
+
+        # Apply it, then abort the applied revision: no-op (already consumed).
+        adapter.apply(prepared["candidate_revision"])
+        self.assertEqual(adapter.abort(1), {"ok": True})
+        self.assertEqual(adapter._config_revision, 1)
+        self.assertEqual(adapter.current_config.generation_max_tokens, 8192)
+
+        # Unknown revision: no-op.
+        self.assertEqual(adapter.abort(99), {"ok": True})
+
+    # R4: restart_required flags the startup-bound sections.
+
+    def test_restart_required_flags_api_and_logging(self):
+        adapter = self._adapter()
+        prepared = adapter.prepare({"api": {"port": 9000}, "logging": {"level": "DEBUG"}}, expected_revision=0)
+        self.assertEqual(prepared["apply_mode"], "reload")
+        self.assertEqual(prepared["restart_required"], ["api", "logging"])
+
+        applied = adapter.apply(prepared["candidate_revision"])
+        self.assertEqual(applied["restart_required"], ["api", "logging"])
+        # The values are accepted and reflected even though they need a restart.
+        self.assertEqual(applied["effective"]["api"]["port"], 9000)
+        self.assertEqual(applied["effective"]["logging"]["level"], "DEBUG")
+
+        # A generation-only patch stays immediate with no restart flag.
+        prepared2 = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=1)
+        self.assertEqual(prepared2["apply_mode"], "immediate")
+        self.assertEqual(prepared2["restart_required"], [])
+        applied2 = adapter.apply(prepared2["candidate_revision"])
+        self.assertEqual(applied2["restart_required"], [])
+
+    def test_restart_required_sections_match_contract(self):
+        # The restart-bound sections are exactly api and logging; the remaining
+        # contract sections have no startup-only binding in sumire/runtime.
+        self.assertEqual(RESTART_REQUIRED_SECTIONS, ("api", "logging"))
+
+    # R5: empty patches and existing call shapes stay harmless.
+
+    def test_empty_patch_prepare_and_apply_are_harmless(self):
+        adapter = self._adapter()
+        before = adapter.current_config.to_dict()
+
+        prepared = adapter.prepare({}, expected_revision=0)
+        self.assertEqual(prepared["candidate_revision"], 1)
+        self.assertEqual(prepared["apply_mode"], "immediate")
+        self.assertEqual(prepared["restart_required"], [])
+
+        applied = adapter.apply(1)
+        self.assertEqual(applied["applied_revision"], 1)
+        self.assertEqual(applied["effective"], before)
+        self.assertEqual(applied["restart_required"], [])
+
+        # A second empty cycle from the new revision also works.
+        prepared2 = adapter.prepare({}, expected_revision=1)
+        self.assertEqual(prepared2["candidate_revision"], 2)
+        applied2 = adapter.apply(2)
+        self.assertEqual(applied2["effective"], before)
+
+    def test_default_config_is_not_mutated_by_apply(self):
+        adapter = self._adapter()
+        prepared = adapter.prepare({"generation": {"max_tokens": 8192}, "api": {"port": 9000}}, expected_revision=0)
+        adapter.apply(prepared["candidate_revision"])
+
+        # The module-level shared default stays pristine...
+        self.assertEqual(DEFAULT_CONFIG.generation_max_tokens, 4096)
+        self.assertEqual(DEFAULT_CONFIG.api_port, 8124)
+        # ...so a second adapter starts from clean defaults.
+        other = self._adapter()
+        self.assertEqual(other.current_config.to_dict(), RuntimeConfig().to_dict())
+
+    def test_load_and_validate_resets_baseline(self):
+        adapter = self._adapter()
+        config_data = DEFAULT_CONFIG.to_dict()
+        config_path = self.tmp_dir / "config.json"
+        config_path.write_text(json.dumps(config_data), encoding="utf-8")
+
+        # Dirty the adapter with a pending candidate first.
+        adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+
+        loaded = adapter.load_and_validate(config_path)
+        self.assertEqual(loaded.to_dict(), config_data)
+        self.assertIsNone(adapter._pending_candidate)
+        self.assertEqual(adapter._config_revision, 0)
+
+        # Invalid file raises ValueError and keeps the previous baseline.
+        bad_path = self.tmp_dir / "bad.json"
+        bad_path.write_text('{"generation": {"max_tokens": 99999}}', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            adapter.load_and_validate(bad_path)
+
+        # Missing file falls back to DEFAULT_CONFIG and resets the baseline.
+        missing = adapter.load_and_validate(self.tmp_dir / "missing.json")
+        self.assertIs(missing, DEFAULT_CONFIG)
+        self.assertEqual(adapter._config_revision, 0)
+
+    def test_response_shapes_are_backward_compatible(self):
+        adapter = self._adapter()
+        prepared = adapter.prepare({"generation": {"max_tokens": 8192}}, expected_revision=0)
+        self.assertEqual(
+            set(prepared.keys()),
+            {"candidate_revision", "apply_mode", "restart_required", "warnings"},
+        )
+
+        error = adapter.apply(5)
+        self.assertEqual(set(error.keys()), {"error"})
+        self.assertEqual(set(error["error"].keys()), {"code", "message_key", "params"})
+        self.assertEqual(error["error"]["code"], "CONFIG_INVALID")
+
+        applied = adapter.apply(1)
+        self.assertEqual(
+            set(applied.keys()),
+            {"applied_revision", "effective", "restart_required"},
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

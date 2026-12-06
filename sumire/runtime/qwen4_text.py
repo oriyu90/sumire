@@ -10,7 +10,7 @@ from __future__ import annotations
 import codecs
 import json
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 
 _QWEN4_PATTERN = (
@@ -94,7 +94,10 @@ class Qwen4TextModel:
         configure_qwen4_exp_runtime(path, "mmap", mtp_enabled=False)
         self.model = load_model(path, strict=True, trust_remote_code=False)
 
-    def generate(self, ids: list[int], *, max_tokens: int, temperature: float) -> Iterator[str]:
+    def generate(
+        self, ids: list[int], *, max_tokens: int, temperature: float,
+        on_token: Callable[[], None] | None = None,
+    ) -> Iterator[str]:
         import mlx.core as mx
         from mlx_vlm.generate import generate_step
 
@@ -108,6 +111,8 @@ class Qwen4TextModel:
                 token_id = int(token)
                 if token_id in _STOP_IDS:
                     break
+                if on_token is not None:
+                    on_token()
                 part = decoder.decode(self.tokenizer.encoding.decode_single_token_bytes(token_id))
                 yield part
         finally:

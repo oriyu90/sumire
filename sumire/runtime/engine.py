@@ -8,6 +8,7 @@ The control socket is not blocked by the model load.
 import asyncio
 import os
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import aclosing
 import uuid
 import threading
 import time
@@ -24,6 +25,17 @@ from .qwen4_text import Qwen4TextModel
 
 class EngineUnavailable(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class TextStart:
+    input_tokens: int
+
+
+@dataclass(frozen=True)
+class TextEnd:
+    output_tokens: int
+    reason: str
 
 
 class EngineState(Enum):
@@ -70,6 +82,7 @@ class EngineManager:
         self._loading = False
         self._stopping = False
         self._stop_generation = threading.Event()
+        self._active_generation = False
         self._operations: Dict[str, EngineOperation] = {}
         self._lock = threading.Lock()
         self._current_variant: Optional[str] = None
@@ -209,49 +222,84 @@ class EngineManager:
             pass
 
     async def generate_chat(self, variant: str, messages: list[dict], max_tokens: int, temperature: float):
+        pieces: list[str] = []
+        input_tokens = output_tokens = 0
+        async with aclosing(self.stream_text(variant, messages, max_tokens, temperature)) as events:
+            async for event in events:
+                if isinstance(event, TextStart):
+                    input_tokens = event.input_tokens
+                elif isinstance(event, TextEnd):
+                    output_tokens = event.output_tokens
+                else:
+                    pieces.append(event)
+        return "".join(pieces), input_tokens, output_tokens
+
+    async def stream_text(self, variant, prompt, max_tokens, temperature):
         cancel = threading.Event()
         with self._lock:
-            if self._stopping or not self._state["engine_loaded"] or variant != self._current_variant:
+            if (self._stopping or self._active_generation or not self._state["engine_loaded"]
+                    or variant != self._current_variant):
                 raise EngineUnavailable()
-            future = self._executor.submit(self._generate_chat, variant, messages, max_tokens, temperature, cancel)
-        result = asyncio.wrap_future(future)
+            self._active_generation = True
+        generator = self._text_events(prompt, max_tokens, temperature, cancel)
         try:
-            return await asyncio.shield(result)
+            while True:
+                future = asyncio.wrap_future(self._executor.submit(next, generator, None))
+                event = await asyncio.shield(future)
+                if event is None:
+                    break
+                yield event
         except asyncio.CancelledError:
             cancel.set()
-            future.cancel()
-            # Hold the admission slot until any running generation observes cancellation.
             try:
-                await asyncio.shield(result)
+                await asyncio.shield(future)
             except (asyncio.CancelledError, Exception):
                 pass
             raise
+        finally:
+            # A closed HTTP body may leave the MLX iterator suspended at yield.
+            # Close it on its owning executor before admitting another request.
+            cancel.set()
+            try:
+                await asyncio.shield(asyncio.wrap_future(self._executor.submit(generator.close)))
+            finally:
+                with self._lock:
+                    self._active_generation = False
 
-    def _generate_chat(self, variant, messages, max_tokens, temperature, cancel):
+    def _text_events(self, prompt, max_tokens, temperature, cancel):
         model = self._model
-        if model is None or variant != self._current_variant:
+        if model is None or cancel.is_set() or self._stop_generation.is_set():
             raise EngineUnavailable()
-        ids = model.tokenizer.encode_chat(messages)
-        if len(ids) + max_tokens > self.runtime_config.context_max_total_tokens:
-            raise ValueError("Prompt and output exceed the context budget")
-        if cancel.is_set() or self._stop_generation.is_set():
-            raise EngineUnavailable()
-        parts = []
-        generator = model.generate(ids, max_tokens=max_tokens, temperature=temperature)
+        ids = model.tokenizer.encode_text(prompt) if isinstance(prompt, str) else model.tokenizer.encode_chat(prompt)
+        if not ids or len(ids) + max_tokens > self.runtime_config.context_max_total_tokens:
+            raise ValueError("Prompt and output exceed the context budget or prompt is empty")
+        yield TextStart(len(ids))
+        output_tokens = 0
+
+        def count_token():
+            nonlocal output_tokens
+            output_tokens += 1
+
+        generator = model.generate(ids, max_tokens=max_tokens, temperature=temperature, on_token=count_token)
         try:
-            for part in generator:
+            while not cancel.is_set() and not self._stop_generation.is_set():
+                part = next(generator, None)
                 if cancel.is_set() or self._stop_generation.is_set():
                     raise EngineUnavailable()
-                parts.append(part)
+                if part is None:
+                    yield TextEnd(output_tokens, "length" if output_tokens >= max_tokens else "stop")
+                    return
+                if part:
+                    yield part
+            raise EngineUnavailable()
         finally:
             generator.close()
-        return "".join(parts), len(ids), len(parts)
     
     def unload(self) -> Dict[str, Any]:
         """Unload current engine."""
         with self._lock:
-            if self._loading:
-                return {"error": create_error_response("ENGINE_NOT_READY", "engine_loading", {})}
+            if self._loading or self._active_generation:
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_busy", {})}
             variant = self._current_variant
             self._state["engine_loaded"] = False
             release = self._executor.submit(self._release_model)

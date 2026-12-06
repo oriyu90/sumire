@@ -41,9 +41,11 @@ the real model.
 ## Incomplete
 
 - **Localization.** The plan's six locale variants are not complete.
-- **API compatibility.** Real inference currently supports authenticated,
-  non-streaming text chat with MTP off. Text completions, Messages, Responses,
-  streaming, tools and multimodal input are not verified in this build.
+- **API compatibility.** Authenticated text Chat Completions, Completions,
+  Messages and stateless Responses were exercised with real oQ4e in JSON
+  and SSE modes. This is a text-only subset, not complete OpenAI or Anthropic
+  API conformance. Tools, multimodal input, custom stop sequences and
+  persisted response state are not supported. MTP is currently off.
 - **Legacy surface migration.** `sumire/server.py`, the Makefile `app`
   target, and upstream legacy directories (`apps/omlx-mac`, `apps/omlx-web`)
   still carry the upstream shape; the distribution path is

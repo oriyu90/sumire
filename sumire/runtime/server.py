@@ -33,7 +33,8 @@ import uvicorn
 
 from .config_adapter import ConfigAdapter, RuntimeConfig
 from .paths import SumirePaths
-from .engine import EngineManager, EngineUnavailable
+from .engine import EngineManager, EngineUnavailable, TextStart, TextEnd
+from .text_api import TextWire, prompt_for
 from .observability import setup_observability, BoundedQueue
 
 security = HTTPBearer(auto_error=False)
@@ -352,10 +353,14 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
         data = [{"id": state["variant"], "object": "model", "owned_by": "sumire"}] if state.get("loaded") else []
         return {"object": "list", "data": data}
 
+    def current_config() -> RuntimeConfig:
+        return manager.runtime_config if manager is not None and not stub_mode else config
+
     async def read_body(request: Request) -> dict:
+        limit = current_config().admission_max_waiting_payload_bytes
         body = bytearray()
         async for chunk in request.stream():
-            if len(body) + len(chunk) > config.admission_max_waiting_payload_bytes:
+            if len(body) + len(chunk) > limit:
                 raise HTTPException(status_code=413, detail="Request body too large")
             body.extend(chunk)
         try:
@@ -382,52 +387,102 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                     estimated_tokens += estimate_tokens(str(p))
         elif "input" in body:
             estimated_tokens += estimate_tokens(str(body["input"]))
+        active = current_config()
+        if not stub_mode:
+            admission.max_active = 1  # the alpha MLX backend owns one serial generation stream
+            admission.max_waiting = active.admission_max_waiting_requests
+            admission.max_waiting_payload_bytes = active.admission_max_waiting_payload_bytes
+            admission.max_waiting_input_tokens = active.admission_max_waiting_input_tokens
+            admission.queue_timeout = active.admission_queue_timeout_seconds
         await admission.acquire(request, estimated_tokens, payload_bytes)
+
+    async def real_text(kind: str, request: Request, body: dict):
+        if manager is None:
+            raise HTTPException(status_code=503, detail="Engine not loaded")
+        state = manager.get_status()
+        if not state.get("loaded"):
+            raise HTTPException(status_code=503, detail="Engine not loaded")
+        variant = body.get("model", state["variant"])
+        if variant != state["variant"]:
+            raise HTTPException(status_code=404, detail="Model not loaded")
+        cfg = current_config()
+        limit_field = "max_output_tokens" if kind == "responses" else "max_tokens"
+        if kind == "chat" and "max_completion_tokens" in body:
+            limit_field = "max_completion_tokens"
+        max_tokens = body.get(limit_field, cfg.generation_max_tokens)
+        temperature = body.get("temperature", cfg.generation_temperature)
+        stream = body.get("stream", False)
+        options = body.get("stream_options") or {}
+        if type(stream) is not bool or not isinstance(options, dict):
+            raise HTTPException(status_code=400, detail="Invalid streaming options")
+        if type(max_tokens) is not int or not 1 <= max_tokens <= cfg.generation_max_tokens:
+            raise HTTPException(status_code=400, detail="Invalid output token limit")
+        if type(temperature) not in (float, int) or not 0 <= temperature <= 2:
+            raise HTTPException(status_code=400, detail="Invalid temperature")
+        try:
+            prompt = prompt_for(kind, body)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        await admit_request(request, body)
+        events = manager.stream_text(variant, prompt, max_tokens, temperature)
+        handed_off = False
+        try:
+            start = await anext(events)
+            if not isinstance(start, TextStart):
+                raise RuntimeError("Missing engine start frame")
+            wire = TextWire(kind, variant, start.input_tokens)
+            if not stream:
+                pieces = []
+                async for event in events:
+                    if isinstance(event, TextEnd):
+                        return wire.json_result("".join(pieces), event)
+                    pieces.append(event)
+                raise RuntimeError("Missing engine terminal frame")
+
+            async def sse_body():
+                pieces = []
+                try:
+                    for frame in wire.start():
+                        yield frame
+                    async for event in events:
+                        if isinstance(event, TextEnd):
+                            for frame in wire.finish("".join(pieces), event, options.get("include_usage") is True):
+                                yield frame
+                            return
+                        if kind == "responses":
+                            pieces.append(event)
+                        yield wire.delta(event)
+                    yield wire.failed()
+                except Exception:
+                    yield wire.failed()
+                finally:
+                    try:
+                        await events.aclose()
+                    finally:
+                        admission.release()
+
+            response = StreamingResponse(sse_body(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+            handed_off = True
+            return response
+        except EngineUnavailable:
+            raise HTTPException(status_code=503, detail="Engine not available") from None
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid prompt or context limit exceeded") from None
+        except (RuntimeError, StopAsyncIteration):
+            raise HTTPException(status_code=500, detail="Generation failed") from None
+        finally:
+            if not handed_off:
+                try:
+                    await events.aclose()
+                finally:
+                    admission.release()
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request, _: bool = Depends(auth)):
         body = await read_body(request)
         if engine is None:
-            if manager is None:
-                raise HTTPException(status_code=503, detail="Engine not loaded")
-            if not isinstance(body, dict):
-                raise HTTPException(status_code=400, detail="Expected JSON object")
-            if body.get("stream") or body.get("tools"):
-                raise HTTPException(status_code=400, detail="Streaming and tools are not enabled in this backend")
-            messages = body.get("messages")
-            if not isinstance(messages, list) or not messages or any(
-                not isinstance(m, dict) or not isinstance(m.get("content"), str) for m in messages
-            ):
-                raise HTTPException(status_code=400, detail="Expected text messages")
-            state = manager.get_status()
-            if not state.get("loaded"):
-                raise HTTPException(status_code=503, detail="Engine not loaded")
-            variant = body.get("model", state["variant"])
-            if variant != state["variant"]:
-                raise HTTPException(status_code=404, detail="Model not loaded")
-            max_tokens = body.get("max_tokens", config.generation_max_tokens)
-            temperature = body.get("temperature", config.generation_temperature)
-            if type(max_tokens) is not int or not 1 <= max_tokens <= config.generation_max_tokens:
-                raise HTTPException(status_code=400, detail="Invalid max_tokens")
-            if type(temperature) not in (float, int) or not 0 <= temperature <= 2:
-                raise HTTPException(status_code=400, detail="Invalid temperature")
-            await admit_request(request, body)
-            try:
-                text, input_tokens, output_tokens = await manager.generate_chat(variant, messages, max_tokens, temperature)
-            except EngineUnavailable:
-                raise HTTPException(status_code=503, detail="Engine not loaded") from None
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from None
-            finally:
-                admission.release()
-            return {
-                "id": f"chatcmpl-{uuid.uuid4().hex}", "object": "chat.completion",
-                "created": int(time.time()), "model": variant,
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                             "finish_reason": "length" if output_tokens >= max_tokens else "stop"}],
-                "usage": {"prompt_tokens": input_tokens, "completion_tokens": output_tokens,
-                          "total_tokens": input_tokens + output_tokens},
-            }
+            return await real_text("chat", request, body)
         await admit_request(request, body)
         try:
 
@@ -448,10 +503,10 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
     @app.post("/v1/completions")
     async def completions(request: Request, _: bool = Depends(auth)):
         body = await read_body(request)
+        if engine is None:
+            return await real_text("completions", request, body)
         await admit_request(request, body)
         try:
-            if engine is None:
-                raise HTTPException(status_code=503, detail="Engine not loaded")
 
             stream = body.get("stream", False)
             result = await engine.completions(
@@ -470,10 +525,10 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
     @app.post("/v1/messages")
     async def messages(request: Request, _: bool = Depends(auth)):
         body = await read_body(request)
+        if engine is None:
+            return await real_text("messages", request, body)
         await admit_request(request, body)
         try:
-            if engine is None:
-                raise HTTPException(status_code=503, detail="Engine not loaded")
 
             stream = body.get("stream", False)
             result = await engine.messages(
@@ -492,10 +547,10 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
     @app.post("/v1/responses")
     async def responses(request: Request, _: bool = Depends(auth)):
         body = await read_body(request)
+        if engine is None:
+            return await real_text("responses", request, body)
         await admit_request(request, body)
         try:
-            if engine is None:
-                raise HTTPException(status_code=503, detail="Engine not loaded")
 
             store = body.get("store", False)
             if store:

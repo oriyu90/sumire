@@ -20,7 +20,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 
-def run(checkpoint: Path, tmp: Path, resources: Path | None = None) -> None:
+def run(checkpoint: Path, tmp: Path, resources: Path | None = None, full: bool = False) -> None:
     repo = resources or Path(__file__).resolve().parents[1]
     executable = sys.executable
     profile = json.loads((repo / "profiles/models/oq4e.json").read_text())
@@ -83,7 +83,9 @@ def run(checkpoint: Path, tmp: Path, resources: Path | None = None) -> None:
                 try:
                     conn.request(method, path, None if body is None else json.dumps(body), headers)
                     response = conn.getresponse()
-                    result = json.loads(response.read())
+                    wire = response.read()
+                    mime = response.headers.get("content-type", "")
+                    result = wire.decode() if mime.startswith("text/event-stream") else json.loads(wire)
                     assert response.status == status, (response.status, result)
                     return result
                 finally:
@@ -108,6 +110,49 @@ def run(checkpoint: Path, tmp: Path, resources: Path | None = None) -> None:
                 answer = result["choices"][0]["message"]["content"].strip()
                 assert answer in {"2", "2."}, answer
                 assert result["usage"]["completion_tokens"] > 0
+                if full:
+                    line = "What is 1 + 1? Answer with only the number."
+                    cases = [
+                        ("/v1/chat/completions", {"messages": [{"role": "user", "content": line}]}, "[DONE]"),
+                        ("/v1/completions", {"prompt": "The result of 1 + 1 is "}, "[DONE]"),
+                        ("/v1/messages", {"messages": [{"role": "user", "content": [{"type": "text", "text": line}]}]}, "message_stop"),
+                        ("/v1/responses", {"input": line}, "response.completed"),
+                    ]
+                    for route, inputs, marker in cases:
+                        body = {"model": variant, "temperature": 0, **inputs}
+                        body["max_output_tokens" if route.endswith("responses") else "max_tokens"] = 12
+                        data = http("POST", route, body)
+                        assert data["model"] == variant and data["usage"], data
+                        sse = http("POST", route, {**body, "stream": True})
+                        assert isinstance(sse, str) and marker in sse and "Generation interrupted" not in sse, sse
+                        print(f"Verified real model JSON + SSE: {route}", flush=True)
+                    http("POST", "/v1/responses", {"input": line, "store": True}, status=400)
+                    interrupted = HTTPConnection("127.0.0.1", port, timeout=20)
+                    try:
+                        interrupted.request("POST", "/v1/chat/completions", json.dumps({
+                            "messages": [{"role": "user", "content": "List the integers from 1 to 1000 one per line."}],
+                            "max_tokens": 1024, "stream": True,
+                        }), {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+                        with interrupted.getresponse() as response:
+                            assert response.status == 200
+                            first = response.readline()
+                            assert b"chat.completion.chunk" in first, first
+                    finally:
+                        interrupted.close()
+                    again = http("POST", "/v1/chat/completions", {"max_tokens": 8, "temperature": 0,
+                                 "messages": [{"role": "user", "content": line}]})
+                    assert again["choices"][0]["message"]["content"].strip() in {"2", "2."}
+                    print("Verified early SSE disconnect releases generation slot", flush=True)
+                    before = send("runtime.hello")["config_revision"]
+                    candidate = send("config.prepare", {"expected_config_revision": before,
+                                     "patch": {"generation": {"max_tokens": 8}}})
+                    result = send("config.apply", {"candidate_revision": candidate["candidate_revision"]})
+                    assert result["effective"]["generation"]["max_tokens"] == 8
+                    persisted = json.loads((root / "Config/current.json").read_text())
+                    assert persisted["generation"]["max_tokens"] == 8
+                    http("POST", "/v1/chat/completions", {"max_tokens": 9,
+                         "messages": [{"role": "user", "content": line}]}, status=400)
+                    print("Verified config apply: persisted value and HTTP limit", flush=True)
                 send("engine.unload")
                 assert http("GET", "/v1/models")["data"] == []
                 send("worker.shutdown")
@@ -124,10 +169,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
     parser.add_argument("--bundle-resources", type=Path, help="Test the code and Python from a staged or mounted app")
+    parser.add_argument("--full", action="store_true", help="Check all text APIs and live config apply")
     args = parser.parse_args()
     resources = args.bundle_resources.resolve(strict=True) if args.bundle_resources else None
     with TemporaryDirectory(prefix="sumire-worker-smoke-") as tmp:
-        run(args.model.resolve(strict=True), Path(tmp), resources)
+        run(args.model.resolve(strict=True), Path(tmp), resources, args.full)
 
 
 if __name__ == "__main__":

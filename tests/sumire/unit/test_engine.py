@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 
 from sumire.runtime.config_adapter import RuntimeConfig
-from sumire.runtime.engine import EngineManager, EngineUnavailable
+from sumire.runtime.engine import EngineManager, EngineUnavailable, TextStart
 
 
 class TestEngineShutdown(unittest.IsolatedAsyncioTestCase):
@@ -18,6 +18,7 @@ class TestEngineShutdown(unittest.IsolatedAsyncioTestCase):
             try:
                 if not release_token.wait(3):
                     raise AssertionError("test never released the running generator")
+                kwargs["on_token"]()
                 yield "2"
             finally:
                 closed.set()
@@ -49,3 +50,28 @@ class TestEngineShutdown(unittest.IsolatedAsyncioTestCase):
 
     async def test_immediate_stops_active_generator(self):
         await self.run_active_generation(immediate=True)
+
+    async def test_closing_stream_releases_model_for_next_request(self):
+        closed = threading.Event()
+
+        def generate(*args, **kwargs):
+            try:
+                kwargs["on_token"]()
+                yield "two"
+            finally:
+                closed.set()
+
+        engine = EngineManager(None, None, None, None, RuntimeConfig())
+        engine._model = SimpleNamespace(tokenizer=SimpleNamespace(encode_chat=lambda _: [1]), generate=generate)
+        engine._current_variant = "oq4e"
+        engine._state["engine_loaded"] = True
+        try:
+            stream = engine.stream_text("oq4e", [], 8, 0)
+            self.assertIsInstance(await anext(stream), TextStart)
+            self.assertEqual(await anext(stream), "two")
+            await stream.aclose()
+            self.assertTrue(closed.is_set())
+            self.assertEqual(await engine.generate_chat("oq4e", [], 8, 0), ("two", 1, 1))
+        finally:
+            engine._model = None
+            engine.shutdown()

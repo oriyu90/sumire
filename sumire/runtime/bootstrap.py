@@ -8,6 +8,7 @@ import json
 import uuid
 import socket
 import threading
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Dict, Any, Optional
@@ -54,7 +55,7 @@ def _make_handlers(
             "config_revision": config_adapter._config_revision,
             "capabilities": {
                 "mtp": False,
-                "streaming": os.environ.get("SUMIRE_DEV_STUB_ENGINE") == "1",
+                "streaming": True,
                 "tools": False,
             },
         }
@@ -76,14 +77,39 @@ def _make_handlers(
         expected_revision = params.get("expected_config_revision", 0)
         return config_adapter.prepare(patch, expected_revision)
 
+    def persist_settings(candidate: RuntimeConfig) -> None:
+        destination = paths.config_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=destination.parent,
+                                             prefix=".sumire-config-", delete=False) as file:
+                temporary = Path(file.name)
+                json.dump(candidate.to_dict(), file, allow_nan=False, indent=2)
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temporary, destination)
+            temporary = None
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
     def config_apply(params: Dict[str, Any]) -> Dict[str, Any]:
-        candidate_revision = params.get("candidate_revision", 0)
-        result = config_adapter.apply(candidate_revision)
-        if "error" not in result:
-            _state["effective_config"] = result.get("effective", {})
-            # Update runtime config in engine manager
-            engine_manager.runtime_config = runtime_config
-        return result
+        result = config_adapter.apply(params.get("candidate_revision", 0), persist=persist_settings)
+        if "error" in result:
+            return result
+        candidate = config_adapter.current_config
+        actual = replace(candidate,
+            api_port=runtime_config.api_port, api_bind=runtime_config.api_bind,
+            api_access_log=False, api_workers=1,
+            logging_level=runtime_config.logging_level,
+            logging_bounded_queue_size=runtime_config.logging_bounded_queue_size,
+            logging_bounded_queue_bytes=runtime_config.logging_bounded_queue_bytes,
+            admission_max_active_requests=1,
+        )
+        engine_manager.runtime_config = actual
+        _state["effective_config"] = actual.to_dict()
+        return {**result, "requested": result["effective"], "effective": _state["effective_config"]}
 
     def config_abort(params: Dict[str, Any]) -> Dict[str, Any]:
         candidate_revision = params.get("candidate_revision", 0)
