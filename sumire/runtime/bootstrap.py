@@ -91,6 +91,9 @@ def _make_handlers(
 
     def worker_shutdown(params: Dict[str, Any]) -> Dict[str, Any]:
         mode = params.get("mode", "drain")
+        if mode not in ("drain", "immediate"):
+            return {"error": create_error_response("CONTROL_PROTOCOL_ERROR", "invalid_shutdown_mode", {})}
+        engine_manager.begin_shutdown(immediate=mode == "immediate")
         _state["state"] = "stopped"
         control.shutdown()
         return {"ok": True}

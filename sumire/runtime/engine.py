@@ -68,6 +68,8 @@ class EngineManager:
         self._model: Optional[Qwen4TextModel] = None
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sumire-inference")
         self._loading = False
+        self._stopping = False
+        self._stop_generation = threading.Event()
         self._operations: Dict[str, EngineOperation] = {}
         self._lock = threading.Lock()
         self._current_variant: Optional[str] = None
@@ -209,7 +211,7 @@ class EngineManager:
     async def generate_chat(self, variant: str, messages: list[dict], max_tokens: int, temperature: float):
         cancel = threading.Event()
         with self._lock:
-            if not self._state["engine_loaded"] or variant != self._current_variant:
+            if self._stopping or not self._state["engine_loaded"] or variant != self._current_variant:
                 raise EngineUnavailable()
             future = self._executor.submit(self._generate_chat, variant, messages, max_tokens, temperature, cancel)
         result = asyncio.wrap_future(future)
@@ -232,14 +234,14 @@ class EngineManager:
         ids = model.tokenizer.encode_chat(messages)
         if len(ids) + max_tokens > self.runtime_config.context_max_total_tokens:
             raise ValueError("Prompt and output exceed the context budget")
-        if cancel.is_set():
-            return "", len(ids), 0
+        if cancel.is_set() or self._stop_generation.is_set():
+            raise EngineUnavailable()
         parts = []
         generator = model.generate(ids, max_tokens=max_tokens, temperature=temperature)
         try:
             for part in generator:
-                if cancel.is_set():
-                    break
+                if cancel.is_set() or self._stop_generation.is_set():
+                    raise EngineUnavailable()
                 parts.append(part)
         finally:
             generator.close()
@@ -293,6 +295,13 @@ class EngineManager:
             import mlx.core as mx
             mx.clear_cache()
 
+    def begin_shutdown(self, *, immediate: bool) -> None:
+        with self._lock:
+            self._stopping = True
+        if immediate:
+            self._stop_generation.set()
+
     def shutdown(self) -> None:
+        self.begin_shutdown(immediate=True)
         self._executor.submit(self._release_model)
         self._executor.shutdown(wait=True)

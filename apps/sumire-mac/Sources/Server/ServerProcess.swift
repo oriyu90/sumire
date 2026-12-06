@@ -266,23 +266,31 @@ final class ServerProcess: @unchecked Sendable {
         update(.stopping)
         expectingExit = true
         cancelHealthLoop()
-        closeIPC()
 
         let timeout = timeout ?? stopGraceSeconds
         if let proc = process, proc.isRunning {
-            kill(proc.processIdentifier, SIGTERM)
-
-            let deadline = Date().addingTimeInterval(timeout)
-            while proc.isRunning && Date() < deadline {
-                try? await Task.sleep(for: .milliseconds(100))
+            let deadline = ContinuousClock.now + .seconds(max(0, timeout))
+            if workerReady && ipcSocket >= 0 {
+                sendIPCMessage([
+                    "protocol_version": 1, "kind": "request", "id": UUID().uuidString,
+                    "method": "worker.shutdown", "params": ["mode": "drain"],
+                ])
+                let grace = min(deadline, ContinuousClock.now + .seconds(5))
+                while proc.isRunning && ContinuousClock.now < grace && !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
             }
             if proc.isRunning {
-                kill(proc.processIdentifier, SIGKILL)
-                try? await Task.sleep(for: .seconds(0.5))
+                kill(proc.processIdentifier, SIGTERM)
+                while proc.isRunning && ContinuousClock.now < deadline && !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
             }
+            if proc.isRunning { kill(proc.processIdentifier, SIGKILL) }
         } else if let externalPID = adoptedPID {
             _ = await resolver.killExternal(externalPID, timeout: timeout)
         }
+        closeIPC()
 
         if state != .stopped { update(.stopped) }
         expectingExit = false
