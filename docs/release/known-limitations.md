@@ -25,9 +25,12 @@ the real model.
 
 ## Unverified
 
-- **End-to-end inference with the real model.** The runtime server has a
-  stub mode; a full download → load → generate cycle on device is not yet
-  verified.
+- **Setup and inference scope.** A local oQ4e checkpoint has been imported
+  through the native debug app's setup window on the M1 Max, and the embedded
+  worker generated a real authenticated text response. This does not yet
+  certify the final DMG, first launch on a fresh macOS user, or other models.
+  Automatic model download and Hugging Face hash verification are not part of
+  the current alpha setup.
 - **oQ2.5e-mtp variant.** Profile exists with
   `status: pending_verification`; revision and size undetermined.
 - **96 GB-class Mac RAM mode.** Profiles/budgets target the 64 GB M1 Max
@@ -37,9 +40,10 @@ the real model.
 
 ## Incomplete
 
-- **Localization.** Target is 6 locales (en/ja/zh/pt among them); not
-  complete. `README.fr.md`, `README.it.md`, `README.ko.md` are inherited
-  upstream documents awaiting rewrite.
+- **Localization.** The plan's six locale variants are not complete.
+- **API compatibility.** Real inference currently supports authenticated,
+  non-streaming text chat with MTP off. Text completions, Messages, Responses,
+  streaming, tools and multimodal input are not verified in this build.
 - **Legacy surface migration.** `sumire/server.py`, the Makefile `app`
   target, and upstream legacy directories (`apps/omlx-mac`, `apps/omlx-web`)
   still carry the upstream shape; the distribution path is
@@ -49,5 +53,6 @@ the real model.
 
 - Ad-hoc signed, not notarized: first launch needs manual approval
   (System Settings → Privacy & Security).
-- Model weights (~35 GB for oQ4e-mtp) are not in the repo or DMG; they are
-  downloaded at setup into sumire-owned storage.
+- Model weights (~35 GB for oQ4e-mtp) are not in the repo or DMG. Setup
+  takes an existing local checkpoint folder; it copies data files into
+  sumire-owned storage without altering the source.

@@ -20,8 +20,9 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 
-def run(checkpoint: Path, tmp: Path) -> None:
-    repo = Path(__file__).resolve().parents[1]
+def run(checkpoint: Path, tmp: Path, resources: Path | None = None) -> None:
+    repo = resources or Path(__file__).resolve().parents[1]
+    executable = sys.executable
     profile = json.loads((repo / "profiles/models/oq4e.json").read_text())
     variant = profile["variant"]
     root = tmp / "sumire-dev"
@@ -36,8 +37,14 @@ def run(checkpoint: Path, tmp: Path) -> None:
     with socket.socket() as port_probe:
         port_probe.bind(("127.0.0.1", 0))
         port = port_probe.getsockname()[1]
-    env = dict(os.environ)
-    env.update(SUMIRE_DEV_STUB_ENGINE="0", SUMIRE_ROOT=str(root), SUMIRE_IPC_FD="0",
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "PYTHONHOME", "PYTHONPATH") if key in os.environ}
+    if resources:
+        python_root = resources / "Python"
+        cpython = python_root / "cpython-3.11"
+        site_packages = python_root / "framework-mlx-base/lib/python3.11/site-packages"
+        executable = str(cpython / "bin/python3.11")
+        env.update(PYTHONHOME=str(cpython), PYTHONPATH=f"{resources}:{site_packages}")
+    env.update(PYTHONNOUSERSITE="1", SUMIRE_DEV_STUB_ENGINE="0", SUMIRE_ROOT=str(root), SUMIRE_IPC_FD="0",
                SUMIRE_PACKAGE_PATH=str(repo), SUMIRE_CONTRACTS_DIR=str(repo / "contracts"),
                SUMIRE_PROFILES_DIR=str(repo / "profiles"), SUMIRE_INSTALLATION_ID=installation,
                SUMIRE_CONFIG_PATH=str(root / "Config/current.json"), SUMIRE_PORT=str(port), SUMIRE_HOST="127.0.0.1",
@@ -46,7 +53,7 @@ def run(checkpoint: Path, tmp: Path) -> None:
     child, parent = socket.socketpair()
     with child, parent:
         parent.settimeout(90)
-        with subprocess.Popen([sys.executable, "-B", "-m", "sumire.runtime.bootstrap"],
+        with subprocess.Popen([executable, "-B", "-m", "sumire.runtime.bootstrap"],
                               stdin=child, env=env, cwd=repo) as proc:
             child.close()
             stream = parent.makefile("rb")
@@ -116,9 +123,11 @@ def run(checkpoint: Path, tmp: Path) -> None:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
+    parser.add_argument("--bundle-resources", type=Path, help="Test the code and Python from a staged or mounted app")
     args = parser.parse_args()
+    resources = args.bundle_resources.resolve(strict=True) if args.bundle_resources else None
     with TemporaryDirectory(prefix="sumire-worker-smoke-") as tmp:
-        run(args.model.resolve(strict=True), Path(tmp))
+        run(args.model.resolve(strict=True), Path(tmp), resources)
 
 
 if __name__ == "__main__":
