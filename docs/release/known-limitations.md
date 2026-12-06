@@ -20,15 +20,16 @@ the real model.
   create quantizations (upstream feature).
 - **Update signing pipeline.** Release CI with Developer ID signing,
   notarization, and the signed update manifest is not in place; builds are
-  ad-hoc signed and unnotarized, and update checks are disabled while the
-  GitHub owner identity is unset at build time (ADR 0006).
+  ad-hoc signed and unnotarized. This alpha does not install updates
+  automatically; check the project's GitHub Releases manually.
 
 ## Unverified
 
 - **Setup and inference scope.** A local oQ4e checkpoint has been imported
   through the native debug app's setup window on the M1 Max, and the embedded
-  worker generated a real authenticated text response. This does not yet
-  certify the final DMG, first launch on a fresh macOS user, or other models.
+  worker generated a real authenticated text response. The worker in a
+  mounted release candidate also passed the real-model smoke test. Those
+  tests do not certify other macOS accounts, versions, hardware, or models.
   Automatic model download and Hugging Face hash verification are not part of
   the current alpha setup.
 - **oQ2.5e-mtp variant.** Profile exists with
@@ -51,10 +52,9 @@ the real model.
   in OFF and ON modes on the M1 Max, with actual draft calls in ON mode. This
   does not establish general equivalence, speedups, or compatibility with
   other variants, sampling settings, or future KV codecs.
-- **Legacy surface migration.** `sumire/server.py`, the Makefile `app`
-  target, and upstream legacy directories (`apps/omlx-mac`, `apps/omlx-web`)
-  still carry the upstream shape; the distribution path is
-  `sumire/runtime/` + `apps/sumire-mac`.
+- **Source vs. distribution.** The repository retains the legacy development
+  server and upstream app directories. The distribution app uses
+  `sumire/runtime/` and `apps/sumire-mac`, not the legacy server or web UI.
 
 ## Distribution caveats
 
