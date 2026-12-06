@@ -164,15 +164,19 @@ class EngineManager:
         except OSError:
             pass  # Parent disconnected during shutdown.
     
-    def prepare(self, variant: str) -> Dict[str, Any]:
+    def prepare(self, variant: str, mtp: str | None = None) -> Dict[str, Any]:
         """
         Prepare/load engine for variant.
         Returns operation_id for async tracking.
         """
+        mode = mtp if mtp is not None else self.runtime_config.generation_mtp_by_variant.get(variant, "off")
+        if mode not in ("on", "off"):
+            return {"error": create_error_response("CONFIG_INVALID", "invalid_mtp_mode", {})}
         with self._lock:
-            if self._loading:
+            if self._stopping or self._loading:
                 return {"error": create_error_response("ENGINE_NOT_READY", "engine_loading", {})}
-            if self._current_variant == variant and self._state["engine_loaded"]:
+            if (self._current_variant == variant and self._state["engine_loaded"]
+                    and self._state["mtp_effective"] == mode):
                 return {"operation_id": "", "state": "loaded", "variant": variant}
             if self._state["engine_loaded"]:
                 return {"error": create_error_response("ENGINE_NOT_READY", "engine_unload_required", {})}
@@ -185,6 +189,9 @@ class EngineManager:
         if profile.status != ProfileStatus.VERIFIED:
             return {"error": create_error_response("MODEL_NOT_FOUND", "variant_not_verified", {"variant": variant})}
         
+        if mode == "on" and not profile.mtp:
+            return {"error": create_error_response("CONFIG_INVALID", "unsupported_mtp_mode", {})}
+
         # Check model path exists
         model_path = self._get_model_path(variant)
         if not model_path:
@@ -194,17 +201,17 @@ class EngineManager:
         with self._lock:
             self._loading = True
         if os.environ.get("SUMIRE_DEV_STUB_ENGINE") == "1":
-            self._load(op, model_path)
+            self._load(op, model_path, mode)
             return {"operation_id": op.operation_id, "state": "loaded", "variant": variant}
-        self._executor.submit(self._load, op, model_path)
+        self._executor.submit(self._load, op, model_path, mode)
         return {"operation_id": op.operation_id, "state": "loading", "variant": variant}
 
-    def _load(self, op: EngineOperation, path: Path) -> None:
+    def _load(self, op: EngineOperation, path: Path, mode: str) -> None:
         try:
             self._update_operation(op.operation_id, phase="loading_model", progress=0.1)
             # Explicitly isolated fixture mode; the distribution parent does not pass it.
             if os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1":
-                self._model = Qwen4TextModel(path)
+                self._model = Qwen4TextModel(path, mtp=(mode == "on"))
         except Exception:
             with self._lock:
                 self._loading = False
@@ -213,11 +220,12 @@ class EngineManager:
         with self._lock:
             self._current_variant = op.variant
             self._state["engine_loaded"] = True
-            self._state["mtp_effective"] = "off"
+            self._state["mtp_effective"] = "on" if self._model is not None and self._model.mtp_enabled else "off"
             self._loading = False
         self._complete_operation(op.operation_id, EngineState.LOADED)
         try:
-            self.control._send_event("engine.ready", operation_id=op.operation_id, variant=op.variant)
+            self.control._send_event("engine.ready", operation_id=op.operation_id, variant=op.variant,
+                                     progress={"mtp_effective": self._state["mtp_effective"]})
         except OSError:
             pass
 
@@ -335,6 +343,7 @@ class EngineManager:
                 "loaded": self._state["engine_loaded"],
                 "variant": self._current_variant,
                 "mtp": self._state["mtp_effective"],
+                "mtp_draft_calls": getattr(self._model, "draft_calls", 0),
             }
 
     def _release_model(self) -> None:

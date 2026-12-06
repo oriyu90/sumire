@@ -198,9 +198,8 @@ struct AppConfig: Sendable, Equatable, Codable {
         server["auto_start_on_launch"] = autoStartOnLaunch
         json["server"] = server
 
-        var auth = (json["auth"] as? [String: Any]) ?? [:]
-        auth["api_key"] = apiKey ?? ""
-        json["auth"] = auth
+        // Keep existing legacy auth fields unchanged. Never serialize a key
+        // read from the environment or Keychain while saving preferences.
 
         var model = (json["model"] as? [String: Any]) ?? [:]
         model["model_dirs"] = modelDirs

@@ -54,7 +54,7 @@ def _make_handlers(
             "build": BUILD_INFO,
             "config_revision": config_adapter._config_revision,
             "capabilities": {
-                "mtp": False,
+                "mtp": os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1",
                 "streaming": True,
                 "tools": False,
             },
@@ -70,6 +70,7 @@ def _make_handlers(
             "ram": _state["ram_bytes"],
             "model_variant": engine_status.get("variant"),
             "mtp_effective": engine_status.get("mtp", "off"),
+            "mtp_draft_calls": engine_status["mtp_draft_calls"],
         }
 
     def config_prepare(params: Dict[str, Any]) -> Dict[str, Any]:
@@ -126,9 +127,9 @@ def _make_handlers(
 
     def engine_prepare(params: Dict[str, Any]) -> Dict[str, Any]:
         variant = params.get("variant")
-        if not variant:
-            return {"error": create_error_response("INVALID_REQUEST", "missing_variant", {})}
-        return engine_manager.prepare(variant)
+        if not isinstance(variant, str) or not variant:
+            return {"error": create_error_response("CONTROL_PROTOCOL_ERROR", "missing_variant", {})}
+        return engine_manager.prepare(variant, mtp=params.get("mtp"))
 
     def engine_unload(params: Dict[str, Any]) -> Dict[str, Any]:
         return engine_manager.unload()

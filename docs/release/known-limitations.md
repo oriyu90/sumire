@@ -45,7 +45,12 @@ the real model.
   Messages and stateless Responses were exercised with real oQ4e in JSON
   and SSE modes. This is a text-only subset, not complete OpenAI or Anthropic
   API conformance. Tools, multimodal input, custom stop sequences and
-  persisted response state are not supported. MTP is currently off.
+  persisted response state are not supported.
+- **MTP.** oQ4e can run with its embedded draft head when explicitly enabled.
+  OFF is the default. Three deterministic text fixtures finished identically
+  in OFF and ON modes on the M1 Max, with actual draft calls in ON mode. This
+  does not establish general equivalence, speedups, or compatibility with
+  other variants, sampling settings, or future KV codecs.
 - **Legacy surface migration.** `sumire/server.py`, the Makefile `app`
   target, and upstream legacy directories (`apps/omlx-mac`, `apps/omlx-web`)
   still carry the upstream shape; the distribution path is

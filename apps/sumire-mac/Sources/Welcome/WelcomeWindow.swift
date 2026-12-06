@@ -44,6 +44,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
 private struct LocalSetupView: View {
     @State private var source: URL?
+    @State private var mtp = "off"
     @State private var choosing = false
     @State private var task: Task<Void, Never>?
     @State private var stage: String?
@@ -56,13 +57,18 @@ private struct LocalSetupView: View {
         VStack(alignment: .leading, spacing: 16) {
             Label(String(localized: "setup.local.title", defaultValue: "Set up sumire"), systemImage: "shippingbox")
                 .font(.title2.bold())
-            Text(String(localized: "setup.local.detail", defaultValue: "This alpha runs text-only Qwen4 oQ4e with MTP off. Choose an existing model folder. sumire copies the data to its own storage without downloading or changing the original."))
+            Text(String(localized: "setup.local.detail", defaultValue: "This alpha runs text-only Qwen4 oQ4e. Choose an existing model folder. sumire copies the data to its own storage without downloading or changing the original."))
                 .foregroundStyle(.secondary)
             HStack {
                 Button(String(localized: "setup.local.choose", defaultValue: "Choose Model Folder…")) { choosing = true }
                     .disabled(task != nil)
                 if let source { Text(source.lastPathComponent).lineLimit(1).truncationMode(.middle) }
             }
+            Picker(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)"), selection: $mtp) {
+                Text(String(localized: "settings.generation.mtp_off", defaultValue: "OFF — standard generation")).tag("off")
+                Text(String(localized: "settings.generation.mtp_on", defaultValue: "ON — use model MTP head")).tag("on")
+            }
+            .disabled(task != nil)
             if let stage { ProgressView(stage).controlSize(.small) }
             if let failure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             Spacer()
@@ -117,15 +123,16 @@ private struct LocalSetupView: View {
             try Task.checkCancellation()
             var config = AppConfig.default
             config.selectedVariant = profile.variant
-            config.mtpByVariant[profile.variant] = "off"
+            let requestedMTP = mtp
+            config.mtpByVariant[profile.variant] = requestedMTP
             config.port = ProcessInfo.processInfo.environment["SUMIRE_PORT"].flatMap(Int.init) ?? config.port
             let key = try ProcessInfo.processInfo.environment["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
                 ?? APIKeyGenerator.getOrCreate()
             let process = ServerProcess(runtime: try PythonRuntime.resolve(), port: config.port)
             pending = process
-            guard case .started = try process.start() else { throw SetupError.portConflict }
+            guard case .started = try process.start(setupMTP: requestedMTP) else { throw SetupError.portConflict }
             stage = String(localized: "setup.local.probe", defaultValue: "Loading the model and testing local generation…")
-            try await verify(process: process, key: key, variant: profile.variant)
+            try await verify(process: process, key: key, variant: profile.variant, mtp: requestedMTP)
             try Task.checkCancellation()
             try config.save()  // Persist only after a real authenticated inference succeeded.
             pending = nil
@@ -148,7 +155,7 @@ private struct LocalSetupView: View {
     }
 
     @MainActor
-    private func verify(process: ServerProcess, key: String, variant: String) async throws {
+    private func verify(process: ServerProcess, key: String, variant: String, mtp: String) async throws {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let deadline = ContinuousClock.now + .seconds(150)
@@ -162,7 +169,8 @@ private struct LocalSetupView: View {
             try Task.checkCancellation()
             if let error = process.modelLoadError { throw SetupError.failed(error) }
             if case .failed(let error) = process.state { throw SetupError.failed(error) }
-            if let (data, response) = try? await session.data(for: models),
+            if process.effectiveMTP == mtp,
+               let (data, response) = try? await session.data(for: models),
                (response as? HTTPURLResponse)?.statusCode == 200,
                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let items = object["data"] as? [[String: Any]],

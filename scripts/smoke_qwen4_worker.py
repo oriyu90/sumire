@@ -20,7 +20,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 
-def run(checkpoint: Path, tmp: Path, resources: Path | None = None, full: bool = False) -> None:
+def run(checkpoint: Path, tmp: Path, resources: Path | None = None, full: bool = False, mtp: bool = False) -> None:
     repo = resources or Path(__file__).resolve().parents[1]
     executable = sys.executable
     profile = json.loads((repo / "profiles/models/oq4e.json").read_text())
@@ -153,6 +153,37 @@ def run(checkpoint: Path, tmp: Path, resources: Path | None = None, full: bool =
                     http("POST", "/v1/chat/completions", {"max_tokens": 9,
                          "messages": [{"role": "user", "content": line}]}, status=400)
                     print("Verified config apply: persisted value and HTTP limit", flush=True)
+                if mtp:
+                    cases = [
+                        "Write the numbers 1 to 20 separated by spaces.",
+                        "Quelle est la capitale du Japon ? Réponds en une phrase.",
+                        "What is 1 + 1? Answer with only the number.",
+                    ]
+
+                    def fixtures():
+                        outputs = []
+                        for text in cases:
+                            result = http("POST", "/v1/chat/completions", {"max_tokens": 8 if full else 24,
+                                "temperature": 0, "messages": [{"role": "user", "content": text}]})
+                            outputs.append((result["choices"][0], result["usage"]))
+                        return outputs
+
+                    assert send("runtime.status")["mtp_effective"] == "off"
+                    baseline = fixtures()
+                    assert send("runtime.status")["mtp_draft_calls"] == 0
+                    send("engine.unload")
+                    pending.clear()
+                    assert send("engine.prepare", {"variant": variant, "mtp": "on"})["state"] == "loading"
+                    while True:
+                        event = pending.pop(0) if pending else receive()
+                        if event.get("event") == "engine.ready":
+                            assert event["progress"]["mtp_effective"] == "on"
+                            break
+                        assert event.get("phase") != "failed", event
+                    assert fixtures() == baseline, "Greedy MTP ON output or usage differs from OFF"
+                    state = send("runtime.status")
+                    assert state["mtp_effective"] == "on" and state["mtp_draft_calls"] > 0
+                    print(f"Verified MTP OFF/ON parity on three prompts; ON draft calls: {state['mtp_draft_calls']}", flush=True)
                 send("engine.unload")
                 assert http("GET", "/v1/models")["data"] == []
                 send("worker.shutdown")
@@ -170,10 +201,11 @@ def main():
     parser.add_argument("model", type=Path)
     parser.add_argument("--bundle-resources", type=Path, help="Test the code and Python from a staged or mounted app")
     parser.add_argument("--full", action="store_true", help="Check all text APIs and live config apply")
+    parser.add_argument("--mtp", action="store_true", help="Check draft invocation and OFF/ON output parity")
     args = parser.parse_args()
     resources = args.bundle_resources.resolve(strict=True) if args.bundle_resources else None
     with TemporaryDirectory(prefix="sumire-worker-smoke-") as tmp:
-        run(args.model.resolve(strict=True), Path(tmp), resources, args.full)
+        run(args.model.resolve(strict=True), Path(tmp), resources, args.full, args.mtp)
 
 
 if __name__ == "__main__":

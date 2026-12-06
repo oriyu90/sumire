@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import codecs
 import json
+from weakref import ref
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -83,7 +84,7 @@ class Qwen4Tokenizer:
 class Qwen4TextModel:
     """One model, owned and used on one inference thread at a time."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, mtp: bool = False):
         from ..patches.mlx_vlm_qwen4_exp_compat import configure_qwen4_exp_runtime
         from mlx_vlm.utils import load_model
 
@@ -91,24 +92,77 @@ class Qwen4TextModel:
         if config.get("model_type") != "qwen4_moe" or config.get("model_file"):
             raise ValueError("Unsupported Qwen4 model configuration")
         self.tokenizer = Qwen4Tokenizer(path)
-        configure_qwen4_exp_runtime(path, "mmap", mtp_enabled=False)
+        configure_qwen4_exp_runtime(path, "mmap", mtp_enabled=mtp)
         self.model = load_model(path, strict=True, trust_remote_code=False)
+        self.draft_calls = 0
+        self._batched_model = None
+        if mtp:
+            from ..models.vlm import VLMModelAdapter
+            from ..patches.mlx_lm_mtp import batch_generator
+            from mlx_vlm.models.qwen4_exp.language import get_mtp_runtime
+
+            if not get_mtp_runtime().enabled or not batch_generator.apply():
+                raise RuntimeError("Qwen4 MTP runtime unavailable")
+            owner = ref(self)
+
+            class CountedAdapter(VLMModelAdapter):
+                def mtp_forward(self, *args, **kwargs):
+                    current = owner()
+                    if current is not None:
+                        current.draft_calls += 1
+                    return super().mtp_forward(*args, **kwargs)
+
+            adapted = CountedAdapter(self.model)
+            if adapted.mtp is None:
+                raise RuntimeError("Qwen4 MTP head unavailable")
+            self._batched_model = adapted
+
+    @property
+    def mtp_enabled(self) -> bool:
+        return self._batched_model is not None
+
+    def _tokens(self, ids: list[int], max_tokens: int, temperature: float) -> Iterator[int]:
+        if self._batched_model is not None:
+            from mlx_lm.generate import BatchGenerator
+            from mlx_lm.sample_utils import make_sampler
+
+            batch = BatchGenerator(
+                self._batched_model, max_tokens=max_tokens,
+                stop_tokens=[[token] for token in sorted(_STOP_IDS)],
+                sampler=make_sampler(temp=temperature), completion_batch_size=1, prefill_batch_size=1,
+            )
+            try:
+                batch.insert([ids])
+                while True:
+                    progress, steps = batch.next()
+                    if not progress and not steps:
+                        raise RuntimeError("Qwen4 batch ended without a finish reason")
+                    for step in steps:
+                        yield int(step.token)
+                        if step.finish_reason:
+                            return
+            finally:
+                batch.close()
+        else:
+            import mlx.core as mx
+            from mlx_vlm.generate import generate_step
+
+            tokens = generate_step(mx.array([ids]), self.model, pixel_values=None, mask=None,
+                                   max_tokens=max_tokens, temperature=temperature)
+            try:
+                for token, _ in tokens:
+                    yield int(token)
+            finally:
+                tokens.close()
 
     def generate(
         self, ids: list[int], *, max_tokens: int, temperature: float,
         on_token: Callable[[], None] | None = None,
     ) -> Iterator[str]:
-        import mlx.core as mx
-        from mlx_vlm.generate import generate_step
-
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        tokens = generate_step(
-            mx.array([ids]), self.model, pixel_values=None, mask=None,
-            max_tokens=max_tokens, temperature=temperature,
-        )
+        tokens = self._tokens(ids, max_tokens, temperature)
         try:
-            for token, _ in tokens:
-                token_id = int(token)
+            for token_id in tokens:
                 if token_id in _STOP_IDS:
                     break
                 if on_token is not None:

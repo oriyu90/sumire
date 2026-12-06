@@ -149,6 +149,8 @@ final class ServerProcess: @unchecked Sendable {
     private var workerEpoch: UUID?
     private var workerReady = false
     private var selectedVariant = LocalModelImport.variant
+    private var requestedMTP = "off"
+    private(set) var effectiveMTP: String?
     private var prepareRequestID: String?
     private(set) var modelLoadError: String?
     private var installationID: String
@@ -215,7 +217,7 @@ final class ServerProcess: @unchecked Sendable {
     // MARK: - Start
 
     @discardableResult
-    func start() throws -> StartResult {
+    func start(setupMTP: String? = nil) throws -> StartResult {
         switch state {
         case .running, .starting, .unresponsive:
             return .alreadyRunning
@@ -248,6 +250,7 @@ final class ServerProcess: @unchecked Sendable {
             ?? (try? APIKeyGenerator.load())
             ?? saved.apiKey
         selectedVariant = saved.selectedVariant ?? LocalModelImport.variant
+        requestedMTP = setupMTP ?? saved.mtpByVariant?[selectedVariant] ?? "off"
         try doStart(apiKey: apiKey)
         return .started
     }
@@ -508,6 +511,9 @@ final class ServerProcess: @unchecked Sendable {
             workerReady = true
             prepareInstalledModel()
             NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
+        case "engine.ready":
+            effectiveMTP = (json["progress"] as? [String: Any])?["mtp_effective"] as? String
+            NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
         case "operation.progress" where json["phase"] as? String == "failed":
             modelLoadError = String(localized: "model.load.failed", defaultValue: "The local model could not be loaded.")
             try? WorkerFaultLog.record(.model_load_failed, at: logURL)
@@ -528,7 +534,7 @@ final class ServerProcess: @unchecked Sendable {
             "kind": "request",
             "id": requestID,
             "method": "engine.prepare",
-            "params": ["variant": selectedVariant],
+            "params": ["variant": selectedVariant, "mtp": requestedMTP],
         ])
     }
 
@@ -549,6 +555,7 @@ final class ServerProcess: @unchecked Sendable {
     }
 
     private func closeIPC() {
+        effectiveMTP = nil
         workerReady = false
         prepareRequestID = nil
         if ipcSocket >= 0 {
