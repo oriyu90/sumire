@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   stale:
+    if: ${{ github.repository == 'jundot/omlx' }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
