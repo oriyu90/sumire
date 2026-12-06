@@ -121,6 +121,11 @@ struct PythonRuntime {
         env["PYTHONHOME"] = pythonHome?.path ?? ""
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["PYTHONPATH"] = pythonPath.map(\.path).joined(separator: ":")
+        if let resources = pythonPath.first(where: { $0.lastPathComponent == "Resources" }) {
+            env["SUMIRE_PACKAGE_PATH"] = resources.path
+            env["SUMIRE_CONTRACTS_DIR"] = resources.appendingPathComponent("contracts").path
+            env["SUMIRE_PROFILES_DIR"] = resources.appendingPathComponent("profiles").path
+        }
         env["MallocSpaceEfficient"] = "1"
 
         // HF / telemetry disable (explicit, not inherited)
