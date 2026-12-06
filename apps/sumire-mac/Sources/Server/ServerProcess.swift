@@ -378,8 +378,11 @@ final class ServerProcess: @unchecked Sendable {
         proc.executableURL = runtime.executable
         proc.arguments = makeArguments()
         proc.currentDirectoryURL = URL(fileURLWithPath: SumirePaths.runtimeDir.path, isDirectory: true)
+        // Foundation's Process closes inherited descriptors beyond stdio, so
+        // the worker end rides in on standardInput and becomes child fd 0.
+        proc.standardInput = FileHandle(fileDescriptor: workerSocket, closeOnDealloc: false)
         var environment = runtime.makeEnvironment(
-            ipcFD: workerSocket,
+            ipcFD: 0,
             configPath: SumirePaths.configDir.appendingPathComponent("current.json").path,
             installationID: installationID,
             rootPath: SumirePaths.applicationSupportRoot.path,
@@ -399,7 +402,9 @@ final class ServerProcess: @unchecked Sendable {
         update(.starting)
         do {
             try proc.run()
+            close(workerSocket)
         } catch {
+            close(workerSocket)
             closeIPC()
             closeLog()
             update(.failed(message: "spawn failed: \(error.localizedDescription)"))
@@ -426,35 +431,51 @@ final class ServerProcess: @unchecked Sendable {
     // MARK: - IPC
 
     private func startIPCReader() {
+        let expectedEpoch = workerEpoch
+        let readerFD = fcntl(ipcSocket, F_DUPFD_CLOEXEC, 0)
+        guard readerFD >= 0 else { return }
         Task.detached { [weak self] in
+            defer { close(readerFD) }
             guard let self else { return }
             var buffer = Data()
-            let expectedEpoch = self.workerEpoch
-            while true {
-                guard self.workerEpoch == expectedEpoch else { break }
+            while await MainActor.run(body: { self.workerEpoch == expectedEpoch && self.ipcSocket >= 0 }) {
+                var event = pollfd(fd: readerFD, events: Int16(POLLIN), revents: 0)
+                let ready = poll(&event, 1, 250)
+                if ready == 0 || (ready < 0 && errno == EINTR) { continue }
+                if ready < 0 { break }
                 var chunk = Data(count: 4096)
                 let bytesRead = chunk.withUnsafeMutableBytes { ptr in
-                    read(self.ipcSocket, ptr.baseAddress!, ptr.count)
+                    read(readerFD, ptr.baseAddress!, ptr.count)
                 }
+                if bytesRead < 0 && (errno == EAGAIN || errno == EINTR) { continue }
                 if bytesRead <= 0 { break }
                 chunk.count = bytesRead
                 buffer.append(chunk)
                 while buffer.count >= 4 {
                     let length = buffer.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self).bigEndian }
-                    guard length <= 256 * 1024 else { break } // Max 256 KiB
+                    if length == 0 || length > 256 * 1024 {
+                        await MainActor.run {
+                            if self.workerEpoch == expectedEpoch { self.closeIPC() }
+                        }
+                        return
+                    }
                     guard buffer.count >= 4 + Int(length) else { break }
-                    let messageData = buffer.subdata(in: 4..<4+Int(length))
+                    let messageData = Data(buffer.dropFirst(4).prefix(Int(length)))
                     buffer.removeFirst(4 + Int(length))
-                    self.handleIPCMessage(messageData)
+                    await MainActor.run {
+                        if self.workerEpoch == expectedEpoch { self.handleIPCMessage(messageData) }
+                    }
                 }
             }
-            await MainActor.run { self.closeIPC() }
+            await MainActor.run {
+                if self.workerEpoch == expectedEpoch { self.closeIPC() }
+            }
         }
     }
 
     private func handleIPCMessage(_ data: Data) {
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let type = json["type"] as? String {
+            if json["kind"] as? String == "event", let type = json["event"] as? String {
                 switch type {
                 case "runtime.ready":
                     NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
