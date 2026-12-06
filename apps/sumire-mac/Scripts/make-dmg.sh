@@ -24,7 +24,7 @@ VERSION="${SUMIRE_VERSION:-}"
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --version) VERSION="$2"; shift 2 ;;
+        --version) [ "$#" -ge 2 ] || { echo 'error: --version requires a value' >&2; exit 2; }; VERSION="$2"; shift 2 ;;
         *) echo "error: unknown argument '$1'" >&2; exit 2 ;;
     esac
 done
@@ -32,12 +32,11 @@ done
 if [ -z "$VERSION" ] && [ -f "$STAGED_APP/Contents/Info.plist" ]; then
     VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$STAGED_APP/Contents/Info.plist" 2>/dev/null || echo "")
 fi
-[ -n "$VERSION" ] || VERSION="0.1.0"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || { echo 'error: invalid release version' >&2; exit 2; }
 
 DMG_NAME="sumire-${VERSION}-arm64.dmg"
 DMG_PATH="$OUTPUT_DIR/$DMG_NAME"
 SHA_PATH="$DMG_PATH.sha256"
-STAGING_DIR="$OUTPUT_DIR/staging"
 
 LIGHT_BLUE="\033[1;34m"
 GREEN="\033[1;32m"
@@ -49,11 +48,18 @@ ok()  { printf "${GREEN}[make-dmg.sh]${RESET} %s\n" "$*"; }
 die() { printf "${RED}[make-dmg.sh ERROR]${RESET} %s\n" "$*" >&2; exit 1; }
 
 [ -d "$STAGED_APP" ] || die "Staged app not found at $STAGED_APP. Run build.sh first."
+BUNDLE_INFO="$STAGED_APP/Contents/Info.plist"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$BUNDLE_INFO")" = app.oriyu90.sumire ] || die 'A release app is required'
+BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$BUNDLE_INFO")"
+[ "${VERSION%%-*}" = "$BUNDLE_VERSION" ] || die 'Artifact and app versions disagree'
+[ -x "$STAGED_APP/Contents/Resources/Python/cpython-3.11/bin/python3.11" ] || die 'The independent Python runtime is missing'
+/usr/bin/codesign --verify --strict "$STAGED_APP" || die 'Staged app failed signature verification'
 
 log "Creating DMG: $DMG_NAME"
 mkdir -p "$OUTPUT_DIR"
-rm -rf "$STAGING_DIR"
-mkdir -p "$STAGING_DIR"
+[ ! -e "$DMG_PATH" ] && [ ! -e "$SHA_PATH" ] || die 'Output already exists; use a new candidate directory'
+STAGING_DIR="$(mktemp -d "$OUTPUT_DIR/.sumire-dmg.XXXXXX")"
+trap 'rm -rf "$STAGING_DIR"' EXIT
 
 log "Copying sumire.app to staging…"
 ditto "$STAGED_APP" "$STAGING_DIR/sumire.app"
@@ -62,11 +68,9 @@ log "Adding /Applications link…"
 ln -s /Applications "$STAGING_DIR/Applications"
 
 log "Creating UDZO image…"
-rm -f "$DMG_PATH" "$SHA_PATH"
 hdiutil create \
     -volname "sumire $VERSION" \
     -srcfolder "$STAGING_DIR" \
-    -ov \
     -format UDZO \
     -imagekey zlib-level=9 \
     "$DMG_PATH" >/dev/null \
@@ -76,10 +80,8 @@ log "Verifying DMG…"
 hdiutil verify "$DMG_PATH" >/dev/null || die "hdiutil verify failed"
 
 log "Writing SHA-256 checksum…"
-( cd "$OUTPUT_DIR" && shasum -a 256 "$DMG_NAME" > "$(basename "$SHA_PATH")" )
-shasum -a 256 -c "$SHA_PATH" >/dev/null || die "checksum verification failed"
-
-rm -rf "$STAGING_DIR"
+( cd "$OUTPUT_DIR" && shasum -a 256 "$DMG_NAME" > "$(basename "$SHA_PATH")" &&
+  shasum -a 256 -c "$(basename "$SHA_PATH")" >/dev/null ) || die 'checksum verification failed'
 
 ok "DMG created: $DMG_PATH"
 ok "SHA-256:    $SHA_PATH"

@@ -13,9 +13,9 @@
 #   apps/sumire-mac/Scripts/build.sh release --bare   # Skip Python embed
 #
 # Env overrides:
-#   SUMIRE_BUILD_SKIP_PYTHON=1   # Skip the Python donor copy entirely
+#   SUMIRE_BUILD_SKIP_PYTHON=1   # Debug only: build without the worker runtime
 #   SUMIRE_NEXT_OUT=/path/out    # Final stage location
-#   SUMIRE_DONOR_APP=/path.app   # Python donor (default /Applications/oMLX.app)
+#   SUMIRE_PYTHON_EXPORT=/path   # Independent export from packaging/build-runtime.sh
 
 set -euo pipefail
 
@@ -176,9 +176,13 @@ if [ "$BARE" -eq 1 ] || [ -n "${SUMIRE_BUILD_SKIP_PYTHON:-}" ]; then
 fi
 
 if [ "$SKIP_PYTHON" -eq 1 ]; then
+    [ "$CONFIG" = Debug ] || die 'A release build must embed Python'
     warn "Python embed skipped (SUMIRE_BUILD_SKIP_PYTHON or --bare). The worker cannot spawn."
 else
     DONOR_APP="${SUMIRE_DONOR_APP:-}"
+    if [ -n "$DONOR_APP" ] && [ "$CONFIG" != Debug ]; then
+        die 'A release build cannot use an application donor'
+    fi
     EXPORT_PYTHON="${SUMIRE_PYTHON_EXPORT:-$REPO_ROOT/packaging/_export}"
     if [ -n "$DONOR_APP" ]; then
         [ -d "$DONOR_APP/Contents/Resources/Python/cpython-3.11" ] || die "Python donor not found: $DONOR_APP"
@@ -186,7 +190,7 @@ else
     elif [ -d "$EXPORT_PYTHON/cpython-3.11" ] || [ -d "$EXPORT_PYTHON/cpython@3.11.10" ]; then
         DONOR_PYTHON="$EXPORT_PYTHON"
     else
-        die "No sumire-owned Python layer at $EXPORT_PYTHON and no SUMIRE_DONOR_APP. Run packaging/build.py --venvstacks-only first."
+        die "No sumire-owned Python layer at $EXPORT_PYTHON and no SUMIRE_DONOR_APP. Run packaging/build-runtime.sh with a new export directory first."
     fi
 
     runtime_dir="$(find "$DONOR_PYTHON" -maxdepth 1 -type d \( -name 'cpython-3.11' -o -name 'cpython@3.11.10' \) | head -1)"
@@ -208,13 +212,14 @@ mkdir -p "$RESOURCES_DIR/sumire"
 while IFS= read -r -d '' rel; do
     rel="${rel#./}"
     case "$rel" in
-        __pycache__/*|*/__pycache__/*|*.pyc|admin/*|eval/*|cluster/*|mcp/*) continue ;;
+        __pycache__/*|*/__pycache__/*|*.pyc|admin/*|eval/*|cluster/*|mcp/*|server.py|cli.py|__main__.py|oq.py) continue ;;
     esac
     mkdir -p "$RESOURCES_DIR/sumire/$(dirname "$rel")"
     cp "$REPO_ROOT/sumire/$rel" "$RESOURCES_DIR/sumire/$rel"
 done < <(cd "$REPO_ROOT/sumire" && find . -name '*.py' -print0)
 cp -R "$REPO_ROOT/contracts" "$RESOURCES_DIR/contracts"
 cp -R "$REPO_ROOT/profiles" "$RESOURCES_DIR/profiles"
+cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/THIRD_PARTY_NOTICES.md" "$RESOURCES_DIR/"
 ok "  + sumire, contracts, profiles"
 
 # --- Sign -------------------------------------------------------------------
