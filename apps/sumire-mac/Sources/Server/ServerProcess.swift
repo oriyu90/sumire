@@ -675,15 +675,24 @@ final class ServerProcess: @unchecked Sendable {
     }
 
     private static func loadOrCreateInstallationID() -> String {
-        let url = SumirePaths.stateDir.appendingPathComponent("installation_id")
-        if FileManager.default.fileExists(atPath: url.path),
-           let id = try? String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
-           !id.isEmpty {
+        let url = SumirePaths.ownershipDir.appendingPathComponent("installation.json")
+        if let data = try? Data(contentsOf: url),
+           let marker = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let id = marker["installation_id"] as? String,
+           UUID(uuidString: id) != nil {
             return id
         }
         let newID = UUID().uuidString
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? newID.write(to: url, atomically: true, encoding: .utf8)
+        let marker: [String: Any] = [
+            "schema": 1,
+            "product_id": "sumire",
+            "installation_id": newID,
+            "created_at": ISO8601DateFormatter().string(from: Date()),
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: marker, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: url, options: [.atomic])
+        }
         return newID
     }
 
