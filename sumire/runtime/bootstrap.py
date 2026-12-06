@@ -53,8 +53,8 @@ def _make_handlers(
             "build": BUILD_INFO,
             "config_revision": config_adapter._config_revision,
             "capabilities": {
-                "mtp": True,
-                "streaming": True,
+                "mtp": False,
+                "streaming": os.environ.get("SUMIRE_DEV_STUB_ENGINE") == "1",
                 "tools": False,
             },
         }
@@ -181,7 +181,7 @@ def main() -> int:
         control.register_handler(method, handler)
 
     try:
-        server_manager = ServerManager(runtime_config, paths)
+        server_manager = ServerManager(runtime_config, paths, engine_manager)
         server_manager.start()
     except (RuntimeError, ValueError):
         print("Inference listener startup failed", file=sys.stderr)

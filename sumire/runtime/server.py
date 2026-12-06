@@ -33,6 +33,7 @@ import uvicorn
 
 from .config_adapter import ConfigAdapter, RuntimeConfig
 from .paths import SumirePaths
+from .engine import EngineManager, EngineUnavailable
 from .observability import setup_observability, BoundedQueue
 
 security = HTTPBearer(auto_error=False)
@@ -44,8 +45,7 @@ class AdmissionState:
     waiting_requests: int = 0
     waiting_payload_bytes: int = 0
     waiting_input_tokens: int = 0
-    queue: List[Dict[str, Any]] = field(default_factory=list)
-    lock: threading.Lock = field(default_factory=threading.Lock)
+    queue: list[asyncio.Future[None]] = field(default_factory=list)
 
 
 class AdmissionController:
@@ -58,63 +58,44 @@ class AdmissionController:
         self.state = AdmissionState()
 
     async def acquire(self, request: Request, estimated_tokens: int = 0, payload_bytes: int = 0) -> None:
-        async def check_admission() -> bool:
-            with self.state.lock:
-                if self.state.active_requests >= self.max_active:
-                    if self.state.waiting_requests >= self.max_waiting:
-                        return False
-                    if self.state.waiting_payload_bytes + payload_bytes > self.max_waiting_payload_bytes:
-                        return False
-                    if self.state.waiting_input_tokens + estimated_tokens > self.max_waiting_input_tokens:
-                        return False
-                    return True
-                return True
-
-        if not await check_admission():
-            raise HTTPException(
-                status_code=503,
-                detail="Queue full",
-                headers={"Retry-After": "5"},
-            )
-
-        with self.state.lock:
-            if self.state.active_requests >= self.max_active:
-                self.state.waiting_requests += 1
-                self.state.waiting_payload_bytes += payload_bytes
-                self.state.waiting_input_tokens += estimated_tokens
-                event = threading.Event()
-                self.state.queue.append({"event": event, "start": time.time()})
-            else:
-                self.state.active_requests += 1
-                return
-
+        # All state transitions run on the single ASGI event loop.
+        state = self.state
+        if state.active_requests < self.max_active:
+            state.active_requests += 1
+            return
+        if (
+            state.waiting_requests >= self.max_waiting
+            or state.waiting_payload_bytes + payload_bytes > self.max_waiting_payload_bytes
+            or state.waiting_input_tokens + estimated_tokens > self.max_waiting_input_tokens
+        ):
+            raise HTTPException(status_code=503, detail="Queue full", headers={"Retry-After": "5"})
+        waiter = asyncio.get_running_loop().create_future()
+        state.queue.append(waiter)
+        state.waiting_requests += 1
+        state.waiting_payload_bytes += payload_bytes
+        state.waiting_input_tokens += estimated_tokens
+        acquired = False
         try:
-            await asyncio.get_event_loop().run_in_executor(None, event.wait, self.queue_timeout)
-        except Exception:
-            with self.state.lock:
-                self.state.waiting_requests -= 1
-                self.state.waiting_payload_bytes -= payload_bytes
-                self.state.waiting_input_tokens -= estimated_tokens
-            raise HTTPException(
-                status_code=503,
-                detail="Queue timeout",
-                headers={"Retry-After": "5"},
-            )
-
-        with self.state.lock:
-            self.state.waiting_requests -= 1
-            self.state.waiting_payload_bytes -= payload_bytes
-            self.state.waiting_input_tokens -= estimated_tokens
-            self.state.active_requests += 1
+            await asyncio.wait_for(asyncio.shield(waiter), self.queue_timeout)
+            acquired = True
+        except TimeoutError:
+            raise HTTPException(status_code=503, detail="Queue timeout", headers={"Retry-After": "5"}) from None
+        finally:
+            if waiter in state.queue:
+                state.queue.remove(waiter)
+                waiter.cancel()
+            elif not acquired:
+                self.release()
+            state.waiting_requests -= 1
+            state.waiting_payload_bytes -= payload_bytes
+            state.waiting_input_tokens -= estimated_tokens
 
     def release(self) -> None:
-        with self.state.lock:
-            self.state.active_requests = max(0, self.state.active_requests - 1)
-            if self.state.queue and self.state.active_requests < self.max_active:
-                next_item = self.state.queue.pop(0)
-                self.state.active_requests += 1
-                next_item["event"].set()
-
+        state = self.state
+        if state.queue:
+            state.queue.pop(0).set_result(None)
+        else:
+            state.active_requests -= 1
 
 class APIKeyAuth:
     def __init__(self, key_path: Optional[str], key_digest: Optional[str] = None):
@@ -309,7 +290,7 @@ class StubEngine:
             }
 
 
-def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
+def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager | None = None) -> FastAPI:
     stub_mode = os.environ.get("SUMIRE_DEV_STUB_ENGINE", "0") == "1"
     api_key_path = os.environ.get("SUMIRE_API_KEY_PATH")
 
@@ -367,7 +348,23 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
                     }
                 ],
             }
-        raise HTTPException(status_code=503, detail="Engine not loaded")
+        state = manager.get_status() if manager else {}
+        data = [{"id": state["variant"], "object": "model", "owned_by": "sumire"}] if state.get("loaded") else []
+        return {"object": "list", "data": data}
+
+    async def read_body(request: Request) -> dict:
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > config.admission_max_waiting_payload_bytes:
+                raise HTTPException(status_code=413, detail="Request body too large")
+            body.extend(chunk)
+        try:
+            data = json.loads(body)
+        except (ValueError, UnicodeError, RecursionError):
+            raise HTTPException(status_code=400, detail="Invalid JSON") from None
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=400, detail="Expected JSON object")
+        return data
 
     def estimate_tokens(text: str) -> int:
         return len(text) // 4
@@ -376,8 +373,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
         payload_bytes = len(json.dumps(body).encode("utf-8"))
         estimated_tokens = 0
         if "messages" in body:
-            for m in body["messages"]:
-                estimated_tokens += estimate_tokens(m.get("content", ""))
+            estimated_tokens += estimate_tokens(str(body["messages"]))
         elif "prompt" in body:
             if isinstance(body["prompt"], str):
                 estimated_tokens += estimate_tokens(body["prompt"])
@@ -390,11 +386,50 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request, _: bool = Depends(auth)):
-        body = await request.json()
+        body = await read_body(request)
+        if engine is None:
+            if manager is None:
+                raise HTTPException(status_code=503, detail="Engine not loaded")
+            if not isinstance(body, dict):
+                raise HTTPException(status_code=400, detail="Expected JSON object")
+            if body.get("stream") or body.get("tools"):
+                raise HTTPException(status_code=400, detail="Streaming and tools are not enabled in this backend")
+            messages = body.get("messages")
+            if not isinstance(messages, list) or not messages or any(
+                not isinstance(m, dict) or not isinstance(m.get("content"), str) for m in messages
+            ):
+                raise HTTPException(status_code=400, detail="Expected text messages")
+            state = manager.get_status()
+            if not state.get("loaded"):
+                raise HTTPException(status_code=503, detail="Engine not loaded")
+            variant = body.get("model", state["variant"])
+            if variant != state["variant"]:
+                raise HTTPException(status_code=404, detail="Model not loaded")
+            max_tokens = body.get("max_tokens", config.generation_max_tokens)
+            temperature = body.get("temperature", config.generation_temperature)
+            if type(max_tokens) is not int or not 1 <= max_tokens <= config.generation_max_tokens:
+                raise HTTPException(status_code=400, detail="Invalid max_tokens")
+            if type(temperature) not in (float, int) or not 0 <= temperature <= 2:
+                raise HTTPException(status_code=400, detail="Invalid temperature")
+            await admit_request(request, body)
+            try:
+                text, input_tokens, output_tokens = await manager.generate_chat(variant, messages, max_tokens, temperature)
+            except EngineUnavailable:
+                raise HTTPException(status_code=503, detail="Engine not loaded") from None
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from None
+            finally:
+                admission.release()
+            return {
+                "id": f"chatcmpl-{uuid.uuid4().hex}", "object": "chat.completion",
+                "created": int(time.time()), "model": variant,
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
+                             "finish_reason": "length" if output_tokens >= max_tokens else "stop"}],
+                "usage": {"prompt_tokens": input_tokens, "completion_tokens": output_tokens,
+                          "total_tokens": input_tokens + output_tokens},
+            }
         await admit_request(request, body)
         try:
-            if engine is None:
-                raise HTTPException(status_code=503, detail="Engine not loaded")
 
             stream = body.get("stream", False)
             result = await engine.chat_completions(
@@ -412,7 +447,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
 
     @app.post("/v1/completions")
     async def completions(request: Request, _: bool = Depends(auth)):
-        body = await request.json()
+        body = await read_body(request)
         await admit_request(request, body)
         try:
             if engine is None:
@@ -434,7 +469,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
 
     @app.post("/v1/messages")
     async def messages(request: Request, _: bool = Depends(auth)):
-        body = await request.json()
+        body = await read_body(request)
         await admit_request(request, body)
         try:
             if engine is None:
@@ -456,7 +491,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
 
     @app.post("/v1/responses")
     async def responses(request: Request, _: bool = Depends(auth)):
-        body = await request.json()
+        body = await read_body(request)
         await admit_request(request, body)
         try:
             if engine is None:
@@ -498,10 +533,10 @@ class _ReadyServer(uvicorn.Server):
 
 
 class ServerManager:
-    def __init__(self, config: RuntimeConfig, paths: SumirePaths):
+    def __init__(self, config: RuntimeConfig, paths: SumirePaths, manager: EngineManager | None = None):
         self.config = config
         self.paths = paths
-        self.app = create_app(config, paths)
+        self.app = create_app(config, paths, manager)
         self.server: Optional[uvicorn.Server] = None
         self.thread: Optional[threading.Thread] = None
         self._started = threading.Event()

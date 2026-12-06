@@ -2,6 +2,7 @@
 Integration test for stub inference API server.
 """
 
+import asyncio
 import os
 import json
 import time
@@ -346,6 +347,47 @@ class TestServerStub(unittest.TestCase):
             json={"messages": [{"role": "user", "content": "Hello 2"}]}
         )
         self.assertEqual(response.status_code, 200)
+
+
+class TestAdmissionQueue(unittest.IsolatedAsyncioTestCase):
+    async def test_fifo_handoff_and_full(self):
+        from fastapi import HTTPException
+        from sumire.runtime.server import AdmissionController
+
+        admission = AdmissionController(RuntimeConfig(admission_max_waiting_requests=1))
+        await admission.acquire(None)
+        waiting = asyncio.create_task(admission.acquire(None, 12, 100))
+        await asyncio.sleep(0)
+        with self.assertRaises(HTTPException) as error:
+            await admission.acquire(None)
+        self.assertEqual(error.exception.status_code, 503)
+        admission.release()
+        await asyncio.wait_for(waiting, 1)
+        self.assertEqual(admission.state.active_requests, 1)
+        self.assertEqual(admission.state.waiting_payload_bytes, 0)
+        admission.release()
+        self.assertEqual(admission.state.active_requests, 0)
+
+    async def test_timeout_and_cancel_return_queue_budget(self):
+        from fastapi import HTTPException
+        from sumire.runtime.server import AdmissionController
+
+        admission = AdmissionController(RuntimeConfig(admission_queue_timeout_seconds=0.01))
+        await admission.acquire(None)
+        with self.assertRaises(HTTPException) as error:
+            await admission.acquire(None, 12, 100)
+        self.assertEqual(error.exception.detail, "Queue timeout")
+        waiting = asyncio.create_task(admission.acquire(None, 12, 100))
+        await asyncio.sleep(0)
+        waiting.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await waiting
+        self.assertEqual(admission.state.waiting_requests, 0)
+        self.assertEqual(admission.state.waiting_input_tokens, 0)
+        self.assertEqual(admission.state.waiting_payload_bytes, 0)
+        self.assertEqual(admission.state.queue, [])
+        admission.release()
+        self.assertEqual(admission.state.active_requests, 0)
 
 
 if __name__ == "__main__":

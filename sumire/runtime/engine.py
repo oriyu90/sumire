@@ -1,12 +1,13 @@
 """
 Engine management for Sumire runtime.
 
-Provides model loading/unloading via EnginePool with progress reporting.
-Synchronous implementation for bootstrap IPC - actual async loading is
-delegated to the native side when needed.
+Serializes Qwen4 text-model operations on a single inference thread.
+The control socket is not blocked by the model load.
 """
 
+import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 import uuid
 import threading
 import time
@@ -18,6 +19,11 @@ from enum import Enum
 from .config_adapter import RuntimeConfig
 from .profiles import ProfileRegistry, ProfileStatus
 from .control import create_error_response
+from .qwen4_text import Qwen4TextModel
+
+
+class EngineUnavailable(RuntimeError):
+    pass
 
 
 class EngineState(Enum):
@@ -42,7 +48,6 @@ class EngineOperation:
 
 class EngineManager:
     """
-    Manages engine lifecycle via EnginePool.
     Runs in the bootstrap process and communicates via IPC progress events.
     """
     
@@ -60,7 +65,9 @@ class EngineManager:
         self.control = control
         self.runtime_config = runtime_config
         
-        self._engine_pool = None
+        self._model: Optional[Qwen4TextModel] = None
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sumire-inference")
+        self._loading = False
         self._operations: Dict[str, EngineOperation] = {}
         self._lock = threading.Lock()
         self._current_variant: Optional[str] = None
@@ -77,7 +84,7 @@ class EngineManager:
         
         # Model path: <SUMIRE_ROOT>/Models/<variant>/<revision>
         model_path = self.paths.models_dir / variant / profile.revision
-        if not model_path.exists():
+        if not model_path.is_dir():
             return None
         return model_path
     
@@ -124,9 +131,8 @@ class EngineManager:
     
     def _complete_operation(self, operation_id: str, state: EngineState, error: Optional[str] = None) -> None:
         """Mark operation as complete."""
-        op = None
         with self._lock:
-            op = self._operations.get(operation_id)
+            op = self._operations.pop(operation_id, None)
             if not op:
                 return
             op.state = state
@@ -134,24 +140,27 @@ class EngineManager:
             if error:
                 op.error = error
         # Send final progress event (outside lock)
-        self.control.send_progress(
-            op.operation_id,
-            "completed" if state == EngineState.LOADED else "failed",
-            {"progress": 1.0 if state == EngineState.LOADED else 0.0, "error": error or ""}
-        )
+        try:
+            self.control.send_progress(
+                op.operation_id,
+                "failed" if state == EngineState.FAILED else "completed",
+                {"progress": 0.0 if state == EngineState.FAILED else 1.0, "error": error or ""},
+            )
+        except OSError:
+            pass  # Parent disconnected during shutdown.
     
     def prepare(self, variant: str) -> Dict[str, Any]:
         """
         Prepare/load engine for variant.
         Returns operation_id for async tracking.
         """
-        # Check if already loaded
-        if self._current_variant == variant and self._engine_pool is not None:
-            return {
-                "operation_id": "",
-                "state": "loaded",
-                "variant": variant,
-            }
+        with self._lock:
+            if self._loading:
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_loading", {})}
+            if self._current_variant == variant and self._state["engine_loaded"]:
+                return {"operation_id": "", "state": "loaded", "variant": variant}
+            if self._state["engine_loaded"]:
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_unload_required", {})}
         
         # Validate variant exists and is verified
         profile = self.profiles.get(variant)
@@ -166,41 +175,85 @@ class EngineManager:
         if not model_path:
             return {"error": create_error_response("MODEL_NOT_FOUND", "model_path_not_found", {"variant": variant})}
         
-        # Create operation - for bootstrap we just validate and return loading
-        # The native side will handle actual loading via operation.progress events
         op = self._create_operation(variant)
-        
-        # Send initial progress events synchronously (no background threads)
-        self._update_operation(op.operation_id, phase="resolving", progress=0.1)
-        self._update_operation(op.operation_id, phase="validating", progress=0.3)
-        self._update_operation(op.operation_id, phase="loading_model", progress=0.6)
-        
-        # Mark as loaded immediately (simulated for bootstrap testing)
         with self._lock:
-            self._engine_pool = True  # Mark as loaded (placeholder)
-            self._current_variant = variant
+            self._loading = True
+        if os.environ.get("SUMIRE_DEV_STUB_ENGINE") == "1":
+            self._load(op, model_path)
+            return {"operation_id": op.operation_id, "state": "loaded", "variant": variant}
+        self._executor.submit(self._load, op, model_path)
+        return {"operation_id": op.operation_id, "state": "loading", "variant": variant}
+
+    def _load(self, op: EngineOperation, path: Path) -> None:
+        try:
+            self._update_operation(op.operation_id, phase="loading_model", progress=0.1)
+            # Explicitly isolated fixture mode; the distribution parent does not pass it.
+            if os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1":
+                self._model = Qwen4TextModel(path)
+        except Exception:
+            with self._lock:
+                self._loading = False
+            self._complete_operation(op.operation_id, EngineState.FAILED, "ENGINE_LOAD_FAILED")
+            return
+        with self._lock:
+            self._current_variant = op.variant
             self._state["engine_loaded"] = True
-            mtp_setting = self.runtime_config.generation_mtp_by_variant.get(variant, "off")
-            mtp_setting = self._validate_mtp(variant, mtp_setting)
-            self._state["mtp_effective"] = mtp_setting
-        
-        self._update_operation(op.operation_id, phase="configuring_mtp", progress=0.8)
-        self._update_operation(op.operation_id, phase="ready", progress=1.0)
+            self._state["mtp_effective"] = "off"
+            self._loading = False
         self._complete_operation(op.operation_id, EngineState.LOADED)
-        
-        # Send engine.ready event (outside lock)
-        self.control._send_event("engine.ready", operation_id=op.operation_id, variant=variant)
-        
-        return {
-            "operation_id": op.operation_id,
-            "state": "loaded",
-            "variant": variant,
-        }
+        try:
+            self.control._send_event("engine.ready", operation_id=op.operation_id, variant=op.variant)
+        except OSError:
+            pass
+
+    async def generate_chat(self, variant: str, messages: list[dict], max_tokens: int, temperature: float):
+        cancel = threading.Event()
+        with self._lock:
+            if not self._state["engine_loaded"] or variant != self._current_variant:
+                raise EngineUnavailable()
+            future = self._executor.submit(self._generate_chat, variant, messages, max_tokens, temperature, cancel)
+        result = asyncio.wrap_future(future)
+        try:
+            return await asyncio.shield(result)
+        except asyncio.CancelledError:
+            cancel.set()
+            future.cancel()
+            # Hold the admission slot until any running generation observes cancellation.
+            try:
+                await asyncio.shield(result)
+            except (asyncio.CancelledError, Exception):
+                pass
+            raise
+
+    def _generate_chat(self, variant, messages, max_tokens, temperature, cancel):
+        model = self._model
+        if model is None or variant != self._current_variant:
+            raise EngineUnavailable()
+        ids = model.tokenizer.encode_chat(messages)
+        if len(ids) + max_tokens > self.runtime_config.context_max_total_tokens:
+            raise ValueError("Prompt and output exceed the context budget")
+        if cancel.is_set():
+            return "", len(ids), 0
+        parts = []
+        generator = model.generate(ids, max_tokens=max_tokens, temperature=temperature)
+        try:
+            for part in generator:
+                if cancel.is_set():
+                    break
+                parts.append(part)
+        finally:
+            generator.close()
+        return "".join(parts), len(ids), len(parts)
     
     def unload(self) -> Dict[str, Any]:
         """Unload current engine."""
-        # Always succeed - unload is idempotent
-        variant = self._current_variant
+        with self._lock:
+            if self._loading:
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_loading", {})}
+            variant = self._current_variant
+            self._state["engine_loaded"] = False
+            release = self._executor.submit(self._release_model)
+        release.result()
         
         try:
             # Create operation for tracking
@@ -208,7 +261,6 @@ class EngineManager:
             self._update_operation(op.operation_id, phase="unloading", progress=0.5)
             
             with self._lock:
-                self._engine_pool = None
                 self._current_variant = None
                 self._state["engine_loaded"] = False
                 self._state["mtp_effective"] = "off"
@@ -222,24 +274,25 @@ class EngineManager:
         except Exception:
             # Unload should never fail - return ok even on internal errors
             with self._lock:
-                self._engine_pool = None
                 self._current_variant = None
                 self._state["engine_loaded"] = False
                 self._state["mtp_effective"] = "off"
             return {"ok": True}
     
     def get_status(self) -> Dict[str, Any]:
-        """Get current engine status."""
-        return {
-            "loaded": self._engine_pool is not None,
-            "variant": self._current_variant,
-            "mtp": self._state.get("mtp_effective", "off"),
-        }
-    
-    def shutdown(self) -> None:
-        """Shutdown engine manager."""
         with self._lock:
-            self._engine_pool = None
-            self._current_variant = None
-            self._state["engine_loaded"] = False
-            self._state["mtp_effective"] = "off"
+            return {
+                "loaded": self._state["engine_loaded"],
+                "variant": self._current_variant,
+                "mtp": self._state["mtp_effective"],
+            }
+
+    def _release_model(self) -> None:
+        if self._model is not None:
+            self._model = None
+            import mlx.core as mx
+            mx.clear_cache()
+
+    def shutdown(self) -> None:
+        self._executor.submit(self._release_model)
+        self._executor.shutdown(wait=True)

@@ -101,6 +101,8 @@ class ControlProtocol:
             obj["phase"] = frame.phase
         if frame.progress is not None:
             obj["progress"] = frame.progress
+        if frame.variant is not None:
+            obj["variant"] = frame.variant
         return json.dumps(obj, separators=(",", ":")).encode("utf-8")
 
     def _recv_frame(self) -> Optional[IpcFrame]:
@@ -209,7 +211,8 @@ class ControlProtocol:
 
         cached = self._idempotency_cache.get(request_id)
         if cached is not None:
-            self._socket.sendall(cached)
+            with self._lock:
+                self._socket.sendall(struct.pack(">I", len(cached)) + cached)
             return
 
         method = frame.method
