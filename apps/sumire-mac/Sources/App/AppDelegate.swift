@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.updates.setPresentUpdateConfirmation { [weak self] in
             self?.presentAppView()
         }
-        if !isRunningUnitTests {
+        if !isRunningUnitTests, SumirePaths.isolatedDebugRoot == nil {
             startControlServer()
         }
 

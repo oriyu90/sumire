@@ -57,8 +57,23 @@ enum SumirePaths {
         #endif
     }()
 
+    /// Explicit scratch root for debug-only bundle smoke tests.
+    static var isolatedDebugRoot: URL? {
+        #if DEBUG
+        if let path = ProcessInfo.processInfo.environment["SUMIRE_DEBUG_ROOT"], path.hasPrefix("/") {
+            let root = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath()
+            let marker = root.appendingPathComponent(".sumire-debug-smoke")
+            if root.lastPathComponent == "sumire-dev", FileManager.default.fileExists(atPath: marker.path) {
+                return root
+            }
+        }
+        #endif
+        return nil
+    }
+
     /// Application Support root: ~/Library/Application Support/sumire/
     static var applicationSupportRoot: URL {
+        if let isolatedDebugRoot { return isolatedDebugRoot }
         let base = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
         ).first ?? homeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true)
@@ -67,6 +82,7 @@ enum SumirePaths {
 
     /// Caches root: ~/Library/Caches/sumire/
     static var cachesRoot: URL {
+        if let isolatedDebugRoot { return isolatedDebugRoot.appendingPathComponent("Caches", isDirectory: true) }
         let base = FileManager.default.urls(
             for: .cachesDirectory, in: .userDomainMask
         ).first ?? homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
@@ -174,6 +190,7 @@ enum SumirePaths {
 
     /// Current effective base path: SUMIRE_BASE_PATH env > bootstrap file > default.
     static func currentBasePath() -> String {
+        if let isolatedDebugRoot { return isolatedDebugRoot.path }
         let env = ProcessInfo.processInfo.environment
         if let custom = env["SUMIRE_BASE_PATH"], !custom.isEmpty {
             return normalize(path: custom)

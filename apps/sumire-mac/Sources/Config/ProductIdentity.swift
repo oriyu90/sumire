@@ -50,7 +50,7 @@ struct ProductIdentity {
     // MARK: - Keychain
 
     /// Keychain service name for API key storage.
-    static let keychainService = "app.oriyu90.sumire.api-key"
+    static let keychainService = "\(effectiveBundleID).api-key"
 
     // MARK: - Version
 

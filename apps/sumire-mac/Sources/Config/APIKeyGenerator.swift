@@ -11,17 +11,15 @@ struct APIKeyGenerator {
     /// Returns the generated key.
     @discardableResult
     static func generateAndStore() throws -> String {
-        let key = generateKey()
+        let key = try generateKey()
         try store(key)
         return key
     }
 
     /// Get the stored API key, generating one if none exists.
     static func getOrCreate() throws -> String {
-        if let existing = try? load() {
-            return existing
-        }
-        return try generateAndStore()
+        do { return try load() }
+        catch KeychainError.itemNotFound { return try generateAndStore() }
     }
 
     /// Load the API key from Keychain.
@@ -37,11 +35,10 @@ struct APIKeyGenerator {
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
 
-        guard status == errSecSuccess,
-              let data = result as? Data,
-              let key = String(data: data, encoding: .utf8)
-        else {
-            throw KeychainError.itemNotFound
+        if status == errSecItemNotFound { throw KeychainError.itemNotFound }
+        guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
+        guard let data = result as? Data, let key = String(data: data, encoding: .utf8), !key.isEmpty else {
+            throw KeychainError.invalidData
         }
         return key
     }
@@ -50,15 +47,16 @@ struct APIKeyGenerator {
     static func store(_ key: String) throws {
         let data = key.data(using: .utf8)!
 
-        // Delete existing
-        var deleteQuery: [String: Any] = [
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(deleteQuery as CFDictionary)
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update == errSecSuccess { return }
+        guard update == errSecItemNotFound else { throw KeychainError.unexpectedStatus(update) }
 
-        // Add new
+        // Add an item only if there was nothing to update.
         var addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -86,21 +84,24 @@ struct APIKeyGenerator {
         }
     }
 
-    private static func generateKey() -> String {
+    private static func generateKey() throws -> String {
         // Generate a secure random key: sk-<32 random bytes as hex>
         var bytes = [UInt8](repeating: 0, count: 32)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
         let hex = bytes.map { String(format: "%02x", $0) }.joined()
         return "sk-\(hex)"
     }
 
     enum KeychainError: Error, LocalizedError {
         case itemNotFound
+        case invalidData
         case unexpectedStatus(OSStatus)
 
         var errorDescription: String? {
             switch self {
             case .itemNotFound: return "API key not found in Keychain"
+            case .invalidData: return "API key entry is invalid"
             case .unexpectedStatus(let s): return "Keychain error: \(s)"
             }
         }

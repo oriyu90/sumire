@@ -148,6 +148,10 @@ final class ServerProcess: @unchecked Sendable {
     private var adoptedPID: Int32?
     private var ipcSocket: Int32 = -1
     private var workerEpoch: UUID?
+    private var workerReady = false
+    private var selectedVariant = LocalModelImport.variant
+    private var prepareRequestID: String?
+    private(set) var modelLoadError: String?
     private var installationID: String
 
     // Persistence
@@ -244,6 +248,7 @@ final class ServerProcess: @unchecked Sendable {
         let apiKey = env["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
             ?? (try? APIKeyGenerator.load())
             ?? saved.apiKey
+        selectedVariant = saved.selectedVariant ?? LocalModelImport.variant
         try doStart(apiKey: apiKey)
         return .started
     }
@@ -355,7 +360,9 @@ final class ServerProcess: @unchecked Sendable {
 
     private func doStart(apiKey: String?) throws {
         try ensureDir(basePath)
+        try SumirePaths.createStandardDirectories()
         try ensureDir(logURL.deletingLastPathComponent())
+        modelLoadError = nil
         consecutiveFailures = 0
         lastAuxiliaryHealthyAt = nil
 
@@ -373,6 +380,8 @@ final class ServerProcess: @unchecked Sendable {
         }
         ipcSocket = sockets[0]  // Parent end
         let workerSocket = sockets[1]  // Worker end
+        var noSignal: Int32 = 1
+        _ = setsockopt(ipcSocket, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
 
         // Make parent socket non-blocking
         let flags = fcntl(ipcSocket, F_GETFL, 0)
@@ -485,31 +494,64 @@ final class ServerProcess: @unchecked Sendable {
     }
 
     private func handleIPCMessage(_ data: Data) {
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if json["kind"] as? String == "event", let type = json["event"] as? String {
-                switch type {
-                case "runtime.ready":
-                    NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
-                case "runtime.status":
-                    Task { @MainActor in self.recordAuxiliaryHealthSuccess() }
-                default:
-                    break
-                }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["protocol_version"] as? Int == 1 else { return }
+        if json["kind"] as? String == "response", let requestID = prepareRequestID,
+           json["id"] as? String == requestID {
+            prepareRequestID = nil
+            if json["ok"] as? Bool != true {
+                modelLoadError = String(localized: "model.load.rejected", defaultValue: "The worker could not prepare the installed model.")
             }
+            return
         }
+        guard json["kind"] as? String == "event", let type = json["event"] as? String else { return }
+        switch type {
+        case "runtime.ready" where !workerReady:
+            workerReady = true
+            prepareInstalledModel()
+            NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
+        case "operation.progress" where json["phase"] as? String == "failed":
+            modelLoadError = String(localized: "model.load.failed", defaultValue: "The local model could not be loaded.")
+        default:
+            break
+        }
+    }
+
+    private func prepareInstalledModel() {
+        guard selectedVariant == LocalModelImport.variant,
+              let profile = try? LocalModelImport.bundledProfile(),
+              let model = try? LocalModelImport.destination(profile: profile, modelsRoot: SumirePaths.modelsDir),
+              FileManager.default.fileExists(atPath: model.path) else { return }
+        let requestID = UUID().uuidString
+        prepareRequestID = requestID
+        sendIPCMessage([
+            "protocol_version": 1,
+            "kind": "request",
+            "id": requestID,
+            "method": "engine.prepare",
+            "params": ["variant": selectedVariant],
+        ])
     }
 
     func sendIPCMessage(_ dict: [String: Any]) {
         guard ipcSocket >= 0 else { return }
-        guard let data = try? JSONSerialization.data(withJSONObject: dict) else { return }
+        guard let data = try? JSONSerialization.data(withJSONObject: dict),
+              !data.isEmpty, data.count <= 256 * 1024 else { return }
         var length = UInt32(data.count).bigEndian
         var buffer = Data()
         buffer.append(Data(bytes: &length, count: 4))
         buffer.append(data)
-        _ = buffer.withUnsafeBytes { write(ipcSocket, $0.baseAddress!, buffer.count) }
+        let written = buffer.withUnsafeBytes { write(ipcSocket, $0.baseAddress!, buffer.count) }
+        // A partial frame must not be followed by another IPC request.
+        if written != buffer.count {
+            _ = shutdown(ipcSocket, SHUT_RDWR)
+            closeIPC()
+        }
     }
 
     private func closeIPC() {
+        workerReady = false
+        prepareRequestID = nil
         if ipcSocket >= 0 {
             close(ipcSocket)
             ipcSocket = -1
@@ -617,10 +659,9 @@ final class ServerProcess: @unchecked Sendable {
             return
         }
 
-        let ipcHealthy = ipcSocket >= 0
         let httpHealthy = await resolver.probeHealth()
 
-        let probeOK = ipcHealthy || httpHealthy.ok
+        let probeOK = httpHealthy.ok && (probedAdoptedPID != nil || workerReady)
         let now = Date()
 
         switch state {

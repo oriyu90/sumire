@@ -636,7 +636,9 @@ final class MenubarController: NSObject {
     }
 
     @objc private func copyAPIKey() {
-        guard let key = config.apiKey, !key.isEmpty else { return }
+        let configured = ProcessInfo.processInfo.environment["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? (try? APIKeyGenerator.load()) ?? config.apiKey
+        guard let key = configured, !key.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(key, forType: .string)
     }

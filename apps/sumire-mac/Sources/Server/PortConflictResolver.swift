@@ -65,14 +65,15 @@ struct PortConflictResolver {
 
     // Async version for non-blocking checks
     func probeHealth() async -> HealthProbeResult {
-        let url = URL(string: "http://\(host):\(port)/api/status")!
+        let url = AppConfig.httpURL(host: host, port: port, path: "/health") ?? URL(fileURLWithPath: "/")
         let start = Date()
         do {
             var request = URLRequest(url: url)
             request.timeoutInterval = 3
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
             let latency = Int(Date().timeIntervalSince(start) * 1000)
-            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+            if let http = response as? HTTPURLResponse, http.statusCode == 200,
+               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["status"] as? String == "ok" {
                 return HealthProbeResult(ok: true, url: url, latencyMs: latency, statusCode: http.statusCode, errorDescription: nil)
             } else {
                 let status = (response as? HTTPURLResponse)?.statusCode
