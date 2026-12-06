@@ -11,6 +11,7 @@ import subprocess
 import threading
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
@@ -75,9 +76,11 @@ class TestServerStub(unittest.TestCase):
         shutil.rmtree(cls.temp_dir, ignore_errors=True)
 
     def setUp(self):
-        os.environ["SUMIRE_DEV_STUB_ENGINE"] = "1"
-        if "SUMIRE_API_KEY_PATH" in os.environ:
-            del os.environ["SUMIRE_API_KEY_PATH"]
+        self.enterContext(patch.dict(os.environ, {
+            "SUMIRE_DEV_STUB_ENGINE": "1",
+            "SUMIRE_API_KEY_PATH": str(self.api_key_path),
+        }))
+        os.environ.pop("SUMIRE_API_KEY_SHA256", None)
         self.config = RuntimeConfig()
         self.config.api_port = 0  # Let OS assign
         self.config.api_bind = "127.0.0.1"
@@ -99,7 +102,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.get("/health")
         self.assertEqual(response.status_code, 200)
@@ -110,9 +113,9 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
-        # Without auth - should work with no key
+        # An authenticated request lists the stub model.
         response = client.get("/v1/models")
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -125,7 +128,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.post(
             "/v1/chat/completions",
@@ -142,7 +145,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.post(
             "/v1/chat/completions",
@@ -159,7 +162,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.post(
             "/v1/completions",
@@ -174,7 +177,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.post(
             "/v1/messages",
@@ -189,7 +192,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.post(
             "/v1/responses",
@@ -204,7 +207,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.post(
             "/v1/responses",
@@ -218,7 +221,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.post(
             "/v1/responses",
@@ -232,7 +235,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.get("/unknown")
         self.assertEqual(response.status_code, 404)
@@ -249,7 +252,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.get(
             "/v1/models",
@@ -263,7 +266,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         response = client.get(
             "/v1/models",
@@ -277,10 +280,21 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
+        client.headers.pop("authorization")
         response = client.get("/v1/models")
         self.assertEqual(response.status_code, 401)
+
+    def test_missing_verifier_fails_closed(self):
+        os.environ.pop("SUMIRE_API_KEY_PATH")
+        from starlette.testclient import TestClient
+        with TestClient(create_app(self.config, self._make_paths())) as client:
+            self.assertEqual(client.get("/health").status_code, 200)
+            self.assertEqual(client.get("/v1/models").status_code, 401)
+        self.config.api_bind = "0.0.0.0"
+        with self.assertRaises(ValueError):
+            create_app(self.config, self._make_paths())
 
     def test_no_write_on_normal_request(self):
         """Verify that normal requests don't cause filesystem writes."""
@@ -288,10 +302,10 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         # Check cache dir mtime before
-        cache_dir = Path.home() / "Library" / "Caches" / "sumire-dev"
+        cache_dir = self.root / "Cache"
         cache_dir.mkdir(parents=True, exist_ok=True)
         before_mtime = cache_dir.stat().st_mtime
 
@@ -316,7 +330,7 @@ class TestServerStub(unittest.TestCase):
         app = create_app(self.config, paths)
 
         from starlette.testclient import TestClient
-        client = TestClient(app, raise_server_exceptions=True)
+        client = TestClient(app, raise_server_exceptions=True, headers={"Authorization": "Bearer test-api-key-123"})
 
         # First request should succeed
         response = client.post(

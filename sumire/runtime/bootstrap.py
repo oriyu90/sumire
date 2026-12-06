@@ -8,6 +8,7 @@ import json
 import uuid
 import socket
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Dict, Any, Optional
 
@@ -17,6 +18,7 @@ from .observability import BoundedQueue, BoundedHandler, setup_observability
 from .profiles import ProfileRegistry, ProfileStatus
 from .config_adapter import ConfigAdapter, RuntimeConfig, DEFAULT_CONFIG
 from .engine import EngineManager
+from .server import ServerManager
 
 
 BUILD_INFO = "sumire-runtime-0.1.0"
@@ -90,7 +92,6 @@ def _make_handlers(
     def worker_shutdown(params: Dict[str, Any]) -> Dict[str, Any]:
         mode = params.get("mode", "drain")
         _state["state"] = "stopped"
-        engine_manager.shutdown()
         control.shutdown()
         return {"ok": True}
 
@@ -157,11 +158,20 @@ def main() -> int:
     # Load initial config (use DEFAULT_CONFIG if file is missing or invalid)
     try:
         cfg = config_adapter.load_and_validate(paths.config_path)
-        _state["effective_config"] = cfg.to_dict()
         runtime_config = cfg
-    except Exception:
-        _state["effective_config"] = DEFAULT_CONFIG.to_dict()
+    except (OSError, ValueError):
         runtime_config = DEFAULT_CONFIG
+
+    try:
+        port = int(os.environ.get("SUMIRE_PORT", str(runtime_config.api_port)))
+        bind = os.environ.get("SUMIRE_HOST", runtime_config.api_bind)
+        if not 1024 <= port <= 65535 or bind not in {"127.0.0.1", "0.0.0.0"}:
+            raise ValueError("Invalid inference endpoint")
+        runtime_config = replace(runtime_config, api_port=port, api_bind=bind)
+    except ValueError:
+        print("Invalid inference endpoint", file=sys.stderr)
+        return 78
+    _state["effective_config"] = runtime_config.to_dict()
 
     # Create engine manager with loaded config
     engine_manager = EngineManager(paths, profiles, config_adapter, control, runtime_config)
@@ -170,7 +180,17 @@ def main() -> int:
     for method, handler in handlers.items():
         control.register_handler(method, handler)
 
-    control.run()
+    try:
+        server_manager = ServerManager(runtime_config, paths)
+        server_manager.start()
+    except (RuntimeError, ValueError):
+        print("Inference listener startup failed", file=sys.stderr)
+        return 78
+    try:
+        control.run()
+    finally:
+        server_manager.stop()
+        engine_manager.shutdown()
     return 0
 
 

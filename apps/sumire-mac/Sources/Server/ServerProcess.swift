@@ -22,6 +22,7 @@
 
 import Foundation
 import Darwin
+import CryptoKit
 
 // MARK: - Auto-restart budget (persisted)
 
@@ -228,7 +229,7 @@ final class ServerProcess: @unchecked Sendable {
         let env = ProcessInfo.processInfo.environment
         let nextHost = savedBindAddress(saved)
         let nextPort = env["SUMIRE_PORT"].flatMap(Int.init) ?? saved.port ?? port
-        guard (1...65535).contains(nextPort) else {
+        guard (1024...65535).contains(nextPort) else {
             throw StartError.invalidPort
         }
         try reconfigure(bindAddress: nextHost, port: nextPort)
@@ -240,7 +241,10 @@ final class ServerProcess: @unchecked Sendable {
             return .portConflict(conflict)
         }
 
-        try doStart()
+        let apiKey = env["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? (try? APIKeyGenerator.load())
+            ?? saved.apiKey
+        try doStart(apiKey: apiKey)
         return .started
     }
 
@@ -349,7 +353,7 @@ final class ServerProcess: @unchecked Sendable {
 
     // MARK: - Internal — spawn
 
-    private func doStart() throws {
+    private func doStart(apiKey: String?) throws {
         try ensureDir(basePath)
         try ensureDir(logURL.deletingLastPathComponent())
         consecutiveFailures = 0
@@ -389,6 +393,13 @@ final class ServerProcess: @unchecked Sendable {
             cwd: SumirePaths.runtimeDir.path
         )
         environment["SUMIRE_STARTUP_NOTICE_PATH"] = SumirePaths.startupNoticeURL.path
+        environment["SUMIRE_HOST"] = bindAddress
+        environment["SUMIRE_PORT"] = String(port)
+        if let apiKey, !apiKey.isEmpty {
+            // Pass a verifier, not the Keychain secret or a plaintext file.
+            environment["SUMIRE_API_KEY_SHA256"] = SHA256.hash(data: Data(apiKey.utf8))
+                .map { String(format: "%02x", $0) }.joined()
+        }
         proc.environment = environment
         proc.standardOutput = handle
         proc.standardError = handle

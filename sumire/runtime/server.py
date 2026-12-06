@@ -12,6 +12,9 @@ Only the 6 routes from contracts/api-routes.json are exposed:
 All other routes return 404.
 """
 
+import asyncio
+import hashlib
+import hmac
 import os
 import json
 import threading
@@ -114,25 +117,30 @@ class AdmissionController:
 
 
 class APIKeyAuth:
-    def __init__(self, key_path: Optional[str]):
-        self.key_path = key_path
-        self._key: Optional[str] = None
-        self._load_key()
-
-    def _load_key(self) -> None:
-        if self.key_path and Path(self.key_path).exists():
+    def __init__(self, key_path: Optional[str], key_digest: Optional[str] = None):
+        self.digest: Optional[bytes] = None
+        if key_digest is not None:
             try:
-                self._key = Path(self.key_path).read_text().strip()
-            except Exception:
-                self._key = None
+                digest = bytes.fromhex(key_digest)
+                if len(digest) == hashlib.sha256().digest_size:
+                    self.digest = digest
+            except ValueError:
+                pass
+        elif key_path:
+            try:
+                key = Path(key_path).read_text(encoding="utf-8").strip()
+                if key:
+                    self.digest = hashlib.sha256(key.encode("utf-8")).digest()
+            except (OSError, UnicodeError):
+                pass
 
     async def __call__(
         self,
         request: Request,
         credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     ) -> bool:
-        if self._key is None:
-            return True
+        if self.digest is None:
+            raise HTTPException(status_code=401, detail="API key unavailable")
 
         api_key_value = None
         if credentials is not None:
@@ -143,18 +151,10 @@ class APIKeyAuth:
         if api_key_value is None:
             raise HTTPException(status_code=401, detail="API key required")
 
-        if not self._constant_time_compare(api_key_value, self._key):
+        if not hmac.compare_digest(hashlib.sha256(api_key_value.encode("utf-8")).digest(), self.digest):
             raise HTTPException(status_code=401, detail="Invalid API key")
 
         return True
-
-    def _constant_time_compare(self, a: str, b: str) -> bool:
-        if len(a) != len(b):
-            return False
-        result = 0
-        for x, y in zip(a, b):
-            result |= ord(x) ^ ord(y)
-        return result == 0
 
 
 class StubEngine:
@@ -313,7 +313,9 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
     stub_mode = os.environ.get("SUMIRE_DEV_STUB_ENGINE", "0") == "1"
     api_key_path = os.environ.get("SUMIRE_API_KEY_PATH")
 
-    auth = APIKeyAuth(api_key_path)
+    auth = APIKeyAuth(api_key_path, os.environ.get("SUMIRE_API_KEY_SHA256"))
+    if config.api_bind != "127.0.0.1" and auth.digest is None:
+        raise ValueError("An API key is required for non-loopback binding")
     admission = AdmissionController(config)
     engine = StubEngine() if stub_mode else None
 
@@ -485,6 +487,16 @@ def create_app(config: RuntimeConfig, paths: SumirePaths) -> FastAPI:
     return app
 
 
+class _ReadyServer(uvicorn.Server):
+    def __init__(self, config: uvicorn.Config, ready: threading.Event):
+        super().__init__(config)
+        self.ready = ready
+
+    async def startup(self, sockets=None):
+        await super().startup(sockets=sockets)
+        self.ready.set()
+
+
 class ServerManager:
     def __init__(self, config: RuntimeConfig, paths: SumirePaths):
         self.config = config
@@ -502,24 +514,28 @@ class ServerManager:
             log_config=None,
             access_log=False,
             workers=1,
+            proxy_headers=False,
+            timeout_graceful_shutdown=3,
         )
-        self.server = uvicorn.Server(config)
+        self.server = _ReadyServer(config, self._started)
         self.thread = threading.Thread(target=self._run_server, daemon=True)
         self.thread.start()
-        self._started.wait(timeout=10)
+        if not self._started.wait(timeout=10) or not self.server.started:
+            self.stop()
+            raise RuntimeError("Inference listener failed to start")
 
     def _run_server(self) -> None:
-        import asyncio
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        self._started.set()
-        loop.run_until_complete(self.server.serve())
+        assert self.server is not None
+        try:
+            self.server.run()
+        except SystemExit:
+            # Uvicorn reports a failed bind via SystemExit in this thread.
+            pass
+        finally:
+            self._started.set()
 
     def stop(self) -> None:
         if self.server:
             self.server.should_exit = True
         if self.thread:
             self.thread.join(timeout=5)
-
-
-import asyncio

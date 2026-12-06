@@ -8,7 +8,8 @@ import struct
 import socket
 import subprocess
 import sys
-import time
+import hashlib
+from http.client import HTTPConnection
 import unittest
 from pathlib import Path
 import tempfile
@@ -19,11 +20,12 @@ class TestBootstrapRoundtrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.repo_root = Path(__file__).parent.parent.parent.parent
-        cls.python = "/Applications/oMLX.app/Contents/Resources/Python/cpython-3.11/bin/python3.11"
-        cls.python_home = "/Applications/oMLX.app/Contents/Resources/Python/cpython-3.11"
-        cls.python_path = f"{cls.repo_root}:/Applications/oMLX.app/Contents/Resources/Python/framework-mlx-base/lib/python3.11/site-packages"
+        cls.python = sys.executable
 
     def setUp(self):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
         self.temp_dir = tempfile.mkdtemp()
         self.root = Path(self.temp_dir) / "sumire"
         self.root.mkdir()
@@ -100,8 +102,13 @@ class TestBootstrapRoundtrip(unittest.TestCase):
     def test_hello_status_roundtrip(self):
         sock1, sock2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
 
+        sock2.settimeout(15)
         env = {
-            "SUMIRE_IPC_FD": str(sock1.fileno()),
+            "SUMIRE_IPC_FD": "0",
+            "SUMIRE_PORT": str(self.port),
+            "SUMIRE_HOST": "127.0.0.1",
+            "SUMIRE_DEV_STUB_ENGINE": "1",
+            "SUMIRE_API_KEY_SHA256": hashlib.sha256(b"integration-test-key").hexdigest(),
             "SUMIRE_ROOT": str(self.root),
             "SUMIRE_CONFIG_PATH": str(self.root / "config.json"),
             "SUMIRE_PACKAGE_PATH": str(self.repo_root),
@@ -113,17 +120,15 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             env={
                 **os.environ,
                 **env,
-                "PYTHONHOME": self.python_home,
-                "PYTHONPATH": self.python_path,
             },
             cwd=self.repo_root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            pass_fds=[sock1.fileno()],
+            stdin=sock1,
         )
+        sock1.close()
 
         try:
-            time.sleep(0.5)
 
             ready = self._recv_frame(sock2)
             self.assertIsNotNone(ready)
@@ -131,7 +136,20 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             self.assertEqual(ready.get("event"), "runtime.ready")
             self.assertIn("worker_epoch", ready)
             self.assertIn("build", ready)
-            worker_epoch = ready["worker_epoch"]
+            http = HTTPConnection("127.0.0.1", self.port, timeout=3)
+            self.addCleanup(http.close)
+            for path, headers, status in (
+                ("/health", {}, 200),
+                ("/v1/models", {}, 401),
+                ("/v1/models", {"Authorization": "Bearer wrong-key"}, 401),
+                ("/v1/models", {"Authorization": "Bearer integration-test-key"}, 200),
+                ("/admin/status", {}, 404),
+            ):
+                with self.subTest(path=path, status=status):
+                    http.request("GET", path, headers=headers)
+                    reply = http.getresponse()
+                    reply.read()
+                    self.assertEqual(reply.status, status)
 
             hello_request = {
                 "protocol_version": 1,
@@ -191,8 +209,13 @@ class TestBootstrapRoundtrip(unittest.TestCase):
     def test_shutdown(self):
         sock1, sock2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
 
+        sock2.settimeout(15)
         env = {
-            "SUMIRE_IPC_FD": str(sock1.fileno()),
+            "SUMIRE_IPC_FD": "0",
+            "SUMIRE_PORT": str(self.port),
+            "SUMIRE_HOST": "127.0.0.1",
+            "SUMIRE_DEV_STUB_ENGINE": "1",
+            "SUMIRE_API_KEY_SHA256": hashlib.sha256(b"integration-test-key").hexdigest(),
             "SUMIRE_ROOT": str(self.root),
             "SUMIRE_CONFIG_PATH": str(self.root / "config.json"),
             "SUMIRE_PACKAGE_PATH": str(self.repo_root),
@@ -204,17 +227,15 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             env={
                 **os.environ,
                 **env,
-                "PYTHONHOME": self.python_home,
-                "PYTHONPATH": self.python_path,
             },
             cwd=self.repo_root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            pass_fds=[sock1.fileno()],
+            stdin=sock1,
         )
+        sock1.close()
 
         try:
-            time.sleep(0.5)
 
             ready = self._recv_frame(sock2)
             self.assertIsNotNone(ready)
@@ -234,8 +255,9 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             self.assertEqual(shutdown_response.get("id"), "req-shutdown")
             self.assertTrue(shutdown_response.get("ok"))
 
-            time.sleep(0.2)
-            self.assertIsNotNone(proc.poll())
+            self.assertEqual(proc.wait(timeout=5), 0)
+            with socket.socket() as probe:
+                self.assertNotEqual(probe.connect_ex(("127.0.0.1", self.port)), 0)
 
         finally:
             if proc.poll() is None:
@@ -251,8 +273,13 @@ class TestBootstrapRoundtrip(unittest.TestCase):
     def test_not_implemented_stubs(self):
         sock1, sock2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
 
+        sock2.settimeout(15)
         env = {
-            "SUMIRE_IPC_FD": str(sock1.fileno()),
+            "SUMIRE_IPC_FD": "0",
+            "SUMIRE_PORT": str(self.port),
+            "SUMIRE_HOST": "127.0.0.1",
+            "SUMIRE_DEV_STUB_ENGINE": "1",
+            "SUMIRE_API_KEY_SHA256": hashlib.sha256(b"integration-test-key").hexdigest(),
             "SUMIRE_ROOT": str(self.root),
             "SUMIRE_CONFIG_PATH": str(self.root / "config.json"),
             "SUMIRE_PACKAGE_PATH": str(self.repo_root),
@@ -264,17 +291,15 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             env={
                 **os.environ,
                 **env,
-                "PYTHONHOME": self.python_home,
-                "PYTHONPATH": self.python_path,
             },
             cwd=self.repo_root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            pass_fds=[sock1.fileno()],
+            stdin=sock1,
         )
+        sock1.close()
 
         try:
-            time.sleep(0.5)
             self._recv_frame(sock2)
 
             # Methods still NOT_IMPLEMENTED
