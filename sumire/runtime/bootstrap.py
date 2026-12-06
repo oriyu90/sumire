@@ -143,10 +143,10 @@ def main() -> int:
 
     ipc_fd = int(os.environ.get("SUMIRE_IPC_FD", "3"))
 
-    profiles = ProfileRegistry(paths.root / "profiles" / "models")
+    profiles = ProfileRegistry(paths.profiles_dir / "models")
     config_adapter = ConfigAdapter(
-        paths.root / "contracts" / "config.schema.json",
-        paths.root / "profiles" / "models",
+        paths.contracts_dir / "config.schema.json",
+        paths.profiles_dir / "models",
     )
 
     bounded_queue = BoundedQueue(max_items=256, max_bytes=512 * 1024)

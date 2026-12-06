@@ -25,7 +25,9 @@ class TestSumirePaths(unittest.TestCase):
         (self.ownership_dir / "installation.json").write_text('{"id": "test"}')
 
         self.package_path = self.root / "package"
-        self.package_path.mkdir()
+        (self.package_path / "contracts").mkdir(parents=True)
+        (self.package_path / "contracts" / "config.schema.json").write_text("{}")
+        (self.package_path / "profiles" / "models").mkdir(parents=True)
 
         self.config_path = self.root / "config.json"
         self.config_path.write_text('{"generation": {}}')
@@ -127,7 +129,9 @@ class TestSumirePaths(unittest.TestCase):
             (root / "Ownership").mkdir()
             (root / "Ownership" / "installation.json").write_text('{"id": "test"}')
             package = root / "package"
-            package.mkdir()
+            (package / "contracts").mkdir(parents=True)
+            (package / "contracts" / "config.schema.json").write_text("{}")
+            (package / "profiles" / "models").mkdir(parents=True)
             config = root / "config.json"
             config.write_text('{"generation": {}}')
 
@@ -165,7 +169,9 @@ class TestSumirePaths(unittest.TestCase):
             (root / "Ownership").mkdir()
             (root / "Ownership" / "installation.json").write_text('{"id": "test"}')
             package = root / "package"
-            package.mkdir()
+            (package / "contracts").mkdir(parents=True)
+            (package / "contracts" / "config.schema.json").write_text("{}")
+            (package / "profiles" / "models").mkdir(parents=True)
             config = root / "config.json"
             config.write_text('{"generation": {}}')
 
@@ -196,7 +202,9 @@ class TestSumirePaths(unittest.TestCase):
             (root / "Ownership").mkdir()
             (root / "Ownership" / "installation.json").write_text('{"id": "test"}')
             package = root / "package"
-            package.mkdir()
+            (package / "contracts").mkdir(parents=True)
+            (package / "contracts" / "config.schema.json").write_text("{}")
+            (package / "profiles" / "models").mkdir(parents=True)
             config = root / "config.json"
             config.write_text('{"generation": {}}')
 
@@ -228,7 +236,9 @@ class TestSumirePaths(unittest.TestCase):
             (root / "Ownership").mkdir()
             (root / "Ownership" / "installation.json").write_text('{"id": "test"}')
             package = root / "package"
-            package.mkdir()
+            (package / "contracts").mkdir(parents=True)
+            (package / "contracts" / "config.schema.json").write_text("{}")
+            (package / "profiles" / "models").mkdir(parents=True)
             config = root / "config.json"
             config.write_text('{"generation": {}}')
 

@@ -18,6 +18,8 @@ class SumirePaths:
     cache_dir: Path
     logs_dir: Path
     ownership_dir: Path
+    contracts_dir: Path
+    profiles_dir: Path
     config_path: Path
     package_path: Path
     installation_id: uuid.UUID
@@ -71,8 +73,20 @@ class SumirePaths:
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
         os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-        logs_dir = Path.home() / "Library" / "Logs" / "sumire" / "Events"
+        logs_dir = root / "Logs" / "Events"
         logs_dir.mkdir(parents=True, exist_ok=True)
+
+        contracts_dir = Path(
+            os.environ.get("SUMIRE_CONTRACTS_DIR", str(package_path / "contracts"))
+        ).resolve()
+        profiles_dir = Path(
+            os.environ.get("SUMIRE_PROFILES_DIR", str(package_path / "profiles"))
+        ).resolve()
+        schema_path = contracts_dir / "config.schema.json"
+        if not schema_path.exists():
+            raise BootstrapError(f"Config schema not found: {schema_path}")
+        if not (profiles_dir / "models").is_dir():
+            raise BootstrapError(f"Model profiles not found: {profiles_dir / 'models'}")
 
         return cls(
             root=root,
@@ -80,6 +94,8 @@ class SumirePaths:
             cache_dir=root / "Cache",
             logs_dir=logs_dir,
             ownership_dir=root / "Ownership",
+            contracts_dir=contracts_dir,
+            profiles_dir=profiles_dir,
             config_path=config_path,
             package_path=package_path,
             installation_id=installation_id,
