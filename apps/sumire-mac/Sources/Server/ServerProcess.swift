@@ -138,7 +138,6 @@ final class ServerProcess: @unchecked Sendable {
     // State
     private(set) var state: State = .stopped
     private var process: Process?
-    private var logHandle: FileHandle?
     private var healthTask: Task<Void, Never>?
     private var consecutiveFailures = 0
     private var restartBudget = RestartBudget()
@@ -297,7 +296,6 @@ final class ServerProcess: @unchecked Sendable {
         process = nil
         adoptedPID = nil
         lastAuxiliaryHealthyAt = nil
-        closeLog()
     }
 
     // MARK: - Force Restart
@@ -318,7 +316,6 @@ final class ServerProcess: @unchecked Sendable {
         }
         process = nil
         adoptedPID = nil
-        closeLog()
         restartBudget.reset()
         consecutiveFailures = 0
         lastAuxiliaryHealthyAt = nil
@@ -374,13 +371,6 @@ final class ServerProcess: @unchecked Sendable {
         consecutiveFailures = 0
         lastAuxiliaryHealthyAt = nil
 
-        if !FileManager.default.fileExists(atPath: logURL.path) {
-            FileManager.default.createFile(atPath: logURL.path, contents: nil)
-        }
-        let handle = try FileHandle(forWritingTo: logURL)
-        try handle.seekToEnd()
-        logHandle = handle
-
         // Create socketpair for IPC
         var sockets: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets) == 0 else {
@@ -418,8 +408,8 @@ final class ServerProcess: @unchecked Sendable {
                 .map { String(format: "%02x", $0) }.joined()
         }
         proc.environment = environment
-        proc.standardOutput = handle
-        proc.standardError = handle
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
         proc.terminationHandler = { [weak self] term in
             DispatchQueue.main.async {
                 self?.handleProcessExit(code: term.terminationStatus, pid: term.processIdentifier)
@@ -434,7 +424,7 @@ final class ServerProcess: @unchecked Sendable {
         } catch {
             close(workerSocket)
             closeIPC()
-            closeLog()
+            try? WorkerFaultLog.record(.spawn_failed, at: logURL)
             update(.failed(message: "spawn failed: \(error.localizedDescription)"))
             throw StartError.spawnFailed(error.localizedDescription)
         }
@@ -520,6 +510,7 @@ final class ServerProcess: @unchecked Sendable {
             NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
         case "operation.progress" where json["phase"] as? String == "failed":
             modelLoadError = String(localized: "model.load.failed", defaultValue: "The local model could not be loaded.")
+            try? WorkerFaultLog.record(.model_load_failed, at: logURL)
         default:
             break
         }
@@ -569,19 +560,20 @@ final class ServerProcess: @unchecked Sendable {
     // MARK: - Process exit handling
 
     private func handleProcessExit(code: Int32, pid: Int32) {
+        guard process?.processIdentifier == pid else { return }
         cancelHealthLoop()
         lastAuxiliaryHealthyAt = nil
         let wasExpectingExit = expectingExit
         expectingExit = false
         process = nil
         closeIPC()
-        closeLog()
 
         if wasExpectingExit {
             update(.stopped)
             return
         }
 
+        try? WorkerFaultLog.record(.worker_exit, code: code, at: logURL)
         switch state {
         case .starting:
             tryAutoRestart(reason: "Worker exited with code \(code) during startup")
@@ -781,11 +773,6 @@ final class ServerProcess: @unchecked Sendable {
 
     private func ensureDir(_ url: URL) throws {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-
-    private func closeLog() {
-        try? logHandle?.close()
-        logHandle = nil
     }
 
     private func update(_ next: State) {

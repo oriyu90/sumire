@@ -31,6 +31,25 @@ final class SumireTests: XCTestCase {
         XCTAssertThrowsError(try LocalModelImport.destination(profile: bad, modelsRoot: output))
     }
 
+    func testFaultLogIgnoresRawOutputAndCapsHistory() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let log = root.appendingPathComponent("worker.log")
+        try "raw output placeholder".write(to: log, atomically: true, encoding: .utf8)
+        let moment = Date(timeIntervalSince1970: 0)
+        for code in 0..<400 {
+            try WorkerFaultLog.record(.worker_exit, code: Int32(code), at: log, now: moment)
+        }
+        let data = try Data(contentsOf: log)
+        XCTAssertLessThanOrEqual(data.count, WorkerFaultLog.capacity)
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("raw output"))
+        XCTAssertFalse(text.contains(" status=0\n"))
+        XCTAssertTrue(text.hasSuffix("worker_exit status=399\n"))
+    }
+
     func testProductIdentity() {
         XCTAssertEqual(ProductIdentity.displayName, "sumire")
         XCTAssertEqual(ProductIdentity.bundleID, "app.oriyu90.sumire")
