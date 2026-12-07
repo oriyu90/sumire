@@ -2,6 +2,12 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.4 (unpublished)
+
+- Start the model download and continue choosing settings; finalize automatically after the download and inference check.
+- Choose an existing checkpoint or an empty folder. Downloads in a selected folder go under `sumire-models`; the worker uses that location after relaunch.
+- Cancel returns to the first screen without saving the draft. A completed download can be reused; existing models are not deleted.
+
 ## v0.1.0-alpha.3 (unpublished)
 
 - First launch starts with a saved display-language choice; the setup UI is available in six locales.

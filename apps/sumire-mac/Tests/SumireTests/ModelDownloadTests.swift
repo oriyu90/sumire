@@ -60,6 +60,47 @@ final class ModelDownloadTests: XCTestCase {
         XCTAssertEqual(requests, [])
     }
 
+    func testCancellingCustomDownloadRemovesOnlyFilesFromThisAttempt() async throws {
+        let fm = FileManager.default
+        let selected = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: selected, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: selected) }
+        let root = selected.appendingPathComponent("sumire-models")
+        let (profile, files) = fixture()
+        let dest = try LocalModelImport.destination(profile: profile, modelsRoot: root)
+        let stage = dest.deletingLastPathComponent().appendingPathComponent(".download-\(profile.revision)")
+        try fm.createDirectory(at: stage, withIntermediateDirectories: true)
+        let cached = profile.dataFiles[0]
+        let first = profile.dataFiles[1]
+        try XCTUnwrap(files[cached]).write(to: stage.appendingPathComponent(cached))
+        let (transferStarted, signal) = AsyncStream<Void>.makeStream()
+        let job = Task.detached {
+            try await ModelDownload.install(profile, in: root, discardOnCancel: true, progress: { _, _ in }) { url, _, _ in
+                if url.lastPathComponent == first {
+                    let temporary = selected.appendingPathComponent("transfer")
+                    try XCTUnwrap(files[first]).write(to: temporary)
+                    return temporary
+                }
+                signal.yield()
+                try await Task.sleep(for: .seconds(30))
+                throw CocoaError(.fileReadUnknown)
+            }
+        }
+        Task { _ = await job.result; signal.finish() }
+        var iterator = transferStarted.makeAsyncIterator()
+        let started = await iterator.next()
+        XCTAssertNotNil(started)
+        XCTAssertTrue(fm.fileExists(atPath: stage.appendingPathComponent(first).path))
+        job.cancel()
+        do {
+            try await job.value
+            XCTFail("Cancelled job should not finish")
+        } catch is CancellationError {
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: stage.path), [cached])
+            XCTAssertFalse(fm.fileExists(atPath: dest.path))
+        }
+    }
+
     func testDownloadHostAndStoragePolicy() throws {
         for host in ["huggingface.co", "cas-bridge.xethub.hf.co"] {
             XCTAssertTrue(ModelDownload.allows(URL(string: "https://\(host)/model")))

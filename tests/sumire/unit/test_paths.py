@@ -152,6 +152,12 @@ class TestSumirePaths(unittest.TestCase):
                 self.assertEqual(paths.package_path.resolve(), package.resolve())
                 self.assertEqual(str(paths.installation_id), "12345678-1234-5678-1234-567812345678")
                 self.assertTrue(str(package.resolve()) in sys.path)
+                selected = Path(td) / "外部フォルダ" / "sumire-models"
+                with patch.dict(os.environ, {"SUMIRE_MODELS_DIR": str(selected)}):
+                    self.assertEqual(SumirePaths.from_env().models_dir, selected)
+                with patch.dict(os.environ, {"SUMIRE_MODELS_DIR": "relative/path"}):
+                    with self.assertRaisesRegex(BootstrapError, "must be absolute"):
+                        SumirePaths.from_env()
 
     @patch.dict(os.environ, {
         "SUMIRE_IPC_FD": "3",

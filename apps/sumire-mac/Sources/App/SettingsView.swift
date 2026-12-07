@@ -99,11 +99,11 @@ struct SettingsView: View {
     private var model: some View {
         Section(String(localized: "settings.model.variant", defaultValue: "Model Variant", bundle: AppLanguage.current.bundle)) {
             LabeledContent(String(localized: "settings.model.installed_variant", defaultValue: "Configured model", bundle: AppLanguage.current.bundle), value: "Qwen4-35B-A3B \(LocalModelImport.modelName(services.config.selectedVariant))")
-            LabeledContent(String(localized: "settings.storage.models", defaultValue: "Models"), value: SumirePaths.modelsDir.path)
+            LabeledContent(String(localized: "settings.storage.models", defaultValue: "Models"), value: services.config.modelsRoot.path)
             Button(String(localized: "settings.storage.open", defaultValue: "Open in Finder")) {
-                NSWorkspace.shared.open(SumirePaths.modelsDir)
+                NSWorkspace.shared.open(services.config.modelsRoot)
             }
-            .disabled(!FileManager.default.fileExists(atPath: SumirePaths.modelsDir.path))
+            .disabled(!FileManager.default.fileExists(atPath: services.config.modelsRoot.path))
         }
     }
 

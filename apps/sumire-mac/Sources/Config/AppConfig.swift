@@ -37,6 +37,15 @@ struct AppConfig: Sendable, Equatable, Codable {
 
     // MARK: - Computed
 
+    var modelsRoot: URL { Self.modelsRoot(from: modelDirs) }
+
+    static func modelsRoot(from directories: [String]?) -> URL {
+        guard let path = directories?.first(where: { $0.hasPrefix("/") && !$0.utf8.contains(0) }) else {
+            return SumirePaths.modelsDir
+        }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
     /// Connectable host (normalizes 0.0.0.0/:: to 127.0.0.1).
     var host: String {
         Self.connectableHost(for: bindAddress)

@@ -84,7 +84,7 @@ struct APIKeyGenerator {
         }
     }
 
-    private static func generateKey() throws -> String {
+    static func generateKey() throws -> String {
         // Generate a secure random key: sk-<32 random bytes as hex>
         var bytes = [UInt8](repeating: 0, count: 32)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)

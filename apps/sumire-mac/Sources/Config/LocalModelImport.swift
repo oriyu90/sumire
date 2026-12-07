@@ -26,8 +26,9 @@ struct LocalModelImport {
     enum Failure: LocalizedError {
         case unavailableProfile, wrongCheckpoint, missingOrInvalidFile(String), alreadyInstalled
 
-        var errorDescription: String? {
-            let bundle = AppLanguage.current.bundle
+        var errorDescription: String? { message(in: AppLanguage.current.bundle) }
+
+        func message(in bundle: Bundle) -> String {
             switch self {
             case .unavailableProfile: return String(localized: "import.profile.unavailable", defaultValue: "The selected model profile is unavailable.", bundle: bundle)
             case .wrongCheckpoint: return String(localized: "import.checkpoint.mismatch", defaultValue: "This folder does not match the selected model revision.", bundle: bundle)

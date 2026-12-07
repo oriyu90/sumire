@@ -146,6 +146,8 @@ final class ServerProcess: @unchecked Sendable {
     private var workerEpoch: UUID?
     private var workerReady = false
     private var selectedVariant = LocalModelImport.variant
+    private var modelsRoot = SumirePaths.modelsDir
+    private var verifyingSetup = false
     private var requestedMTP = "off"
     private(set) var effectiveMTP: String?
     private var prepareRequestID: String?
@@ -204,7 +206,8 @@ final class ServerProcess: @unchecked Sendable {
     // MARK: - Start
 
     @discardableResult
-    func start(setupVariant: String? = nil, setupMTP: String? = nil) throws -> StartResult {
+    func start(setupVariant: String? = nil, setupMTP: String? = nil,
+               setupModelsRoot: URL? = nil, setupAPIKey: String? = nil) throws -> StartResult {
         switch state {
         case .running, .starting, .unresponsive:
             return .alreadyRunning
@@ -233,14 +236,18 @@ final class ServerProcess: @unchecked Sendable {
             return .portConflict(conflict)
         }
 
-        let apiKey = env["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
+        let apiKey = setupAPIKey ?? env["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
             ?? (try? APIKeyGenerator.load())
             ?? saved.apiKey
+        verifyingSetup = setupVariant != nil
+        modelsRoot = setupModelsRoot ?? AppConfig.modelsRoot(from: saved.modelDirs)
         selectedVariant = setupVariant ?? saved.selectedVariant ?? LocalModelImport.variant
         requestedMTP = setupMTP ?? saved.mtpByVariant?[selectedVariant] ?? "off"
         try doStart(apiKey: apiKey)
         return .started
     }
+
+    func completeSetup() { verifyingSetup = false }
 
     private func savedBindAddress(_ saved: AppConfig.ServerSettingsSlice) -> String {
         ProcessInfo.processInfo.environment["SUMIRE_HOST"].flatMap { $0.isEmpty ? nil : $0 }
@@ -359,6 +366,7 @@ final class ServerProcess: @unchecked Sendable {
         environment["SUMIRE_STARTUP_NOTICE_PATH"] = SumirePaths.startupNoticeURL.path
         environment["SUMIRE_HOST"] = bindAddress
         environment["SUMIRE_PORT"] = String(port)
+        environment["SUMIRE_MODELS_DIR"] = modelsRoot.path
         if let apiKey, !apiKey.isEmpty {
             // Pass a verifier, not the Keychain secret or a plaintext file.
             environment["SUMIRE_API_KEY_SHA256"] = SHA256.hash(data: Data(apiKey.utf8))
@@ -478,7 +486,7 @@ final class ServerProcess: @unchecked Sendable {
 
     private func prepareInstalledModel() {
         guard let profile = try? LocalModelImport.bundledProfile(variant: selectedVariant),
-              let model = try? LocalModelImport.destination(profile: profile, modelsRoot: SumirePaths.modelsDir),
+              let model = try? LocalModelImport.destination(profile: profile, modelsRoot: modelsRoot),
               (try? LocalModelImport.validate(model, profile: profile, followingLinks: true)) != nil else {
             modelLoadError = String(localized: "model.load.not_installed", defaultValue: "The selected model folder is missing or could not be read.", bundle: AppLanguage.current.bundle)
             NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
@@ -537,6 +545,11 @@ final class ServerProcess: @unchecked Sendable {
         }
 
         try? WorkerFaultLog.record(.worker_exit, code: code, at: logURL)
+        // Setup has not persisted its model, port, or temporary key yet.
+        if verifyingSetup {
+            update(.failed(message: "Setup worker exited (\(code))."))
+            return
+        }
         switch state {
         case .starting:
             tryAutoRestart(reason: "Worker exited with code \(code) during startup")

@@ -11,6 +11,17 @@
 
 // MARK: 首次執行 — 模型步驟
 "setup.local.title" = "設定 sumire";
+"setup.folder.detail" = "選擇含有既有模型的資料夾，或選一個空資料夾作為下載位置。下載期間可以繼續設定。";
+"setup.folder.choose" = "選擇模型資料夾…";
+"setup.folder.choose_prompt" = "選擇";
+"setup.folder.default" = "使用預設位置";
+"setup.folder.destination" = "下載位置";
+"setup.folder.existing" = "直接使用原位置的模型";
+"setup.folder.download" = "開始下載";
+"setup.folder.ready" = "已找到模型檔案。確認設定後將驗證檔案並啟動 sumire。";
+"setup.finish" = "確認設定";
+"setup.finish.waiting" = "下載結束後將自動驗證並完成設定。";
+"setup.cancelling" = "正在取消設定…";
 "setup.download.detail" = "從 Hugging Face 下載官方 studio-rizi 模型，或直接使用這台 Mac 上已有的模型資料夾。不需要帳號，推論在本機執行。";
 "setup.model.variant" = "Qwen4-35B-A3B Uncensored";
 "setup.local.optional" = "使用現有的模型資料夾…";

@@ -1,4 +1,4 @@
-# Known limitations — v0.1.0-alpha.3
+# Known limitations — v0.1.0-alpha.4
 
 State of the alpha as recorded from the repository, not from intentions.
 Each item is a gap between the product description and what is verified to
@@ -58,6 +58,8 @@ the real model.
   (System Settings → Privacy & Security).
 - Model weights are not in the repo or DMG. Setup downloads the chosen
   official model or references its existing local files in place. The original
-  folder must remain readable and at the same location. Downloads keep completed,
-  verified files for retry; a partly received file may need to be downloaded again.
+  folder must remain readable and at the same location. A network error keeps
+  verified files for retry; explicitly cancelling removes unfinished data written
+  during the current attempt and leaves completed model downloads intact. When using
+  another volume, macOS may also need temporary local space for one download shard.
   Only one model runs at a time.

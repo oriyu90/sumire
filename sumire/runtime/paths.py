@@ -88,9 +88,13 @@ class SumirePaths:
         if not (profiles_dir / "models").is_dir():
             raise BootstrapError(f"Model profiles not found: {profiles_dir / 'models'}")
 
+        models_dir = Path(os.environ.get("SUMIRE_MODELS_DIR") or root / "Models")
+        if not models_dir.is_absolute():
+            raise BootstrapError("SUMIRE_MODELS_DIR must be absolute")
+
         return cls(
             root=root,
-            models_dir=root / "Models",
+            models_dir=models_dir,
             cache_dir=root / "Cache",
             logs_dir=logs_dir,
             ownership_dir=root / "Ownership",

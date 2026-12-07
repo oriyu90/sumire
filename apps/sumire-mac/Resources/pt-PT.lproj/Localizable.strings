@@ -11,6 +11,17 @@
 
 // MARK: First-run — etapa de modelo
 "setup.local.title" = "Configurar o sumire";
+"setup.folder.detail" = "Escolha uma pasta com um modelo existente ou uma pasta vazia para a transferência. Pode continuar a configuração durante a transferência.";
+"setup.folder.choose" = "Escolher pasta do modelo…";
+"setup.folder.choose_prompt" = "Escolher";
+"setup.folder.default" = "Usar localização predefinida";
+"setup.folder.destination" = "Localização da transferência";
+"setup.folder.existing" = "Usar o modelo na localização original";
+"setup.folder.download" = "Iniciar transferência";
+"setup.folder.ready" = "Ficheiros do modelo encontrados. Confirme a configuração para verificar e iniciar o sumire.";
+"setup.finish" = "Confirmar configuração";
+"setup.finish.waiting" = "Após a transferência, a configuração será concluída automaticamente.";
+"setup.cancelling" = "A cancelar a configuração…";
 "setup.download.detail" = "Descarregue um modelo oficial studio-rizi do Hugging Face ou use como está uma pasta de modelos já neste Mac. Não é necessária conta; a inferência corre localmente.";
 "setup.model.variant" = "Qwen4-35B-A3B Uncensored";
 "setup.local.optional" = "Usar uma pasta de modelos existente…";

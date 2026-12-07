@@ -12,6 +12,17 @@
 
 // MARK: First-run model step
 "setup.local.title" = "Set up sumire";
+"setup.folder.detail" = "Choose a folder to use an existing model or to download the selected studio-rizi model. You can continue setup during the download.";
+"setup.folder.choose" = "Choose Model Folder…";
+"setup.folder.choose_prompt" = "Choose";
+"setup.folder.default" = "Use Default Location";
+"setup.folder.destination" = "Download location";
+"setup.folder.existing" = "Use existing model in place";
+"setup.folder.download" = "Start Download";
+"setup.folder.ready" = "Model files found. Finish setup to verify and start sumire.";
+"setup.finish" = "Finish Setup";
+"setup.finish.waiting" = "Setup will finish automatically after the download.";
+"setup.cancelling" = "Cancelling setup…";
 "setup.download.detail" = "Download an official studio-rizi model from Hugging Face, or use a model folder already on this Mac as-is. No account is required; inference runs locally.";
 "setup.model.variant" = "Qwen4-35B-A3B Uncensored";
 "setup.local.optional" = "Use an Existing Model Folder…";

@@ -9,8 +9,9 @@ struct ModelDownload {
     enum Failure: LocalizedError, Equatable {
         case invalidManifest, busy, insufficientSpace, integrity(String), unexpectedReply, network
 
-        var errorDescription: String? {
-            let bundle = AppLanguage.current.bundle
+        var errorDescription: String? { message(in: AppLanguage.current.bundle) }
+
+        func message(in bundle: Bundle) -> String {
             switch self {
             case .invalidManifest: return String(localized: "setup.download.manifest", defaultValue: "The app’s model manifest is invalid.", bundle: bundle)
             case .busy: return String(localized: "setup.download.busy", defaultValue: "This model is already being installed.", bundle: bundle)
@@ -24,7 +25,8 @@ struct ModelDownload {
         }
     }
 
-    static func install(_ profile: LocalModelImport.Profile, in models: URL, progress: @escaping Progress) async throws {
+    static func install(_ profile: LocalModelImport.Profile, in models: URL, discardOnCancel: Bool = false,
+                        progress: @escaping Progress) async throws {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpShouldSetCookies = false
@@ -34,13 +36,13 @@ struct ModelDownload {
         config.timeoutIntervalForResource = 4 * 60 * 60
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
-        try await install(profile, in: models, progress: progress) { url, size, report in
+        try await install(profile, in: models, discardOnCancel: discardOnCancel, progress: progress) { url, size, report in
             try await transfer(url, size: size, session: session, progress: report)
         }
     }
 
-    static func install(_ profile: LocalModelImport.Profile, in models: URL, progress: @escaping Progress,
-                        transfer: Transfer) async throws {
+    static func install(_ profile: LocalModelImport.Profile, in models: URL, discardOnCancel: Bool = false,
+                        progress: @escaping Progress, transfer: Transfer) async throws {
         let destination = try LocalModelImport.destination(profile: profile, modelsRoot: models)
         let displayName = LocalModelImport.modelName(profile.variant)
         let repo = "studio-rizi/Qwen4-35B-A3B-Uncensored-\(displayName)"
@@ -50,27 +52,37 @@ struct ModelDownload {
             throw Failure.invalidManifest
         }
         let fm = FileManager.default
-        if fm.fileExists(atPath: destination.path) {
-            try LocalModelImport.validate(destination, profile: profile)
-            return
-        }
         let parent = destination.deletingLastPathComponent()
+        try Task.checkCancellation()
+        try fm.createDirectory(at: models, withIntermediateDirectories: true)
+        try requireRealDirectory(models)
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        try requireRealDirectory(parent)
         let lock = parent.appendingPathComponent(".download-\(profile.revision).lock")
         let fd = open(lock.path, O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_RDWR, 0o600)
         guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
         defer { close(fd) }
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
         if fm.fileExists(atPath: destination.path) {
+            try requireRealDirectory(destination)
             try LocalModelImport.validate(destination, profile: profile)
             return
         }
         let stage = parent.appendingPathComponent(".download-\(profile.revision)", isDirectory: true)
-        if !fm.fileExists(atPath: stage.path) {
+        let createdStage = !fm.fileExists(atPath: stage.path)
+        if createdStage {
             try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         }
-        var flags = try stage.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard flags.isDirectory == true, flags.isSymbolicLink != true else { throw Failure.invalidManifest }
+        try requireRealDirectory(stage)
+        var written: [URL] = []
+        defer {
+            // Drop only files downloaded in this run; never remove earlier verified files
+            // or the published checkpoint. The advisory lock is still held here.
+            if discardOnCancel && Task.isCancelled {
+                for file in written { try? fm.removeItem(at: file) }
+                if createdStage { _ = rmdir(stage.path) }
+            }
+        }
         let existing = try fm.contentsOfDirectory(atPath: stage.path)
         guard Set(existing).isSubset(of: Set(artifacts.keys)) else { throw Failure.invalidManifest }
 
@@ -82,7 +94,7 @@ struct ModelDownload {
             guard let artifact = artifacts[name] else { throw Failure.invalidManifest }
             let file = stage.appendingPathComponent(name)
             if existing.contains(name) {
-                flags = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                let flags = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 guard flags.isRegularFile == true, flags.isSymbolicLink != true else { throw Failure.integrity(name) }
                 do {
                     try verify(file, artifact: artifact, name: name)
@@ -111,13 +123,20 @@ struct ModelDownload {
             defer { try? fm.removeItem(at: temporary) }
             try verify(temporary, artifact: artifact, name: name)
             try Task.checkCancellation()
-            try fm.moveItem(at: temporary, to: stage.appendingPathComponent(name))
+            let file = stage.appendingPathComponent(name)
+            try fm.moveItem(at: temporary, to: file)
+            written.append(file)
             received += artifact.bytes
             progress(received, total)
         }
         try LocalModelImport.validate(stage, profile: profile)
         try Task.checkCancellation()
         try fm.moveItem(at: stage, to: destination)
+    }
+
+    private static func requireRealDirectory(_ url: URL) throws {
+        let flags = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard flags.isDirectory == true, flags.isSymbolicLink != true else { throw Failure.invalidManifest }
     }
 
     static func checkSpace(at directory: URL, needed: Int64) throws {

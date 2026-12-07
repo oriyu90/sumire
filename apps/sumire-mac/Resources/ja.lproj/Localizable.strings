@@ -11,6 +11,17 @@
 
 // MARK: セットアップ — モデルステップ
 "setup.local.title" = "sumire をセットアップ";
+"setup.folder.detail" = "既存のモデルが入ったフォルダや、ダウンロード先にする空のフォルダを選べます。ダウンロード中もセットアップを進められます。";
+"setup.folder.choose" = "モデルフォルダを選択…";
+"setup.folder.choose_prompt" = "選択";
+"setup.folder.default" = "既定の保存先を使う";
+"setup.folder.destination" = "ダウンロード先";
+"setup.folder.existing" = "元の場所から読み込む";
+"setup.folder.download" = "ダウンロードを開始";
+"setup.folder.ready" = "モデルファイルが見つかりました。設定を確定すると、検証して sumire を開始します。";
+"setup.finish" = "設定を確定";
+"setup.finish.waiting" = "ダウンロード後、自動で検証してセットアップを完了します。";
+"setup.cancelling" = "セットアップをキャンセルしています…";
 "setup.download.detail" = "Hugging Face から公式の studio-rizi モデルをダウンロードするか、この Mac にあるモデルフォルダをそのまま使えます。アカウント不要、推論はローカルで動きます。";
 "setup.model.variant" = "Qwen4-35B-A3B Uncensored";
 "setup.local.optional" = "既存のモデルフォルダを使う…";

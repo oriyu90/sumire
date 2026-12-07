@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dropDockIconOnNextClose = true
         var hidAny = false
         for win in NSApp.windows where win.styleMask.contains(.titled) && win.isVisible {
+            if welcomeController?.cancelIfOwning(win) == true { continue }
             win.close()
             if win.isVisible { win.orderOut(nil) }
             hidAny = hidAny || !win.isVisible
@@ -284,7 +285,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func presentWelcome() {
         let controller = WelcomeWindowController(
             services: services,
-            server: server,
             didFinish: { [weak self] config, finishedServer in
                 guard let self else { return }
                 guard let finishedServer else {

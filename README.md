@@ -6,11 +6,11 @@ A standalone macOS menu bar app for local Qwen4 text inference on Apple Silicon.
 
 ## Install the alpha
 
-1. Download the Apple Silicon DMG and its SHA-256 file from GitHub Releases. In the download directory, run `shasum -a 256 -c sumire-0.1.0-alpha.3-arm64.dmg.sha256`.
+1. Download the Apple Silicon DMG and its SHA-256 file from GitHub Releases. In the download directory, run `shasum -a 256 -c sumire-0.1.0-alpha.4-arm64.dmg.sha256`.
 2. Open the DMG, drag **sumire** to **Applications**, and launch it. The app is **ad-hoc signed, not Developer ID signed or notarized**. macOS may block the first launch. If you trust the download, use **System Settings → Privacy & Security → Open Anyway** if offered. Do not disable Gatekeeper.
-3. On first launch, choose a display language. The choice is saved.
-4. In setup, choose [oQ4e-mtp (35.2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) or [oQ2.5e-mtp (27.8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp) and select **Download and Start**. A network connection and free space are needed; no Hugging Face account or local folder is required. If you already have the official files, select **Use an Existing Model Folder**. sumire reads them in place without copying or downloading the weights. Keep the original folder available.
-5. Leave MTP **OFF** by default, or opt in to **ON**. Setup checks the model files and runs a real local generation test before completing. After that, use the menu bar to manage the worker.
+3. On first launch, choose a display language. The choice is saved when setup finishes.
+4. In setup, choose [oQ4e-mtp (35.2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) or [oQ2.5e-mtp (27.8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Use **Choose Model Folder…** to choose an empty download location or to use a supported model in place without copying the weights. Custom downloads are stored under `sumire-models` inside the selected folder. No Hugging Face account is required.
+5. Select **Start Download**, choose an MTP mode (default **OFF**), then select **Finish Setup**. If a download is still running, verification and the local generation test start as soon as it finishes. **Cancel** discards the draft and returns to language selection without deleting an existing or fully downloaded model.
 
 The app targets macOS 15 or later on Apple Silicon. Real inference and DMG checks were run on a MacBook Pro with M1 Max, 64 GB, and macOS 27.0.1; older OS versions and other hardware were not qualified by those tests.
 
