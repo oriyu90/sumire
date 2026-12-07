@@ -270,6 +270,98 @@ class TestBootstrapRoundtrip(unittest.TestCase):
             sock1.close()
             sock2.close()
 
+    def test_parent_close_terminates_worker_without_orphan(self):
+        """The worker notices the native side closing its IPC end (EOF) and exits."""
+        sock1, sock2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+
+        sock2.settimeout(15)
+        env = {
+            "SUMIRE_IPC_FD": "0",
+            "SUMIRE_PORT": str(self.port),
+            "SUMIRE_HOST": "127.0.0.1",
+            "SUMIRE_DEV_STUB_ENGINE": "1",
+            "SUMIRE_API_KEY_SHA256": hashlib.sha256(b"integration-test-key").hexdigest(),
+            "SUMIRE_ROOT": str(self.root),
+            "SUMIRE_CONFIG_PATH": str(self.root / "config.json"),
+            "SUMIRE_PACKAGE_PATH": str(self.repo_root),
+            "SUMIRE_INSTALLATION_ID": "12345678-1234-5678-1234-567812345678",
+        }
+
+        proc = subprocess.Popen(
+            [self.python, "-B", "-m", "sumire.runtime.bootstrap"],
+            env={
+                **os.environ,
+                **env,
+            },
+            cwd=self.repo_root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=sock1,
+        )
+        sock1.close()
+
+        try:
+            ready = self._recv_frame(sock2)
+            self.assertIsNotNone(ready)
+            self.assertEqual(ready.get("event"), "runtime.ready")
+
+            # Closing the parent end gives the worker EOF on its IPC fd.
+            sock2.close()
+            self.assertEqual(proc.wait(timeout=15), 0)
+            with socket.socket() as probe:
+                self.assertNotEqual(probe.connect_ex(("127.0.0.1", self.port)), 0)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            sock1.close()
+            sock2.close()
+
+    def test_worker_sigkill_yields_parent_eof(self):
+        """An unexpected worker death (SIGKILL) reaches the parent as EOF."""
+        sock1, sock2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+
+        sock2.settimeout(15)
+        env = {
+            "SUMIRE_IPC_FD": "0",
+            "SUMIRE_PORT": str(self.port),
+            "SUMIRE_HOST": "127.0.0.1",
+            "SUMIRE_DEV_STUB_ENGINE": "1",
+            "SUMIRE_API_KEY_SHA256": hashlib.sha256(b"integration-test-key").hexdigest(),
+            "SUMIRE_ROOT": str(self.root),
+            "SUMIRE_CONFIG_PATH": str(self.root / "config.json"),
+            "SUMIRE_PACKAGE_PATH": str(self.repo_root),
+            "SUMIRE_INSTALLATION_ID": "12345678-1234-5678-1234-567812345678",
+        }
+
+        proc = subprocess.Popen(
+            [self.python, "-B", "-m", "sumire.runtime.bootstrap"],
+            env={
+                **os.environ,
+                **env,
+            },
+            cwd=self.repo_root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=sock1,
+        )
+        sock1.close()
+
+        try:
+            ready = self._recv_frame(sock2)
+            self.assertIsNotNone(ready)
+            self.assertEqual(ready.get("event"), "runtime.ready")
+
+            proc.kill()
+            self.assertEqual(proc.wait(timeout=5), -9)
+            self.assertEqual(sock2.recv(4), b"")  # EOF on the parent read side
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            sock1.close()
+            sock2.close()
+
     def test_not_implemented_stubs(self):
         sock1, sock2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
 

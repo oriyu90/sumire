@@ -38,7 +38,7 @@ from .profiles import ProfileRegistry, ProfileStatus
 
 @dataclass
 class RuntimeConfig:
-    generation_max_tokens: int = 4096
+    generation_max_tokens: int = 131_072
     generation_temperature: float = 0.7
     generation_top_p: float = 0.95
     generation_top_k: int = 50
@@ -269,8 +269,9 @@ class ConfigAdapter:
         cfg.logging_bounded_queue_size = log.get("bounded_queue_size", cfg.logging_bounded_queue_size)
         cfg.logging_bounded_queue_bytes = log.get("bounded_queue_bytes", cfg.logging_bounded_queue_bytes)
 
-        if cfg.generation_max_tokens >= cfg.context_max_total_tokens:
-            raise ValueError("Output limit must leave room for prompt tokens")
+        # The output cap may sit at or above the configured total frame: an
+        # omitted request limit then clamps to the remaining frame, and an
+        # explicit limit is validated against both bounds per request.
         if not all(math.isfinite(n) for n in (cfg.generation_temperature, cfg.generation_top_p,
                                                cfg.generation_repetition_penalty)):
             raise ValueError("Non-finite sampling parameters")
@@ -319,6 +320,14 @@ class ConfigAdapter:
             profile = self._profiles.get(variant)
             if profile and profile.status == ProfileStatus.PENDING_VERIFICATION and mtp == "on":
                 warnings.append(f"MTP 'on' for unverified variant {variant} downgraded to 'request_fallback'")
+
+        if (candidate.get("generation", {}).get("max_tokens", 0)
+                >= candidate.get("context", {}).get("max_total_tokens", 0)):
+            warnings.append(
+                "generation.max_tokens is at or above context.max_total_tokens; requests without "
+                "an explicit limit clamp to the remaining frame and explicit limits are validated "
+                "against both bounds"
+            )
 
         return {
             "candidate_revision": candidate_revision,

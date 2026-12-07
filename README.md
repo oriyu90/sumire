@@ -6,7 +6,7 @@ A standalone macOS menu bar app for local Qwen4 text inference on Apple Silicon.
 
 ## Install the alpha
 
-1. Place the Apple Silicon test DMG and its SHA-256 file in the same directory. For alpha.11, run `shasum -a 256 -c sumire-0.1.0-alpha.11-arm64.dmg.sha256` in that directory.
+1. Place the Apple Silicon test DMG and its SHA-256 file in the same directory. For alpha.12, run `shasum -a 256 -c sumire-0.1.0-alpha.12-arm64.dmg.sha256` in that directory.
 2. Open the DMG, drag **sumire** to **Applications**, and launch it. The app is **ad-hoc signed, not Developer ID signed or notarized**. macOS may block the first launch. If you trust the download, use **System Settings → Privacy & Security → Open Anyway** if offered. Do not disable Gatekeeper.
 3. On first launch, choose a display language. The choice is saved when setup finishes.
 4. In setup, choose [oQ4e-mtp (35.2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) or [oQ2.5e-mtp (27.8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Use **Choose Model Folder…** to choose an empty download location or to use a supported model in place without copying the weights. Custom downloads are stored under `sumire-models` inside the selected folder. No Hugging Face account is required.
@@ -33,9 +33,13 @@ curl http://127.0.0.1:8124/v1/chat/completions \
   -d '{"model":"oq4e","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
-Settings cover startup, Dock icon preference, model folder, MTP, API port and connection details, and worker status. Port and MTP changes take effect at the next worker start. The app does not keep a text transcript. Optional SSD caching retains prompt-derived prefill state on disk; disabling it does not erase existing files. Hot/SSD caching and more than one concurrent generation are available with MTP off. N-gram residency requires at least 96 GB of unified memory. LAN access is off by default; it uses authenticated HTTP without TLS and should be limited to trusted networks.
+sumire stays in the menu bar when Settings closes and does not appear in the Dock. Use **Connect Another App…** for connection instructions or **Status and Troubleshooting…** for recovery steps.
+
+Settings cover startup, model folder, MTP, API port and connection details, and worker status. Port and MTP changes take effect at the next worker start. The app does not keep a text transcript. Optional SSD caching retains prompt-derived prefill state on disk; disabling it does not erase existing files. Hot/SSD caching and more than one concurrent generation are available with MTP off. N-gram residency requires at least 96 GB of unified memory. LAN access is off by default; it uses authenticated HTTP without TLS and should be limited to trusted networks.
 
 The total context limit includes the formatted input and the requested output budget. Both supported Qwen4 35B checkpoints declare a 1,048,576-token text window; new settings default to 262,144. Existing saved values stay unchanged. Change the limit in setup or **Settings → Generation → Context Window**, then restart the worker. `/v1/models` reports the active `context_window`. The checkpoint's maximum is not a guarantee of usable length on every Mac.
+
+The default answer limit for new or unset configurations is **131,072 tokens (128K)**. Previously saved limits stay unchanged. To opt in, edit **Settings → Generation → Answer Length**, save and restart the server. When the request omits its output limit, the server uses at most the remaining context. An explicit limit that cannot fit is rejected without trimming the prompt.
 
 ## Scope and support
 
@@ -45,7 +49,7 @@ Maintainer: **Yuki_Orita** · [Discord](https://discord.gg/x7KXhNTD8M) · [X](ht
 
 ## Development
 
-[Maintenance runbook](docs/development/maintenance.ja.md) · [Baseline architecture](specs/alpha11-baseline/spec.md) · [Optimization and QA plan](specs/alpha11-baseline/plan.md) (Japanese)
+[Maintenance runbook](docs/development/maintenance.ja.md) · [alpha.12 specification](specs/alpha12-reliability/spec.md) · [Optimization and QA plan](specs/alpha11-baseline/plan.md) (Japanese)
 
 ## License
 

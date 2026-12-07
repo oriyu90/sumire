@@ -511,7 +511,13 @@ class EngineManager:
         ids = model.tokenizer.encode_text(prompt) if isinstance(prompt, str) else model.tokenizer.encode_chat(prompt)
         if not ids:
             raise ValueError("Prompt is empty")
-        if len(ids) + max_tokens > context_limit:
+        if max_tokens is None:
+            # Implicit budget: the configured output cap clamped to the frame
+            # that is still free after the (already tokenized) prompt.
+            max_tokens = min(self.runtime_config.generation_max_tokens, context_limit - len(ids))
+            if max_tokens < 1:
+                raise ContextLimitExceeded(len(ids), max(max_tokens, 0), context_limit)
+        elif len(ids) + max_tokens > context_limit:
             raise ContextLimitExceeded(len(ids), max_tokens, context_limit)
         yield TextStart(len(ids))
         output_tokens = 0

@@ -6,7 +6,7 @@ Aplicativo independente de barra de menus para inferência local de texto com Qw
 
 ## Instalar a versão alpha
 
-1. Coloque o DMG de teste para Apple Silicon e o arquivo SHA-256 na mesma pasta. Para a versão alpha.11, execute `shasum -a 256 -c sumire-0.1.0-alpha.11-arm64.dmg.sha256` nessa pasta.
+1. Coloque o DMG de teste para Apple Silicon e o arquivo SHA-256 na mesma pasta. Para a versão alpha.12, execute `shasum -a 256 -c sumire-0.1.0-alpha.12-arm64.dmg.sha256` nessa pasta.
 2. Abra o DMG, arraste o **sumire** para **Aplicativos** e inicie-o. O app tem **assinatura ad-hoc, sem assinatura Developer ID e sem notarização**. O macOS pode bloquear a primeira abertura. Se confiar na origem do download, use **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**, caso a opção apareça. Não desative o Gatekeeper.
 3. Na primeira inicialização, escolha o idioma da interface. A escolha é salva ao concluir a configuração.
 4. No assistente, escolha [oQ4e-mtp (35,2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) ou [oQ2.5e-mtp (27,8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Em **Escolher pasta do modelo…**, selecione uma pasta vazia para o download ou use um modelo compatível no local original, sem copiar. Os downloads com local personalizado ficam na subpasta `sumire-models`.
@@ -18,9 +18,11 @@ O alvo é Apple Silicon com macOS 15 ou posterior. A inferência e o DMG foram t
 
 URL base padrão: `http://127.0.0.1:8124/v1`. ID do modelo: `oq4e` ou `oq2_5e`, conforme sua escolha. Copie a chave em **Configurações → Conexão**. O subconjunto de texto oferece Chat Completions, Completions, Messages e Responses sem estado, em JSON e SSE, além de `/health` e `/v1/models`. A compatibilidade com as APIs da OpenAI e da Anthropic não é completa.
 
-Nas configurações, é possível controlar a inicialização, o ícone no Dock, a exibição da pasta do modelo, o MTP, a porta da API e consultar a conexão e o estado do serviço. Alterações na porta ou no MTP valem na próxima inicialização do serviço. O aplicativo não guarda transcrições. O cache SSD opcional retém estado de prefill derivado dos prompts; desativá-lo não apaga os arquivos existentes. Os caches Hot/SSD e várias gerações simultâneas estão disponíveis com o MTP desligado. Manter N-gram na RAM exige 96 GB de memória unificada. O acesso pela rede local vem desativado e usa HTTP autenticado sem TLS; habilite-o apenas em redes de confiança.
+O sumire permanece na barra de menus após fechar a janela, sem ícone no Dock. Nas configurações, é possível controlar a inicialização, a exibição da pasta do modelo, o MTP, a porta da API e consultar a conexão e o estado do serviço. Alterações na porta ou no MTP valem na próxima inicialização do serviço. O aplicativo não guarda transcrições. O cache SSD opcional retém estado de prefill derivado dos prompts; desativá-lo não apaga os arquivos existentes. Os caches Hot/SSD e várias gerações simultâneas estão disponíveis com o MTP desligado. Manter N-gram na RAM exige 96 GB de memória unificada. O acesso pela rede local vem desativado e usa HTTP autenticado sem TLS; habilite-o apenas em redes de confiança.
 
 O contexto total inclui a entrada formatada e a saída solicitada. Ambos os modelos Qwen4 35B declaram um limite de **1.048.576 tokens**. Novas configurações usam **262.144** por padrão; os valores salvos são mantidos. Altere o limite no assistente ou em **Configurações → Geração → Contexto** e reinicie o processo de inferência. O limite declarado não garante que todo Mac consiga processar essa extensão.
+
+O limite padrão de resposta é **131.072 tokens (128K)** para configurações novas ou sem valor definido. Os limites já salvos são mantidos. Se a solicitação omitir o limite, a resposta cabe no contexto restante. Um limite explícito que não caiba é recusado, sem truncar a entrada.
 
 ## Escopo e suporte
 

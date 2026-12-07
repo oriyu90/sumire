@@ -167,3 +167,176 @@ class TestQueueRegression(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Exception):
             await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
         self.assertEqual(released, [True])
+
+
+class TestImplicitOutputBudget(unittest.TestCase):
+    """Omitted limits resolve to min(configured cap, remaining frame); explicit
+    limits are validated strictly against the cap and the total frame."""
+
+    def _setup(self, config):
+        captured = []
+
+        def generate(ids, *, on_token, max_tokens, **_):
+            captured.append(max_tokens)
+            on_token()
+            yield "test"
+
+        manager = EngineManager(None, None, None, None, config)
+        manager._model = SimpleNamespace(
+            tokenizer=SimpleNamespace(encode_text=lambda p: list(range(int(p))),
+                                      encode_chat=lambda m: [1, 2, 3, 4]),
+            generate=generate,
+        )
+        manager._current_variant = "oq4e"
+        manager._model_context_limit = config.context_max_total_tokens
+        manager._state["engine_loaded"] = True
+        key = "fixture-budget-key"
+        env = {"SUMIRE_DEV_STUB_ENGINE": "0", "SUMIRE_API_KEY_SHA256": sha256(key.encode()).hexdigest()}
+        with patch.dict(os.environ, env):
+            app = create_app(config, None, manager)
+        client = TestClient(app, headers={"Authorization": f"Bearer {key}"})
+
+        def teardown():
+            manager._model = None
+            manager.shutdown()
+
+        self.addCleanup(teardown)
+        return client, captured
+
+    def test_omitted_limit_uses_the_configured_cap(self):
+        client, captured = self._setup(RuntimeConfig(context_max_total_tokens=262_144))
+        reply = client.post("/v1/completions", json={"prompt": "1000"})
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(captured, [131_072])  # the new unset default
+        self.assertEqual(reply.json()["usage"]["completion_tokens"], 1)
+
+    def test_omitted_limit_clamps_to_the_remaining_frame_for_a_saved_cap(self):
+        # A previously saved 4096 cap survives; a long prompt shrinks the
+        # implicit budget instead of being rejected.
+        config = RuntimeConfig(generation_max_tokens=4096, context_max_total_tokens=8192)
+        client, captured = self._setup(config)
+        reply = client.post("/v1/completions", json={"prompt": "8000"})
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(captured, [192])  # 8192 - 8000, below the saved cap
+
+    def test_omitted_limit_is_rejected_when_the_prompt_fills_the_frame(self):
+        config = RuntimeConfig(generation_max_tokens=4096, context_max_total_tokens=8192)
+        client, captured = self._setup(config)
+        reply = client.post("/v1/completions", json={"prompt": "8192"})
+        self.assertEqual(reply.status_code, 400)
+        self.assertIn("8192 tokens", reply.json()["detail"])
+        self.assertEqual(captured, [])
+
+    def test_explicit_limit_above_the_cap_is_rejected(self):
+        config = RuntimeConfig(generation_max_tokens=4096, context_max_total_tokens=262_144)
+        client, captured = self._setup(config)
+        reply = client.post("/v1/completions", json={"prompt": "test", "max_tokens": 5000})
+        self.assertEqual(reply.status_code, 400)
+        self.assertIn("configured maximum", reply.json()["detail"])
+        self.assertEqual(captured, [])
+
+    def test_explicit_limit_above_the_frame_is_rejected_without_truncation(self):
+        client, captured = self._setup(RuntimeConfig(context_max_total_tokens=262_144))
+        reply = client.post("/v1/completions", json={"prompt": "200000", "max_tokens": 100_000})
+        self.assertEqual(reply.status_code, 400)
+        self.assertIn("262144 tokens", reply.json()["detail"])
+        self.assertEqual(captured, [])
+
+    def test_omitted_limit_clamps_in_stream_mode(self):
+        config = RuntimeConfig(generation_max_tokens=4096, context_max_total_tokens=8192)
+        client, captured = self._setup(config)
+        reply = client.post("/v1/completions", json={"prompt": "8000", "stream": True})
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(captured, [192])
+        self.assertIn("data: [DONE]", reply.text)
+
+    def test_explicit_null_or_boolean_limit_is_rejected(self):
+        # The baseline integer-required rule: an explicit null is not "omitted".
+        client, captured = self._setup(RuntimeConfig(context_max_total_tokens=262_144))
+        for invalid in ({"max_tokens": None}, {"max_tokens": True}, {"max_tokens": False}):
+            reply = client.post("/v1/completions", json={"prompt": "test", **invalid})
+            self.assertEqual(reply.status_code, 400, invalid)
+        self.assertEqual(captured, [])
+
+    def test_explicit_null_completion_limit_on_chat_is_rejected(self):
+        client, captured = self._setup(RuntimeConfig(context_max_total_tokens=262_144))
+        reply = client.post("/v1/chat/completions",
+                            json={"messages": [{"role": "user", "content": "test"}],
+                                  "max_completion_tokens": None})
+        self.assertEqual(reply.status_code, 400)
+        self.assertEqual(captured, [])
+
+
+class TestNonStreamDisconnect(unittest.IsolatedAsyncioTestCase):
+    """A non-stream generation must not keep the active slot after the client leaves."""
+
+    async def _drive(self, app, key, body, disconnect):
+        messages = [{"type": "http.request", "body": body, "more_body": False}]
+        sent = []
+
+        async def receive():
+            if messages:
+                return messages.pop(0)
+            if disconnect is not None:
+                await disconnect.wait()
+                return {"type": "http.disconnect"}
+            await asyncio.Future()
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1",
+            "method": "POST",
+            "path": "/v1/completions",
+            "raw_path": b"/v1/completions",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"authorization", f"Bearer {key}".encode()), (b"content-type", b"application/json")],
+            "client": ("127.0.0.1", 5555),
+            "server": ("127.0.0.1", 8124),
+            "scheme": "http",
+        }
+        await app(scope, receive, send)
+        return next(m["status"] for m in sent if m["type"] == "http.response.start")
+
+    async def test_disconnected_non_stream_client_frees_the_slot(self):
+        closed = []
+        collecting = asyncio.Event()
+
+        class SlowManager:
+            max_active_requests = 1
+            runtime_config = RuntimeConfig()
+
+            def touch_activity(self):
+                pass
+
+            def get_status(self):
+                return {"loaded": True, "variant": "oq4e"}
+
+            async def stream_text(self, variant, prompt, max_tokens, temperature, **options):
+                try:
+                    yield TextStart(3)
+                    yield "first"
+                    collecting.set()
+                    await asyncio.sleep(0.6)  # long generation window
+                    yield "second"
+                    yield TextEnd(2, "stop")
+                finally:
+                    closed.append(True)
+
+        key = "fixture-disconnect-key"
+        env = {"SUMIRE_DEV_STUB_ENGINE": "0", "SUMIRE_API_KEY_SHA256": sha256(key.encode()).hexdigest()}
+        with patch.dict(os.environ, env):
+            app = create_app(RuntimeConfig(), None, SlowManager())
+
+        status = await self._drive(app, key, b'{"prompt": "test"}', disconnect=collecting)
+        self.assertEqual(status, 499)
+        self.assertEqual(closed, [True])  # the generator was closed on cancellation
+
+        # The freed slot admits the next request; a connected client completes.
+        status = await self._drive(app, key, b'{"prompt": "test"}', disconnect=None)
+        self.assertEqual(status, 200)
+        self.assertEqual(closed, [True, True])

@@ -2,6 +2,13 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.12 (unpublished)
+
+- New setups and unset defaults allow up to 131,072 answer tokens. Existing saved limits are unchanged. Edit the limit in Settings → Generation. If the client omits it, the server uses at most the space left in the shared input/output window. If the client explicitly asks for more than fits, the request is rejected without trimming the prompt.
+- Release the inference slot when a client disconnects during a non-streaming request or before its first streaming frame. The wait-queue timeout is not a generation deadline.
+- Keep sumire in the menu bar, not the Dock. The menu can reopen setup, start/stop/restart the service, show connection instructions, copy each connection value and open troubleshooting. Closing Settings does not quit sumire.
+- Supervise worker recovery with a bounded backoff. Manual stop cancels a pending restart; worker replacement waits for the original process to exit. Startup failures show a next step rather than repeated alerts.
+
 ## v0.1.0-alpha.11 (unpublished)
 
 - Use the supplied violet pixel art as the app icon. The default background is pale blue; the macOS dark rendition uses black. Older icon surfaces retain a static pale-blue fallback. The menu bar status symbol is unchanged.

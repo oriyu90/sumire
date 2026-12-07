@@ -1,6 +1,6 @@
 # sumire 保守ランブック
 
-対象: `0.1.0-alpha.11` / build 11、実装基準 `5a2d9341401ed2987962efe6be7efa48070d02f2`（2026-12-07 確認）。保守対象は配布版 `apps/sumire-mac` と `sumire/runtime`。旧 oMLX 開発用 CLI/サーバーを起動して sumire の配布版と取り違えない。[現行設計仕様](../../specs/alpha11-baseline/spec.md)・[最適化検証計画](../../specs/alpha11-baseline/plan.md)・[既知の制限](../release/known-limitations.md) を併用する。
+対象: `0.1.0-alpha.12` / build 12 のローカル候補。[alpha.12 受け入れ仕様](../../specs/alpha12-reliability/spec.md)で今回の変更点を確認する。保守対象は配布版 `apps/sumire-mac` と `sumire/runtime`。旧 oMLX 開発用 CLI/サーバーを起動して sumire の配布版と取り違えない。[現行設計仕様](../../specs/alpha11-baseline/spec.md)・[最適化検証計画](../../specs/alpha11-baseline/plan.md)・[既知の制限](../release/known-limitations.md) を併用する。
 
 ## 1. 作業開始と環境
 
@@ -34,11 +34,11 @@ export SUMIRE_DMG_OUT_DIR=/absolute/path/to/this-run/dist
 export SUMIRE_STAGED_APP="$SUMIRE_NEXT_OUT/sumire.app"
 apps/sumire-mac/Scripts/build.sh release
 /usr/bin/codesign --verify --strict "$SUMIRE_STAGED_APP"
-apps/sumire-mac/Scripts/make-dmg.sh --version 0.1.0-alpha.11
-(cd "$SUMIRE_DMG_OUT_DIR" && shasum -a 256 -c sumire-0.1.0-alpha.11-arm64.dmg.sha256)
+apps/sumire-mac/Scripts/make-dmg.sh --version 0.1.0-alpha.12
+(cd "$SUMIRE_DMG_OUT_DIR" && shasum -a 256 -c sumire-0.1.0-alpha.12-arm64.dmg.sha256)
 ```
 
-- 実際の候補版に合わせ、`build.sh` の短縮版と build 番号、DMG の alpha 名、CHANGELOG、公開用の説明を照合する。alpha.11 の plist は短縮版 `0.1.0`・build `11`。DMG は `0.1.0-alpha.11` が名前に入る。`--bare` は debug 限定で、配布検証の代替にしない。
+- 実際の候補版に合わせ、`build.sh` の短縮版と build 番号、DMG の alpha 名、CHANGELOG、公開用の説明を照合する。alpha.12 の plist は短縮版 `0.1.0`・build `12`。DMG は `0.1.0-alpha.12` が名前に入る。`--bare` は debug 限定で、配布検証の代替にしない。
 - 読み取り専用でマウントし、`codesign --verify --strict`、識別子、`LSUIElement`、最低 OS、Python/契約/固定プロファイル、配布ハンドラ、アイコン（`Assets.car` の Aqua/DarkAqua と `AppIcon.icns`）、`Applications` リンクを確認。必要なら staged app の対象ファイルとバイト比較し、最後に作業用マウントを取り出す。署名は**ad-hoc、未公証**。ユーザーは信頼できる配布元と SHA-256 を確認してから、macOS がブロックする場合のみシステム設定の「そのまま開く」を使う。Gatekeeper を無効化しない。
 - 版、commit SHA、SHA-256、試験機と条件、実測・未検証を記録。配布承認がない間はローカル確認用 DMG のみ。[公開チェックリスト](../release/checklist.md) の未実施項目を達成済みにしない。
 
@@ -46,11 +46,11 @@ apps/sumire-mac/Scripts/make-dmg.sh --version 0.1.0-alpha.11
 
 | 症状 | 確認 → 次の一手 |
 | --- | --- |
-| アプリが開かない / アイコンが表示されない | Apple Silicon・最低OS・ローカル照合・署名・初回許可を確認。アプリアイコンは AppIcon の asset、メニューバーは状態シンボルで別。アイコン検証は対応 macOS の外観と旧面の `.icns` を分ける。 |
+| アプリが開かない / アイコンが表示されない | Apple Silicon・最低OS・ローカル照合・署名・初回許可を確認。Dock に出ないのは仕様。メニューバーの sumire から操作し、メニューバーがいっぱいならコントロールセンターや外部の非表示ツールも確認する。アイコン検証はメニューバーの状態シンボル、AppIcon の明暗、旧面の `.icns` を分ける。 |
 | ログイン時に開かない | インストール済みの release 版か、設定上の `SMAppService` 状態と「ログイン項目と機能拡張」を確認。DMG 上や debug では変更不可。アプリのログイン起動と worker 自動起動は独立。 |
 | ポート競合 / 起動失敗 | listener と所有者を確認。別アプリやユーザーの既存 sumire を停止・採用しない。ポートの設定と起動時 override、worker の fault code、必要ならアプリ側の診断を見る。 |
 | `/health` は OK、生成しない | `/health` は listener のみ。認証付き `/v1/models`・メニューのロード中/失敗/待機表示を照合。別モデル指定、手動 unload、idle 解放後の初回待ちを区別。401 のときはキーをローテーションする前にクライアントのヘッダーを確認し、値をログに記録しない。 |
-| 初回が遅い / 長文で失敗 | モデル cold load、プリフィル、キュー待ち、キャッシュ miss、idle reload を別に計測。要求出力分も含む正確なトークン数、実効枠、prefill step、MTP、メモリと同時数を確認。上限の引き上げやタイムアウト延長で原因を隠さない。 |
+| 初回が遅い / 長文で失敗 | モデル cold load、プリフィル、キュー待ち、キャッシュ miss、idle reload を別に計測。要求出力分も含む正確なトークン数、実効枠、prefill step、MTP、メモリと同時数を確認。待機キューの期限（既定300秒）を生成の制限時間と取り違えない。明示した出力と残り枠の衝突、リクエスト省略時のクランプ、既存の保存値をまず切り分ける。 |
 | モデルが見つからない / ダウンロードが途中停止 | プロファイルの variant/revision/必要ファイル、読み取り権限、空き容量、選択フォルダの移動有無。既存ファイルを削除せず再設定/再試行。ネットワークと破損を切り分ける。 |
 | 容量を空けたい | idle 設定は重みのメモリ解放でありディスク削減ではない。Hot/SSD の無効化・SSD ファイルの残存・既存モデル folder の参照を区別。完全削除 helper は未実装。バックアップやファイル操作は所有範囲を確認し、元データや他製品キャッシュを一括削除しない。 |
 

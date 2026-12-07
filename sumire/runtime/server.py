@@ -128,6 +128,32 @@ class _ManagedStreamingResponse(StreamingResponse):
             await self.release()
 
 
+async def _wait_for_client_disconnect(request: Request) -> None:
+    # Own ASGI receive only after read_body and before the streaming response
+    # takes over. An awaited receive preserves the disconnect notification
+    # through middleware, unlike polling an already-cancelled receive scope.
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+
+
+async def _while_client_connected(request: Request, operation):
+    work = asyncio.ensure_future(operation)
+    watch = asyncio.create_task(_wait_for_client_disconnect(request))
+    try:
+        done, _ = await asyncio.wait((work, watch), return_when=asyncio.FIRST_COMPLETED)
+        if watch in done:
+            watch.result()
+            raise HTTPException(status_code=499, detail="Client disconnected")
+        return work.result()
+    finally:
+        # Also on ASGI task cancellation: stop the current anext before the
+        # handler calls aclose, and never leave a second ASGI receive pending.
+        for task in (work, watch):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(work, watch, return_exceptions=True)
+
+
 class APIKeyAuth:
     def __init__(self, key_path: Optional[str], key_digest: Optional[str] = None):
         self.digest: Optional[bytes] = None
@@ -468,7 +494,12 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
         limit_field = "max_output_tokens" if kind == "responses" else "max_tokens"
         if kind == "chat" and "max_completion_tokens" in body:
             limit_field = "max_completion_tokens"
-        max_tokens = body.get(limit_field, cfg.generation_max_tokens)
+        # An explicit null/boolean must regress to the baseline integer-required
+        # rule, so presence is tracked separately from the resolved value. The
+        # engine resolves an omitted limit as min(configured cap, remaining
+        # total frame) after tokenize.
+        has_explicit_limit = limit_field in body
+        max_tokens = body.get(limit_field)
         temperature = body.get("temperature", cfg.generation_temperature)
         top_p = body.get("top_p", cfg.generation_top_p)
         top_k = body.get("top_k", cfg.generation_top_k)
@@ -477,8 +508,15 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
         options = body.get("stream_options") or {}
         if type(stream) is not bool or not isinstance(options, dict):
             raise HTTPException(status_code=400, detail="Invalid streaming options")
-        if type(max_tokens) is not int or not 1 <= max_tokens <= cfg.generation_max_tokens:
-            raise HTTPException(status_code=400, detail="Invalid output token limit")
+        if has_explicit_limit:
+            if type(max_tokens) is not int or max_tokens < 1:
+                raise HTTPException(status_code=400, detail="Invalid output token limit")
+            if max_tokens > cfg.generation_max_tokens:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Output limit {max_tokens} exceeds the configured maximum "
+                           f"{cfg.generation_max_tokens}",
+                )
         if type(temperature) not in (float, int) or not 0 <= temperature <= 2:
             raise HTTPException(status_code=400, detail="Invalid temperature")
         if type(top_p) not in (float, int) or not 0 <= top_p <= 1:
@@ -522,7 +560,9 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                 if "error" in result:
                     raise HTTPException(status_code=503, detail="Engine not available")
                 if result.get("state") == "loading":
-                    reloaded = await asyncio.to_thread(manager.await_load, result["operation_id"])
+                    reloaded = await _while_client_connected(
+                        request, asyncio.to_thread(manager.await_load, result["operation_id"]),
+                    )
                     if not reloaded:
                         raise HTTPException(status_code=503, detail="Engine not available")
                     state = manager.get_status()
@@ -530,17 +570,20 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                         raise HTTPException(status_code=503, detail="Engine not available")
             events = manager.stream_text(variant, prompt, max_tokens, temperature, top_p=top_p, top_k=top_k,
                                          repetition_penalty=repetition_penalty)
-            start = await anext(events)
+            start = await _while_client_connected(request, anext(events))
             if not isinstance(start, TextStart):
                 raise RuntimeError("Missing engine start frame")
             wire = TextWire(kind, variant, start.input_tokens)
             if not stream:
                 pieces = []
-                async for event in events:
-                    if isinstance(event, TextEnd):
-                        return wire.json_result("".join(pieces), event)
-                    pieces.append(event)
-                raise RuntimeError("Missing engine terminal frame")
+                async def collect():
+                    async for event in events:
+                        if isinstance(event, TextEnd):
+                            return wire.json_result("".join(pieces), event)
+                        pieces.append(event)
+                    raise RuntimeError("Missing engine terminal frame")
+
+                return await _while_client_connected(request, collect())
 
             async def sse_body():
                 pieces = []

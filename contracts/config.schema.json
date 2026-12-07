@@ -11,9 +11,10 @@
       "required": ["max_tokens", "temperature", "top_p", "top_k", "repetition_penalty", "mtp_by_variant", "stop_sequences"],
       "properties": {
         "max_tokens": {
+          "description": "Default output budget used when a request omits max_tokens; implicit budgets clamp to the remaining total frame. Explicit request limits are validated against this value and the effective total frame (prompt plus output).",
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
+          "maximum": 1048575
         },
         "temperature": {
           "type": "number",
