@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var autoStart = true
     @State private var showDockIcon = false
     @State private var effectiveMTP: String?
+    @State private var modelLoadError: String?
     @State private var currentServerState: ServerProcess.State = .stopped
     @State private var feedback: String?
     @State private var failed = false
@@ -49,6 +50,7 @@ struct SettingsView: View {
             showDockIcon = MenubarMetricPrefs.showDockIcon
             currentServerState = services.server?.state ?? .stopped
             effectiveMTP = services.server?.effectiveMTP
+            modelLoadError = services.server?.modelLoadError
             selection = services.requestedSection ?? .general
         }
         .onChange(of: services.requestedSection) { _, section in
@@ -59,6 +61,7 @@ struct SettingsView: View {
             if note.object as? ServerProcess === services.server {
                 currentServerState = services.server?.state ?? .stopped
                 effectiveMTP = services.server?.effectiveMTP
+                modelLoadError = services.server?.modelLoadError
             }
         }
     }
@@ -165,7 +168,7 @@ struct SettingsView: View {
     private var diagnostics: some View {
         Section(String(localized: "settings.diagnostics.current", defaultValue: "Current State", bundle: AppLanguage.current.bundle)) {
             LabeledContent(String(localized: "settings.diagnostics.worker", defaultValue: "Worker", bundle: AppLanguage.current.bundle), value: serverLabel)
-            if let problem = services.server?.modelLoadError {
+            if let problem = modelLoadError {
                 Label(problem, systemImage: "exclamationmark.triangle")
             }
             Button(String(localized: "settings.diagnostics.open_fault_log", defaultValue: "Reveal Fault Log", bundle: AppLanguage.current.bundle)) {
@@ -198,7 +201,7 @@ struct SettingsView: View {
         case .starting: return String(localized: "settings.worker.starting", defaultValue: "Starting")
         case .running:
             let strings = AppLanguage.current.bundle
-            if services.server?.modelLoadError != nil {
+            if modelLoadError != nil {
                 return strings.localizedString(forKey: "setup.wizard.model_unavailable", value: "Model unavailable", table: nil)
             }
             if effectiveMTP == nil {
