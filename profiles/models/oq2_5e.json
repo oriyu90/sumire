@@ -1,22 +1,29 @@
 {
   "variant": "oq2_5e",
   "repo": "studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp",
-  "revision": "UNVERIFIED_REVISION_TO_BE_DETERMINED",
-  "status": "pending_verification",
-  "bytes": 0,
+  "revision": "ad9a49e4177b667cbfb6f5a7f6787d6b0943af71",
+  "status": "verified",
+  "bytes": 27826424787,
   "architecture": "qwen4_moe",
   "quantization": "oQ2.5e-mtp",
   "mtp": true,
   "context_limit": 32768,
   "required_files": [
-    "config.json",
-    "model.safetensors.index.json",
-    "encoding_qwen4.py",
-    "tokenization_qwen4.py",
-    "tiktoken.model",
-    "chat_template.jinja",
-    "tokenizer_config.json"
+    "config.json", "model.safetensors.index.json", "tokenizer_config.json", "tiktoken.model",
+    "model-00001-of-00006.safetensors", "model-00002-of-00006.safetensors", "model-00003-of-00006.safetensors",
+    "model-00004-of-00006.safetensors", "model-00005-of-00006.safetensors", "model-00006-of-00006.safetensors"
   ],
-  "hash_source": "local_import",
-  "notes": "Revision not yet verified. Import allowed but UI/API will show 'unverified'. SHA256 recorded from local import directory only (hash_source: local_import)."
+  "hash_source": "hf_hub",
+  "artifacts": {
+    "config.json": {"bytes": 225117, "sha256": "7cb1e15659bdaf56f124168669beb07633982311a46b453fbfe83fa458652e39"},
+    "model.safetensors.index.json": {"bytes": 351614, "sha256": "8769e1fdf1b34d531ba90c85d539ddb6234c00ae05c88ffb115617ae2895721d"},
+    "tokenizer_config.json": {"bytes": 7334, "sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15"},
+    "tiktoken.model": {"bytes": 4827458, "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"},
+    "model-00001-of-00006.safetensors": {"bytes": 5000135784, "sha256": "d749c002f404a445dbd02fcdd0de66b3511291c625665106d76769b2c1ed881a"},
+    "model-00002-of-00006.safetensors": {"bytes": 5000135846, "sha256": "9c2b2d23c48f885b2bb222a4fffdb5ccd239e52582b7fd2ec815a3d6c2d545ec"},
+    "model-00003-of-00006.safetensors": {"bytes": 5001137317, "sha256": "a0432d5b53ad1e60e3274b28ad6d7448574ae9a97c1c26031eb0979fb23a87e1"},
+    "model-00004-of-00006.safetensors": {"bytes": 5023574572, "sha256": "617077550d2579fbde39cd37b72729212048332f16a56f615b28ff6341c258e1"},
+    "model-00005-of-00006.safetensors": {"bytes": 5066742956, "sha256": "e33a1bd09eadfc952d5ec5c05e56412b7a81d45e8f0472e717351bc94a68c099"},
+    "model-00006-of-00006.safetensors": {"bytes": 2734698312, "sha256": "84e19235ad8e43a98f7f644f7e4d80cf9b99de6c80d94f718b41392829223ab6"}
+  }
 }

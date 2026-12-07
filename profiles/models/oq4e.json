@@ -9,21 +9,23 @@
   "mtp": true,
   "context_limit": 32768,
   "required_files": [
-    "config.json",
-    "model.safetensors.index.json",
-    "model-00001-of-00007.safetensors",
-    "model-00002-of-00007.safetensors",
-    "model-00003-of-00007.safetensors",
-    "model-00004-of-00007.safetensors",
-    "model-00005-of-00007.safetensors",
-    "model-00006-of-00007.safetensors",
-    "model-00007-of-00007.safetensors",
-    "encoding_qwen4.py",
-    "tokenization_qwen4.py",
-    "tiktoken.model",
-    "chat_template.jinja",
-    "tokenizer_config.json",
-    "tokenizer_config.json"
+    "config.json", "model.safetensors.index.json", "tokenizer_config.json", "tiktoken.model",
+    "model-00001-of-00007.safetensors", "model-00002-of-00007.safetensors", "model-00003-of-00007.safetensors",
+    "model-00004-of-00007.safetensors", "model-00005-of-00007.safetensors", "model-00006-of-00007.safetensors",
+    "model-00007-of-00007.safetensors"
   ],
-  "hash_source": "hf_hub"
+  "hash_source": "hf_hub",
+  "artifacts": {
+    "config.json": {"bytes": 220063, "sha256": "ceec6164f00a5817c3aa120c408bfbb42af26552eaeef853206939fb97d79766"},
+    "model.safetensors.index.json": {"bytes": 351614, "sha256": "5ace46422784a7c05e4b43015ebf009035139efcc2fdd12793c74dfff4ece333"},
+    "tokenizer_config.json": {"bytes": 7334, "sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15"},
+    "tiktoken.model": {"bytes": 4827458, "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"},
+    "model-00001-of-00007.safetensors": {"bytes": 5000135784, "sha256": "d749c002f404a445dbd02fcdd0de66b3511291c625665106d76769b2c1ed881a"},
+    "model-00002-of-00007.safetensors": {"bytes": 5000135846, "sha256": "9c2b2d23c48f885b2bb222a4fffdb5ccd239e52582b7fd2ec815a3d6c2d545ec"},
+    "model-00003-of-00007.safetensors": {"bytes": 5014005763, "sha256": "c4e51375b9d3be05af347e84a36f8f9dfb758910014b7df9626f20648c9d6582"},
+    "model-00004-of-00007.safetensors": {"bytes": 5101663561, "sha256": "ec21691b4a85df46212265b44ad5d59f25eedb4569ab1d34912dd0e7646db2da"},
+    "model-00005-of-00007.safetensors": {"bytes": 5133842457, "sha256": "2d40856000a3192c545b408e6a855487cf6fd90dcfd96bb37dbe03401249c5a4"},
+    "model-00006-of-00007.safetensors": {"bytes": 5133842480, "sha256": "4fe4f0b690c63572d698d52f2e377905e1edf99803b9675b0acfeca158dc207b"},
+    "model-00007-of-00007.safetensors": {"bytes": 4831851600, "sha256": "9c26b3349a2ecc81eb503197cf8b8181dc3dae72a54ab97b944c3f8150cf0544"}
+  }
 }

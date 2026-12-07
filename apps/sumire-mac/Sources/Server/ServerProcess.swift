@@ -132,7 +132,6 @@ final class ServerProcess: @unchecked Sendable {
     // Tunables
     private let healthCheckInterval: TimeInterval = 5
     private let maxHealthFailures = 3
-    private let auxiliaryHealthFreshness: TimeInterval = 15
     private let stopGraceSeconds: TimeInterval = 15
 
     // State
@@ -141,10 +140,8 @@ final class ServerProcess: @unchecked Sendable {
     private var healthTask: Task<Void, Never>?
     private var consecutiveFailures = 0
     private var restartBudget = RestartBudget()
-    private var lastAuxiliaryHealthyAt: Date?
     private var expectingExit = false
     private let logURL: URL
-    private var adoptedPID: Int32?
     private var ipcSocket: Int32 = -1
     private var workerEpoch: UUID?
     private var workerReady = false
@@ -183,20 +180,10 @@ final class ServerProcess: @unchecked Sendable {
         return process?.isRunning == true
     }
 
-    var pid: Int32? { process?.processIdentifier ?? adoptedPID }
+    var pid: Int32? { process?.processIdentifier }
     var serverLogURL: URL { logURL }
     var currentWorkerEpoch: UUID? { workerEpoch }
     var currentInstallationID: String { installationID }
-
-    /// Adopt a sumire worker that is already running on the configured port.
-    /// Returns false when the reported PID is missing or no longer alive.
-    @discardableResult
-    func adoptExternal(_ conflict: PortConflict) -> Bool {
-        guard let externalPID = conflict.pid, kill(externalPID, 0) == 0 else { return false }
-        adoptedPID = externalPID
-        update(.running(pid: externalPID))
-        return true
-    }
 
     // MARK: - Reconfigure (only while stopped)
 
@@ -217,7 +204,7 @@ final class ServerProcess: @unchecked Sendable {
     // MARK: - Start
 
     @discardableResult
-    func start(setupMTP: String? = nil) throws -> StartResult {
+    func start(setupVariant: String? = nil, setupMTP: String? = nil) throws -> StartResult {
         switch state {
         case .running, .starting, .unresponsive:
             return .alreadyRunning
@@ -249,7 +236,7 @@ final class ServerProcess: @unchecked Sendable {
         let apiKey = env["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
             ?? (try? APIKeyGenerator.load())
             ?? saved.apiKey
-        selectedVariant = saved.selectedVariant ?? LocalModelImport.variant
+        selectedVariant = setupVariant ?? saved.selectedVariant ?? LocalModelImport.variant
         requestedMTP = setupMTP ?? saved.mtpByVariant?[selectedVariant] ?? "off"
         try doStart(apiKey: apiKey)
         return .started
@@ -289,16 +276,12 @@ final class ServerProcess: @unchecked Sendable {
                 }
             }
             if proc.isRunning { kill(proc.processIdentifier, SIGKILL) }
-        } else if let externalPID = adoptedPID {
-            _ = await resolver.killExternal(externalPID, timeout: timeout)
         }
         closeIPC()
 
         if state != .stopped { update(.stopped) }
         expectingExit = false
         process = nil
-        adoptedPID = nil
-        lastAuxiliaryHealthyAt = nil
     }
 
     // MARK: - Force Restart
@@ -314,14 +297,10 @@ final class ServerProcess: @unchecked Sendable {
             while proc.isRunning && Date() < deadline {
                 try? await Task.sleep(for: .milliseconds(50))
             }
-        } else if let externalPID = adoptedPID {
-            _ = await resolver.killExternal(externalPID, timeout: 2)
         }
         process = nil
-        adoptedPID = nil
         restartBudget.reset()
         consecutiveFailures = 0
-        lastAuxiliaryHealthyAt = nil
         expectingExit = false
         update(.stopped)
         return try start()
@@ -340,30 +319,6 @@ final class ServerProcess: @unchecked Sendable {
         if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
     }
 
-    // MARK: - Auxiliary health (from IPC /stats)
-
-    @MainActor
-    func recordAuxiliaryHealthSuccess(at date: Date = Date()) {
-        let livePID: Int32?
-        if let process, process.isRunning {
-            livePID = process.processIdentifier
-        } else if let externalPID = adoptedPID, kill(externalPID, 0) == 0 {
-            livePID = externalPID
-        } else {
-            livePID = nil
-        }
-        guard let livePID else { return }
-        lastAuxiliaryHealthyAt = date
-        restartBudget.recordRestart(at: date)
-        consecutiveFailures = 0
-        switch state {
-        case .starting, .unresponsive:
-            update(.running(pid: livePID))
-        default:
-            break
-        }
-    }
-
     // MARK: - Internal — spawn
 
     private func doStart(apiKey: String?) throws {
@@ -372,7 +327,6 @@ final class ServerProcess: @unchecked Sendable {
         try ensureDir(logURL.deletingLastPathComponent())
         modelLoadError = nil
         consecutiveFailures = 0
-        lastAuxiliaryHealthyAt = nil
 
         // Create socketpair for IPC
         var sockets: [Int32] = [-1, -1]
@@ -569,7 +523,6 @@ final class ServerProcess: @unchecked Sendable {
     private func handleProcessExit(code: Int32, pid: Int32) {
         guard process?.processIdentifier == pid else { return }
         cancelHealthLoop()
-        lastAuxiliaryHealthyAt = nil
         let wasExpectingExit = expectingExit
         expectingExit = false
         process = nil
@@ -648,42 +601,22 @@ final class ServerProcess: @unchecked Sendable {
 
         _ = consumeStartupNotice()
 
-        let probedProcess = process
-        let probedAdoptedPID = adoptedPID
-        let activePID: Int32
-        if let probedProcess {
-            guard probedProcess.isRunning else { return }
-            activePID = probedProcess.processIdentifier
-        } else if let probedAdoptedPID {
-            guard kill(probedAdoptedPID, 0) == 0 else {
-                adoptedPID = nil
-                cancelHealthLoop()
-                update(.stopped)
-                return
-            }
-            activePID = probedAdoptedPID
-        } else {
-            return
-        }
-
+        guard let probedProcess = process, probedProcess.isRunning else { return }
+        let activePID = probedProcess.processIdentifier
         let httpHealthy = await resolver.probeHealth()
-
-        let probeOK = httpHealthy.ok && (probedAdoptedPID != nil || workerReady)
-        let now = Date()
+        guard process === probedProcess, probedProcess.isRunning else { return }
+        let probeOK = httpHealthy.ok && workerReady
 
         switch state {
         case .starting:
-            if probeOK || hasRecentAuxiliaryHealth(now: now) {
-                markHealthy(pid: activePID, at: now)
+            if probeOK {
+                markHealthy(pid: activePID)
             } else {
                 logHealthProbeFailure(httpHealthy, failures: consecutiveFailures)
             }
         case .running(let pid), .unresponsive(let pid):
             if probeOK {
-                markHealthy(pid: pid, at: now)
-            } else if hasRecentAuxiliaryHealth(now: now) {
-                logHealthProbeFailure(httpHealthy, failures: consecutiveFailures, suppressed: true)
-                markHealthy(pid: pid, at: now)
+                markHealthy(pid: pid)
             } else {
                 consecutiveFailures += 1
                 logHealthProbeFailure(httpHealthy, failures: consecutiveFailures)
@@ -697,7 +630,7 @@ final class ServerProcess: @unchecked Sendable {
     }
 
     @MainActor
-    private func markHealthy(pid: Int32, at date: Date) {
+    private func markHealthy(pid: Int32) {
         consecutiveFailures = 0
         switch state {
         case .starting, .unresponsive:
@@ -707,15 +640,10 @@ final class ServerProcess: @unchecked Sendable {
         }
     }
 
-    private func hasRecentAuxiliaryHealth(now: Date) -> Bool {
-        guard let lastAuxiliaryHealthyAt else { return false }
-        return now.timeIntervalSince(lastAuxiliaryHealthyAt) <= auxiliaryHealthFreshness
-    }
-
-    private func logHealthProbeFailure(_ result: HealthProbeResult, failures: Int, suppressed: Bool = false) {
+    private func logHealthProbeFailure(_ result: HealthProbeResult, failures: Int) {
         let status = result.statusCode.map(String.init) ?? "none"
         let error = result.errorDescription ?? "none"
-        NSLog("sumire: health probe failed url=\(result.url) latency_ms=\(result.latencyMs) status=\(status) error=\(error) failures=\(failures) suppressed=\(suppressed)")
+        NSLog("sumire: health probe failed url=\(result.url) latency_ms=\(result.latencyMs) status=\(status) error=\(error) failures=\(failures)")
     }
 
     // MARK: - Startup notice

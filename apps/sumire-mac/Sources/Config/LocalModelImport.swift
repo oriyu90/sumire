@@ -1,9 +1,14 @@
 import Foundation
 
-/// Alpha accepts an existing, local oQ4e checkpoint. Only the data files
-/// needed by the packaged text backend are copied; Python code is never imported.
 struct LocalModelImport {
-    struct Profile: Decodable {
+    struct Artifact: Decodable, Sendable {
+        let bytes: Int64
+        let sha256: String
+    }
+
+    struct Profile: Decodable, Sendable {
+        var repo: String? = nil
+        var artifacts: [String: Artifact]? = nil
         let variant: String
         let revision: String
         let status: String
@@ -11,6 +16,7 @@ struct LocalModelImport {
         let bytes: Int64
         let required_files: [String]
 
+        var downloadBytes: Int64 { artifacts?.values.reduce(0) { $0 + $1.bytes } ?? bytes }
         var shards: [String] { Set(required_files.filter { $0.hasSuffix(".safetensors") }).sorted() }
         var dataFiles: [String] {
             ["config.json", "model.safetensors.index.json", "tokenizer_config.json", "tiktoken.model"] + shards
@@ -22,8 +28,8 @@ struct LocalModelImport {
 
         var errorDescription: String? {
             switch self {
-            case .unavailableProfile: return String(localized: "import.profile.unavailable", defaultValue: "The oQ4e profile is unavailable.")
-            case .wrongCheckpoint: return String(localized: "import.checkpoint.mismatch", defaultValue: "This folder does not match the supported oQ4e checkpoint.")
+            case .unavailableProfile: return String(localized: "import.profile.unavailable", defaultValue: "The selected model profile is unavailable.")
+            case .wrongCheckpoint: return String(localized: "import.checkpoint.mismatch", defaultValue: "This folder does not match the selected model revision.")
             case .missingOrInvalidFile(let name): return String(localized: "import.file.invalid", defaultValue: "A required model file is missing or invalid: \(name)")
             case .alreadyInstalled: return String(localized: "import.already.installed", defaultValue: "A model is already installed at this location. The existing files were not changed.")
             }
@@ -31,16 +37,24 @@ struct LocalModelImport {
     }
 
     static let variant = "oq4e"
+    static let supportedVariants = [variant, "oq2_5e"]
 
-    static func bundledProfile() throws -> Profile {
-        guard let url = Bundle.main.resourceURL?.appendingPathComponent("profiles/models/oq4e.json") else {
+    static func modelName(_ variant: String) -> String {
+        variant == "oq2_5e" ? "oQ2.5e-mtp" : "oQ4e-mtp"
+    }
+
+    static func bundledProfile(variant: String = variant) throws -> Profile {
+        guard supportedVariants.contains(variant),
+              let url = Bundle.main.resourceURL?.appendingPathComponent("profiles/models/\(variant).json") else {
             throw Failure.unavailableProfile
         }
-        return try JSONDecoder().decode(Profile.self, from: Data(contentsOf: url))
+        let profile = try JSONDecoder().decode(Profile.self, from: Data(contentsOf: url))
+        guard profile.variant == variant else { throw Failure.unavailableProfile }
+        return profile
     }
 
     static func destination(profile: Profile, modelsRoot: URL) throws -> URL {
-        guard profile.variant == variant, profile.status == "verified",
+        guard supportedVariants.contains(profile.variant), profile.status == "verified",
               profile.revision.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil,
               !profile.shards.isEmpty,
               profile.shards.allSatisfy({ $0.range(of: "^model-[0-9]+-of-[0-9]+\\.safetensors$", options: .regularExpression) != nil }) else {
@@ -54,7 +68,9 @@ struct LocalModelImport {
         for name in profile.dataFiles {
             let file = source.appendingPathComponent(name)
             guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
-                  values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) > 0 else {
+                  values.isRegularFile == true, values.isSymbolicLink != true,
+                  let size = values.fileSize, size > 0,
+                  profile.artifacts?[name].map({ Int64(size) == $0.bytes }) ?? true else {
                 throw Failure.missingOrInvalidFile(name)
             }
         }
@@ -79,7 +95,9 @@ struct LocalModelImport {
         defer { try? fm.removeItem(at: temporary) }
         for name in profile.dataFiles {
             try Task.checkCancellation()
-            try fm.copyItem(at: source.appendingPathComponent(name), to: temporary.appendingPathComponent(name))
+            let file = temporary.appendingPathComponent(name)
+            try fm.copyItem(at: source.appendingPathComponent(name), to: file)
+            if let pin = profile.artifacts?[name] { try ModelDownload.verify(file, artifact: pin, name: name) }
         }
         try validate(temporary, profile: profile)
         try Task.checkCancellation()

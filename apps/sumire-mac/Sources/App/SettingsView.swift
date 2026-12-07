@@ -84,24 +84,22 @@ struct SettingsView: View {
 
     private var model: some View {
         Section(String(localized: "settings.model.variant", defaultValue: "Model Variant")) {
-            LabeledContent(String(localized: "settings.model.installed_variant", defaultValue: "Configured model"), value: "Qwen4-35B-A3B oQ4e-mtp")
+            LabeledContent(String(localized: "settings.model.installed_variant", defaultValue: "Configured model"), value: "Qwen4-35B-A3B \(LocalModelImport.modelName(services.config.selectedVariant))")
             LabeledContent(String(localized: "settings.storage.models", defaultValue: "Models"), value: SumirePaths.modelsDir.path)
             Button(String(localized: "settings.storage.open", defaultValue: "Open in Finder")) {
                 NSWorkspace.shared.open(SumirePaths.modelsDir)
             }
             .disabled(!FileManager.default.fileExists(atPath: SumirePaths.modelsDir.path))
-            Text(String(localized: "settings.model.alpha_local", defaultValue: "This alpha uses the local oQ4e model imported during setup. oQ2.5e is not yet qualified."))
-                .foregroundStyle(.secondary)
         }
     }
 
     private var generation: some View {
         Section(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)")) {
             Picker(String(localized: "settings.generation.mtp_next", defaultValue: "Mode on next worker start"), selection: Binding(
-                get: { services.config.mtpByVariant[LocalModelImport.variant] == "on" ? "on" : "off" },
+                get: { services.config.mtpByVariant[services.config.selectedVariant] == "on" ? "on" : "off" },
                 set: { mode in
                     var next = services.config
-                    next.mtpByVariant[LocalModelImport.variant] = mode
+                    next.mtpByVariant[next.selectedVariant] = mode
                     if save(next) {
                         feedback = String(localized: "settings.generation.mtp_saved", defaultValue: "MTP setting saved. Restart the worker to apply it.")
                     }
@@ -112,7 +110,7 @@ struct SettingsView: View {
             }
             LabeledContent(String(localized: "settings.generation.mtp_effective", defaultValue: "Active mode"),
                            value: effectiveMTP.map { $0.uppercased() } ?? "—")
-            Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended on M1 Max. ON is opt-in and requires the oQ4e checkpoint’s embedded draft head."))
+            Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended on M1 Max. ON is opt-in and uses the selected checkpoint’s embedded draft head."))
                 .foregroundStyle(.secondary)
         }
     }

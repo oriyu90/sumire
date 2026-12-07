@@ -38,8 +38,6 @@ final class MenubarController: NSObject {
 
     private var metricsStore = MenubarMetricsStore()
     private var metricItemsController: MenubarMetricItemsController!
-    private var statsPoller: MenubarStatsPoller?
-    private var statsPollerBaseURL: URL?
     private var visibilityWatcher: MenubarVisibilityWatcher?
     private var lastPresentedFailureMessage: String?
     private var lastPresentedPortConflictKey: String?
@@ -166,7 +164,6 @@ final class MenubarController: NSObject {
             )
         }
 
-        startStatsPoller()
         startVisibilityWatcher()
         applyMetricPreferences()
 
@@ -463,39 +460,6 @@ final class MenubarController: NSObject {
         }
     }
 
-    // MARK: - Stats Poller
-
-    private func liveBaseURL() -> URL? {
-        let host = MenubarController.displayHost(server: server, fallback: config.host)
-        let port = MenubarController.displayPort(server: server, fallback: config.port)
-        return AppConfig.httpURL(host: host, port: port)
-    }
-
-    private func startStatsPoller() {
-        guard let baseURL = liveBaseURL() else { return }
-        if let existing = statsPoller {
-            existing.stop()
-            NotificationCenter.default.removeObserver(self, name: MenubarStatsPoller.didUpdateNotification, object: existing)
-        }
-        let p = MenubarStatsPoller(baseURL: baseURL, apiKey: config.apiKey)
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(statsDidUpdate(_:)),
-            name: MenubarStatsPoller.didUpdateNotification,
-            object: p
-        )
-        p.setEnabledMetrics(MenubarMetricPrefs.enabledMetrics)
-        p.start()
-        self.statsPoller = p
-        self.statsPollerBaseURL = baseURL
-    }
-
-    private func refreshStatsPollerEndpoint() {
-        guard let want = liveBaseURL() else { return }
-        if statsPollerBaseURL == want { return }
-        startStatsPoller()
-    }
-
     private func startVisibilityWatcher() {
         let watcher = MenubarVisibilityWatcher(initial: statusItem) { [weak self] in
             self?.recreateStatusItem() ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -521,15 +485,10 @@ final class MenubarController: NSObject {
 
     @objc private func serverStateChanged(_ note: Notification) {
         refreshMenuState()
-        refreshStatsPollerEndpoint()
-
         guard let server else { return }
-        switch server.state {
-        case .stopped, .failed:
-            metricsStore.markServerStopped()
-        default:
-            break
-        }
+        let ready: Bool
+        if case .running = server.state { ready = true } else { ready = false }
+        metricsStore.applyTick(live: nil, average: nil, alltime: nil, serverRunning: ready)
         metricItemsController.sync()
 
         if case .failed(let message) = server.state,
@@ -551,23 +510,6 @@ final class MenubarController: NSObject {
         refreshMenuState()
     }
 
-    @objc private func statsDidUpdate(_ note: Notification) {
-        if let poller = note.object as? MenubarStatsPoller,
-           poller.lastTickWasSuccess,
-           let lastStatusSuccessAt = poller.lastStatusSuccessAt {
-            server?.recordAuxiliaryHealthSuccess(at: lastStatusSuccessAt)
-        }
-        let tickOK = statsPoller?.lastTickWasSuccess ?? false
-        metricsStore.applyTick(
-            live: tickOK ? MenubarMetricsStore.liveRates(from: statsPoller?.liveStats) : nil,
-            average: tickOK ? MenubarMetricsStore.averageRates(from: statsPoller?.sessionStats) : nil,
-            alltime: tickOK ? MenubarMetricsStore.averageRates(from: statsPoller?.alltimeStats) : nil,
-            serverRunning: serverIsRunning && tickOK
-        )
-        metricItemsController.sync()
-        refreshMenuState()
-    }
-
     @objc private func updateStateChanged(_ note: Notification) {
         refreshUpdateMenuItem()
     }
@@ -586,7 +528,6 @@ final class MenubarController: NSObject {
     }
 
     private func applyMetricPreferences() {
-        statsPoller?.setEnabledMetrics(MenubarMetricPrefs.enabledMetrics)
         metricItemsController.sync()
     }
 
@@ -625,7 +566,9 @@ final class MenubarController: NSObject {
     }
 
     @objc private func copyAPIURL() {
-        guard let url = config.baseURL else { return }
+        let active = server?.isRunning == true ? server : nil
+        let next = AppConfig.load()
+        guard let url = AppConfig.httpURL(host: active?.host ?? next.host, port: active?.port ?? next.port, path: "/v1") else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
     }
@@ -682,7 +625,6 @@ final class MenubarController: NSObject {
                      defaultValue: "unknown PID",
                      comment: "Substring used when PID couldn't be determined")
 
-        let canAct = conflict.isSumire && conflict.pid != nil
         alert.informativeText = conflict.isSumire
             ? String(localized: "menubar.alert.port_in_use.sumire",
                      defaultValue: "Another sumire server is already running on this port (\(pidStr)). Stop it before starting a new instance, or change the port in Settings.",
@@ -691,33 +633,11 @@ final class MenubarController: NSObject {
                      defaultValue: "Another process (\(pidStr)) is listening on port \(String(port)). Choose a different port in Settings or terminate that process.",
                      comment: "Port-conflict alert body when an unrelated process owns the port")
 
-        if canAct {
-            alert.addButton(withTitle: String(localized: "menubar.alert.take_over",
-                                               defaultValue: "Take Over",
-                                               comment: "Port-conflict alert button that adopts the already-running sumire server"))
-            alert.addButton(withTitle: String(localized: "menubar.alert.stop_it",
-                                               defaultValue: "Stop It",
-                                               comment: "Port-conflict alert button that terminates the conflicting sumire server"))
-            alert.addButton(withTitle: String(localized: "common.cancel", defaultValue: "Cancel"))
-        } else {
-            alert.addButton(withTitle: String(localized: "menubar.alert.ok", defaultValue: "OK"))
-        }
+        alert.addButton(withTitle: String(localized: "menubar.alert.open_settings", defaultValue: "Open Settings"))
+        alert.addButton(withTitle: String(localized: "menubar.alert.dismiss", defaultValue: "Dismiss"))
         alert.window.level = .floating
-
-        guard canAct else {
-            alert.runModal()
-            return
-        }
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            _ = server?.adoptExternal(conflict)
-        case .alertSecondButtonReturn:
-            guard let server else { break }
-            _ = server.adoptExternal(conflict)
-            Task { @MainActor in await server.stop() }
-        default:
-            lastPresentedPortConflictKey = nil
-        }
+        if alert.runModal() == .alertFirstButtonReturn { openAppView() }
+        lastPresentedPortConflictKey = nil
     }
 
     private func presentServerFailureAlert(message: String, logURL: URL) {

@@ -42,7 +42,7 @@ struct PortConflictResolver {
         // Use lsof to find the process listening on the port
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-        task.arguments = ["-ti", "-i", "tcp:\(port)"]
+        task.arguments = ["-t", "-a", "-iTCP:\(port)", "-sTCP:LISTEN"]
         let pipe = Pipe()
         task.standardOutput = pipe
         task.standardError = Pipe()
@@ -85,20 +85,6 @@ struct PortConflictResolver {
         }
     }
 
-    func killExternal(_ pid: Int32, timeout: TimeInterval) async -> Bool {
-        kill(pid, SIGTERM)
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if kill(pid, 0) != 0 { return true }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        if kill(pid, 0) == 0 {
-            kill(pid, SIGKILL)
-            try? await Task.sleep(for: .seconds(0.5))
-        }
-        return kill(pid, 0) != 0
-    }
-
     private func isSumireProcess(pid: Int32) -> Bool {
         // Check if the process is a sumire worker by looking at its command line
         let task = Process()
@@ -111,7 +97,7 @@ struct PortConflictResolver {
             task.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             if let cmd = String(data: data, encoding: .utf8) {
-                return cmd.contains("sumire.runtime.bootstrap") || cmd.contains("sumire")
+                return cmd.split(whereSeparator: \.isWhitespace).contains("sumire.runtime.bootstrap")
             }
         } catch { }
         return false

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in test: a real local oQ4e checkpoint over worker IPC and HTTP.
+"""Opt-in test: a real local Qwen4 checkpoint over worker IPC and HTTP.
 
 Run via ``python -m scripts.smoke_qwen4_worker /path/to/model-copy``.
 Use a disposable copy of the checkpoint, not the original.
@@ -20,10 +20,10 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 
-def run(checkpoint: Path, tmp: Path, resources: Path | None = None, full: bool = False, mtp: bool = False) -> None:
+def run(checkpoint: Path, tmp: Path, resources: Path | None = None, full: bool = False, mtp: bool = False, variant: str = "oq4e") -> None:
     repo = resources or Path(__file__).resolve().parents[1]
     executable = sys.executable
-    profile = json.loads((repo / "profiles/models/oq4e.json").read_text())
+    profile = json.loads((repo / "profiles" / "models" / f"{variant}.json").read_text())
     variant = profile["variant"]
     root = tmp / "sumire-dev"
     model = root / "Models" / variant / profile["revision"]
@@ -199,13 +199,14 @@ def run(checkpoint: Path, tmp: Path, resources: Path | None = None, full: bool =
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
+    parser.add_argument("--variant", default="oq4e", choices=("oq4e", "oq2_5e"))
     parser.add_argument("--bundle-resources", type=Path, help="Test the code and Python from a staged or mounted app")
     parser.add_argument("--full", action="store_true", help="Check all text APIs and live config apply")
     parser.add_argument("--mtp", action="store_true", help="Check draft invocation and OFF/ON output parity")
     args = parser.parse_args()
     resources = args.bundle_resources.resolve(strict=True) if args.bundle_resources else None
     with TemporaryDirectory(prefix="sumire-worker-smoke-") as tmp:
-        run(args.model.resolve(strict=True), Path(tmp), resources, args.full, args.mtp)
+        run(args.model.resolve(strict=True), Path(tmp), resources, args.full, args.mtp, args.variant)
 
 
 if __name__ == "__main__":
