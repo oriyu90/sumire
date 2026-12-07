@@ -61,7 +61,8 @@ else
     SWIFT_CONFIG="release"
 fi
 APP_VERSION="0.1.0"
-BUILD_NUMBER="10"
+BUILD_NUMBER="11"
+MINIMUM_MACOS="15.0"
 
 # --- Swift build ------------------------------------------------------------
 
@@ -123,7 +124,11 @@ cat >"$INFO_PLIST" <<PLIST
 	<key>CFBundleVersion</key>
 	<string>$BUILD_NUMBER</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>15.0</string>
+	<string>$MINIMUM_MACOS</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -152,6 +157,22 @@ cat >"$INFO_PLIST" <<PLIST
 </plist>
 PLIST
 ok "  + Contents/Info.plist ($BUNDLE_ID $APP_VERSION/$BUILD_NUMBER)"
+
+# --- App icon ----------------------------------------------------------------
+
+# macOS 26+ resolves the system light/dark appearance in Assets.car. The
+# generated .icns provides the default icon on legacy OS and icon surfaces.
+ICON_SOURCE="$PROJECT_DIR/Resources/AppIcon.icon"
+ICON_LOG="$BUILD_DIR/actool.log"
+log "Compiling the macOS app icon…"
+/usr/bin/xcrun actool "$ICON_SOURCE" --compile "$RESOURCES_DIR" \
+    --platform macosx --minimum-deployment-target "$MINIMUM_MACOS" \
+    --app-icon AppIcon --output-partial-info-plist "$WORK_DIR/icon-info.plist" \
+    --output-format human-readable-text --errors --warnings >"$ICON_LOG" 2>&1 \
+    || die "Icon compilation failed. Select Xcode 26 or later with DEVELOPER_DIR. See $ICON_LOG."
+[ -s "$RESOURCES_DIR/Assets.car" ] && [ -s "$RESOURCES_DIR/AppIcon.icns" ] \
+    || die "actool did not produce the app icon assets. See $ICON_LOG."
+ok "  + light/dark app icon and legacy fallback"
 
 # --- Entitlements -----------------------------------------------------------
 

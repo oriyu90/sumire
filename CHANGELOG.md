@@ -2,6 +2,10 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.11 (unpublished)
+
+- Use the supplied violet pixel art as the app icon. The default background is pale blue; the macOS dark rendition uses black. Older icon surfaces retain a static pale-blue fallback. The menu bar status symbol is unchanged.
+
 ## v0.1.0-alpha.10 (unpublished)
 
 - Rebuilt the macOS interface using [BAMA mac-design](docs/DESIGN.md): the setup assistant shows every step alongside the current page, Settings organizes existing controls by topic, and the status menu groups service, connection, and monitoring commands.

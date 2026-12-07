@@ -2,7 +2,7 @@
 
 ## sumire distribution
 
-On macOS arm64 with `uv` and Xcode installed, create a new runtime export, then stage the app from that export. No oMLX installation or model download is needed for the build.
+On macOS arm64 with `uv` and **Xcode 26 or later** installed, create a new runtime export, then stage the app from that export. Select full Xcode with `DEVELOPER_DIR` if `xcode-select` points to the standalone Command Line Tools. Full Xcode is needed to compile the Icon Composer source into light/dark icon assets and a static icon for earlier versions of macOS. No oMLX installation or model download is needed for the build.
 
 ```bash
 bash packaging/build-runtime.sh "$PWD/packaging/_export"
