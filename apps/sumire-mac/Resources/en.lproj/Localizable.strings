@@ -193,3 +193,35 @@
 "setup.tuning.hint.hot_entries" = "Limits how many entries the cache keeps.";
 "setup.tuning.hint.ssd_size" = "Disk space reserved for the cache.";
 "setup.tuning.context_memory_saving" = "Choose 64K if you want to limit very long requests to keep their memory use down.";
+
+/* alpha.12 menu bar and guided settings */
+"menubar.action.setup" = "Continue Setup…";
+"menubar.action.restart" = "Restart Server";
+"menubar.action.retry" = "Retry Starting Server";
+"menubar.action.connect" = "Connect Another App…";
+"menubar.action.diagnostics" = "Status and Troubleshooting…";
+"menubar.action.recovery" = "Show Problem and Next Steps…";
+"menubar.status.setup" = "Setup is not complete";
+"menubar.status.testing" = "Testing model settings…";
+"menubar.status.attention" = "Local server needs attention";
+"menubar.status.recovering" = "Recovering after a worker exit…";
+"menubar.status.ready" = "Ready to connect";
+"settings.basics.title" = "Get Started";
+"settings.basics.server" = "Local server";
+"settings.basics.menu_guide" = "Click the sumire icon at the top of your screen to start or stop the server. Closing Settings leaves sumire running in the menu bar.";
+"settings.language.guide" = "Menu bar labels change immediately. If a window still shows the old language, close and reopen it.";
+"settings.output.title" = "Answer Length";
+"settings.output.apply" = "Applies the next time the server starts. To apply now, choose Restart Server in the menu bar.";
+"settings.output.invalid" = "Enter a whole number within the range above.";
+"settings.output.recommended" = "Use 128K Default";
+"settings.output.save" = "Save Output Limit";
+"settings.context.range" = "Enter 2,048 to 1,048,576 tokens.";
+"setup.tuning.output_guide" = "This is a maximum, not a target. Fewer tokens may fit after the input; long answers take more time.";
+"setup.tuning.prefill_context_guide" = "The input and answer share this space. With no output limit in the request, sumire uses the remaining space up to the configured default.";
+"settings.connection.guide" = "In your other app, choose an OpenAI-compatible provider and enter the API URL, model ID and API key below. Start the sumire server from the menu bar before connecting.";
+"settings.connection.model_id" = "Model ID";
+"settings.diagnostics.restart_budget" = "The server stopped retrying after repeated worker exits.";
+"settings.diagnostics.timeout" = "The local server is not responding.";
+"settings.diagnostics.port_hint" = "Another service is using this port. Choose a free port in Connection, then retry from the menu bar.";
+"settings.diagnostics.model_hint" = "Check the model folder in Model settings, then restart the server from the menu bar.";
+"settings.diagnostics.retry_hint" = "Retry or restart from the menu bar. If the problem returns, reveal the fault log below.";

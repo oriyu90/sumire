@@ -1,40 +1,26 @@
-// SignalHandlers — install POSIX signal handlers for clean shutdown.
-
-import Foundation
 import Darwin
+import Dispatch
 
+/// Leave POSIX signal context before invoking AppKit or touching the worker.
+@MainActor
 final class SignalHandlers {
     static let shared = SignalHandlers()
-
-    private var handlersInstalled = false
-    private var reapHandler: (() -> Void)?
+    private var sources: [any DispatchSourceSignal] = []
 
     private init() {}
 
-    func install(reapHandler: @escaping () -> Void) {
-        guard !handlersInstalled else { return }
-        self.reapHandler = reapHandler
-
-        // SIGTERM, SIGINT: graceful shutdown
-        signal(SIGTERM) { _ in
-            SignalHandlers.shared.handleShutdownSignal()
+    func install(onShutdown: @escaping @MainActor () -> Void) {
+        guard sources.isEmpty else { return }
+        sources = [SIGTERM, SIGINT].map { number in
+            // An ignored disposition would survive exec and prevent the
+            // Python child from receiving the supervisor's graceful SIGTERM.
+            signal(number) { _ in }
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler {
+                MainActor.assumeIsolated { onShutdown() }
+            }
+            source.resume()
+            return source
         }
-        signal(SIGINT) { _ in
-            SignalHandlers.shared.handleShutdownSignal()
-        }
-
-        // SIGHUP: could trigger config reload (not implemented)
-        signal(SIGHUP) { _ in
-            NSLog("sumire: received SIGHUP (config reload not implemented)")
-        }
-
-        handlersInstalled = true
-    }
-
-    private func handleShutdownSignal() {
-        NSLog("sumire: received shutdown signal, reaping child...")
-        reapHandler?()
-        // Exit after reaping; the main run loop will terminate
-        exit(0)
     }
 }

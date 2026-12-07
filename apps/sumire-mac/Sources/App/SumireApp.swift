@@ -42,10 +42,6 @@ struct SumireApp: App {
         .handlesExternalEvents(matching: ["main"])
         .defaultSize(width: 880, height: 620)
         .windowResizability(.contentMinSize)
-        // Replace the system "Quit sumire" command (Cmd-Q from the in-app menu).
-        // Cmd-Q hides every visible window AND drops the Dock icon — same path
-        // as Dock → Quit (`applicationShouldTerminate`). The menubar status
-        // item's "Quit sumire" remains the only in-app path to fully terminate.
         .commands {
             SidebarCommands()
             CommandGroup(replacing: .appSettings) {
@@ -53,14 +49,6 @@ struct SumireApp: App {
                     appDelegate.presentAppView()
                 }
                 .keyboardShortcut(",", modifiers: .command)
-            }
-            CommandGroup(replacing: .appTermination) {
-                Button(String(localized: "app.command.close_window",
-                              defaultValue: "Close Window",
-                              comment: "App menu command that hides all windows and drops the Dock icon")) {
-                    appDelegate.hideWindowsAndDropDockIcon()
-                }
-                .keyboardShortcut("q", modifiers: .command)
             }
         }
     }

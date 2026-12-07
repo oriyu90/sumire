@@ -8,6 +8,7 @@ import SwiftUI
 final class AppServices {
     var config = AppConfig.load()
     var setupComplete = false
+    var bootstrapFailure: String?
     var changingModel = false
     var showModelSetup: (() -> Void)?
     var server: ServerProcess?
@@ -16,7 +17,6 @@ final class AppServices {
     var askAI = AskAIService()
 
     var requestedSection: SettingsSection? = nil
-    var modelDetailID: String? = nil
 
     var relaunchApp: (() -> Void)?
 

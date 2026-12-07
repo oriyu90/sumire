@@ -37,7 +37,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
     /// The destinations inside this group.
     var sections: [SettingsSection] {
         switch self {
-        case .basics: return [.general, .startup, .appearance]
+        case .basics: return [.general, .startup]
         case .model: return [.model, .storage, .generation]
         case .service: return [.connection, .diagnostics]
         }
@@ -62,15 +62,11 @@ extension SettingsSection {
         switch self {
         case .general:
             return String(localized: "settings.subtitle.general",
-                          defaultValue: "App language and default behavior.",
+                          defaultValue: "Get started and choose a display language.",
                           bundle: AppLanguage.current.bundle)
         case .startup:
             return String(localized: "settings.subtitle.startup",
                           defaultValue: "How sumire starts and stops.",
-                          bundle: AppLanguage.current.bundle)
-        case .appearance:
-            return String(localized: "settings.subtitle.appearance",
-                          defaultValue: "Where sumire shows while running.",
                           bundle: AppLanguage.current.bundle)
         case .model:
             return String(localized: "settings.subtitle.model",

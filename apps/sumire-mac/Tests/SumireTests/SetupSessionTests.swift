@@ -112,9 +112,10 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertFalse(session.canAdvance)
         session.next()
         XCTAssertEqual(session.step, .context)
-        // …and totals without room for the prompt.
-        session.tuning.context.max_total_tokens = session.tuning.generation.max_tokens
-        XCTAssertFalse(session.canAdvance)
+        // A smaller valid window can coexist with the 128K default output cap.
+        session.tuning.generation.max_tokens = SetupTuning.Generation.recommendedOutput
+        session.useContextPreset(SetupTuning.Context.memorySaving)
+        XCTAssertTrue(session.canAdvance)
         // An empty or unparseable draft blocks even when the stored value is valid.
         session.useContextPreset(SetupTuning.Context.recommended)
         XCTAssertTrue(session.canAdvance)
@@ -435,11 +436,23 @@ final class SetupSessionTests: XCTestCase {
         tuning.cache.ngram_in_ram = true
         XCTAssertFalse(tuning.sanitizedForHardware(threshold - 1).cache.ngram_in_ram)
         XCTAssertTrue(tuning.sanitizedForHardware(threshold).cache.ngram_in_ram)
-        tuning.generation.max_tokens = tuning.context.max_total_tokens
+        tuning.context.max_total_tokens = SetupTuning.Context.memorySaving
+        XCTAssertEqual(tuning.generation.max_tokens, 131_072)
+        XCTAssertTrue(tuning.isValid)
+        tuning.generation.max_tokens = SetupTuning.Generation.outputRange.upperBound + 1
         XCTAssertFalse(tuning.isValid)
         tuning.generation.max_tokens = 4096
         tuning.generation.temperature = .nan
         XCTAssertFalse(tuning.isValid)
+    }
+
+    func testSaved4096OutputIsNotMigratedButFreshDefaultIs128K() throws {
+        var older = SetupTuning()
+        older.generation.max_tokens = 4096
+        let restored = try JSONDecoder().decode(SetupTuning.self, from: older.encoded())
+        XCTAssertEqual(restored.generation.max_tokens, 4096)
+        XCTAssertEqual(SetupTuning().generation.max_tokens, 131_072)
+        XCTAssertTrue(restored.isValid)
     }
 
     private actor AttemptCounter {

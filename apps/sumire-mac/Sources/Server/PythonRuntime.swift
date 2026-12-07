@@ -1,25 +1,6 @@
-// PythonRuntime — locate the Python interpreter the parent will spawn.
-//
-// Resolution order (first match wins):
-//   1. SUMIRE_PYTHON_OVERRIDE env var — dev escape hatch.
-//   2. Bundle.main/Contents/Resources/Python/cpython-3.11/bin/python3.11 — production.
-//      Layout matches the oMLX donor app, which build.sh copies verbatim.
-//   3. Legacy bundle layouts under Contents/Python or Contents/Frameworks.
-//
-// In the bundled case the spawn environment also sets:
-//   PYTHONHOME = Contents/Resources/Python/cpython-3.11
-//     so the relocated interpreter finds its stdlib without grepping the
-//     host system's /usr/lib.
-//   PYTHONPATH = Contents/Resources : framework-mlx-base/site-packages
-//     : __venvstacks__/site-customize
-//     so `python -I -B -m sumire.runtime.bootstrap` resolves both the sumire package
-//     (shipped as a pure source tree in Resources/sumire/) and the framework
-//     layer's wheels (mlx, transformers, fastapi, …).
-//   PYTHONDONTWRITEBYTECODE = 1
-//     so the read-only app bundle doesn't try to scribble .pyc files into
-//     itself at first import.
-//   SUMIRE_SUPERVISED = menubar
-//     so the worker knows the parent app can respawn it.
+// Resolve the packaged CPython and MLX layers (or an explicit debug override).
+// Worker startup uses `python -B -m sumire.runtime.bootstrap`; isolated mode
+// would ignore the curated PYTHONPATH needed to resolve the app and MLX.
 
 import Foundation
 
@@ -34,8 +15,13 @@ struct PythonRuntime {
     /// True when the bundled runtime was found; false if we fell back.
     let isBundled: Bool
 
-    enum ResolutionError: Error, CustomStringConvertible {
+    enum ResolutionError: Error, CustomStringConvertible, LocalizedError {
         case notFound(triedPaths: [String])
+
+        var errorDescription: String? {
+            tuningCopy(AppLanguage.current.bundle, "settings.diagnostics.runtime_missing",
+                       "The bundled Python runtime is missing. Try a fresh copy of the app.")
+        }
 
         var description: String {
             switch self {
@@ -46,10 +32,11 @@ struct PythonRuntime {
     }
 
     static func resolve() throws -> PythonRuntime {
-        let env = ProcessInfo.processInfo.environment
         var tried: [String] = []
 
-        // 1. Explicit override
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        // 1. Explicit debug override
         if let override = env["SUMIRE_PYTHON_OVERRIDE"], !override.isEmpty {
             let url = URL(fileURLWithPath: override)
             tried.append(override)
@@ -64,7 +51,9 @@ struct PythonRuntime {
             }
         }
 
-        // 2. Bundled runtime (from oMLX donor via build.sh)
+        #endif
+
+        // 2. Bundled runtime from the sumire-owned export
         let bundleRoot = Bundle.main.bundleURL
         let resources = bundleRoot.appendingPathComponent("Contents/Resources")
         let pythonRoots = [

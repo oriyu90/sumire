@@ -240,11 +240,11 @@ struct GenerationTuningPage: View {
                                        chooseKey: "setup.tuning.hint.repetition",
                                        chooseFallback: "Above 1 discourages repetition. 0 and 1 leave it unchanged."))
                 TuningIntegerField(title: tuningCopy(strings, "setup.tuning.output", "Output token limit"),
-                                   range: 1...32768, value: $session.tuning.generation.max_tokens,
+                                   range: SetupTuning.Generation.outputRange, value: $session.tuning.generation.max_tokens,
                                    caption: tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
-                                       range: 1...32768, suggestion: defaults.max_tokens,
-                                       chooseKey: "setup.tuning.hint.output",
-                                       chooseFallback: "Raise it when answers get cut off mid-sentence."))
+                                       range: SetupTuning.Generation.outputRange, suggestion: defaults.max_tokens,
+                                       chooseKey: "setup.tuning.output_guide",
+                                       chooseFallback: "This is a maximum, not a target. Fewer tokens may fit after the input; long answers take more time."))
                 Text(tuningCopy(strings, "setup.tuning.sampling_detail",
                     "Temperature 0 selects the most likely token. Top P 0 or 1, Top K 0, and repetition penalty 0 or 1 disable the respective filter. API requests can override sampling within these ranges."))
                     .font(.callout).foregroundStyle(.secondary)
@@ -283,8 +283,8 @@ struct MemoryTuningPage: View {
     }
 }
 
-/// Context page: prefill chunk and the total-context slot, with the 256K and
-/// model-maximum presets. The field keeps its draft in the session so an
+/// Context page: prefill chunk and presets for the total-context limit.
+/// The field keeps its draft in the session so an
 /// unparseable or empty entry blocks the page instead of passing silently.
 struct ContextTuningPage: View {
     @Bindable var session: SetupSession
@@ -301,10 +301,6 @@ struct ContextTuningPage: View {
         if !session.contextDraftValid || !contextRange.contains(context.max_total_tokens) {
             list.append(tuningCopy(session.strings, "setup.tuning.context_range", "Enter a total context within the allowed range."))
         }
-        if contextRange.contains(context.max_total_tokens), context.max_total_tokens <= session.tuning.generation.max_tokens {
-            list.append(tuningCopy(session.strings, "setup.tuning.context_output",
-                "The output token limit must be smaller than the total context."))
-        }
         if !(128...4096).contains(context.prefill_step_size) {
             list.append(tuningCopy(session.strings, "setup.tuning.range_invalid", "Enter values within the indicated ranges."))
         }
@@ -314,8 +310,8 @@ struct ContextTuningPage: View {
     var body: some View {
         let strings = session.strings
         return TuningPage(session: session,
-                   detailKey: "setup.tuning.prefill_detail",
-                   detailFallback: "Smaller chunks reduce peak memory. Total context includes the prompt and requested output and must exceed the output limit.",
+                   detailKey: "setup.tuning.prefill_context_guide",
+                   detailFallback: "The input and answer share this space. With no output limit in the request, sumire uses the remaining space up to the configured default.",
                    problems: problems) {
             VStack(alignment: .leading, spacing: 12) {
                 TuningIntegerField(title: tuningCopy(strings, "setup.tuning.chunk", "Prefill chunk (tokens)"),
@@ -342,12 +338,7 @@ struct ContextTuningPage: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button("64K (65,536)") { session.useContextPreset(SetupTuning.Context.memorySaving) }
-                    Button("256K (262,144)") { session.useContextPreset(SetupTuning.Context.recommended) }
-                    Button("1M (1,048,576)") { session.useContextPreset(SetupTuning.Context.modelMaximum) }
-                }
-                // Memory-saving example beyond the 256K/1M presets.
+                ContextPresetButtons(apply: session.useContextPreset)
                 Text(tuningCopy(strings, "setup.tuning.context_memory_saving",
                     "Choose 64K if you want to limit very long requests to keep their memory use down."))
                     .font(.callout).foregroundStyle(.secondary)
@@ -355,6 +346,28 @@ struct ContextTuningPage: View {
                     "Total context covers the prompt and the generated output together. Larger contexts and more concurrent requests use more memory and can be slower."))
                     .font(.callout).foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+/// Shared presets for setup and the Settings window. Long labels adapt
+/// to the available width and retain the exact count for VoiceOver.
+struct ContextPresetButtons: View {
+    let apply: (Int) -> Void
+
+    private var buttons: some View {
+        Group {
+            Button("64K (65,536)") { apply(SetupTuning.Context.memorySaving) }
+            Button("128K (131,072)") { apply(SetupTuning.Context.medium) }
+            Button("256K (262,144)") { apply(SetupTuning.Context.recommended) }
+            Button("1M (1,048,576)") { apply(SetupTuning.Context.modelMaximum) }
+        }
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { buttons }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 6) { buttons }
         }
     }
 }

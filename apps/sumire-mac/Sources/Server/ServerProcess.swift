@@ -9,7 +9,7 @@
 //                       └─process exit during startup → auto-restart
 //
 //   stop()  : * → stopping → SIGTERM → wait ≤15s → SIGKILL → stopped
-//   forceRestart() : * → SIGKILL → start()
+//   restart() : stop/reap the original child, then start if not superseded
 //   crashes : auto-restart with 5/15/60s backoff, 3/10min, 6/24h budget
 //
 // Spawn invocation:
@@ -60,7 +60,7 @@ struct RestartBudget: Codable, Sendable {
 
     func nextBackoff(attempt: Int) -> TimeInterval {
         let backoffs: [TimeInterval] = [5, 15, 60]
-        let idx = min(attempt - 1, backoffs.count - 1)
+        let idx = max(0, min(attempt - 1, backoffs.count - 1))
         return backoffs[idx]
     }
 
@@ -106,12 +106,16 @@ final class ServerProcess: @unchecked Sendable {
         case spawnFailed(String)
         case invalidPort
         case ipcSetupFailed(String)
+        case restartSuperseded
+        case previousWorkerStillRunning
 
         var description: String {
             switch self {
             case .spawnFailed(let m): return "Spawn failed: \(m)"
             case .invalidPort: return String(localized: "settings.connection.invalid_port", defaultValue: "Enter a port from 1024 to 65535.", bundle: AppLanguage.current.bundle)
             case .ipcSetupFailed(let m): return "IPC setup failed: \(m)"
+            case .restartSuperseded: return "Restart cancelled by a newer stop request."
+            case .previousWorkerStillRunning: return "The previous worker has not exited. A second worker was not started."
             }
         }
         var errorDescription: String? { description }
@@ -133,6 +137,7 @@ final class ServerProcess: @unchecked Sendable {
     private let healthCheckInterval: TimeInterval = 5
     private let maxHealthFailures = 3
     private let stopGraceSeconds: TimeInterval = 15
+    private let startupHandshakeTimeout: Duration = .seconds(45)
 
     // State
     private(set) var state: State = .stopped
@@ -140,7 +145,12 @@ final class ServerProcess: @unchecked Sendable {
     private var healthTask: Task<Void, Never>?
     private var consecutiveFailures = 0
     private var restartBudget = RestartBudget()
-    private var expectingExit = false
+    private var restartTask: Task<Void, Never>?
+    private var stopTask: Task<Void, Never>?
+    private var stopRevision = 0
+    private var startupDeadline: ContinuousClock.Instant?
+    private(set) var shuttingDown = false
+    var isRecovering: Bool { restartTask != nil }
     private let logURL: URL
     private var ipcSocket: Int32 = -1
     private var workerEpoch: UUID?
@@ -216,7 +226,8 @@ final class ServerProcess: @unchecked Sendable {
                setupModelsRoot: URL? = nil, setupAPIKey: String? = nil, setupPort: Int? = nil,
                setupBind: String? = nil, setupTuning: SetupTuning? = nil,
                setupIdleMinutes: Int? = nil) throws -> StartResult {
-        if process?.isRunning == true || (setupTransition && setupVariant == nil) { return .alreadyRunning }
+        guard !shuttingDown else { throw StartError.restartSuperseded }
+        if stopTask != nil || process?.isRunning == true || (setupTransition && setupVariant == nil) { return .alreadyRunning }
         switch state {
         case .running, .starting, .stopping, .unresponsive:
             return .alreadyRunning
@@ -229,10 +240,26 @@ final class ServerProcess: @unchecked Sendable {
             throw StartError.spawnFailed("Restart budget exhausted (3/10min, 6/24h). Manual retry required.")
         }
 
+        do {
+            return try startStoppedWorker(setupVariant: setupVariant, setupMTP: setupMTP, setupModelsRoot: setupModelsRoot,
+                                          setupAPIKey: setupAPIKey, setupPort: setupPort, setupBind: setupBind,
+                                          setupTuning: setupTuning, setupIdleMinutes: setupIdleMinutes)
+        } catch {
+            update(.failed(message: error.localizedDescription))
+            throw error
+        }
+    }
+
+    private func startStoppedWorker(setupVariant: String?, setupMTP: String?, setupModelsRoot: URL?,
+                                    setupAPIKey: String?, setupPort: Int?, setupBind: String?,
+                                    setupTuning: SetupTuning?, setupIdleMinutes: Int?) throws -> StartResult {
         let saved = try AppConfig.readSettings(basePath: basePath.path)
         let env = ProcessInfo.processInfo.environment
         let nextHost = savedBindAddress(saved, setupBind: setupBind)
         let nextPort = env["SUMIRE_PORT"].flatMap(Int.init) ?? setupPort ?? saved.port ?? port
+        guard ["127.0.0.1", "0.0.0.0"].contains(nextHost) else {
+            throw StartError.spawnFailed("The API host must be 127.0.0.1 (this Mac) or 0.0.0.0 (LAN).")
+        }
         guard (1024...65535).contains(nextPort) else {
             update(.failed(message: StartError.invalidPort.description))
             throw StartError.invalidPort
@@ -269,77 +296,80 @@ final class ServerProcess: @unchecked Sendable {
 
     // MARK: - Stop
 
-    func stop(timeout: TimeInterval? = nil) async {
-        guard isRunning || state == .starting else { return }
-
-        update(.stopping)
-        expectingExit = true
-        cancelHealthLoop()
-
-        let timeout = timeout ?? stopGraceSeconds
-        if let proc = process, proc.isRunning {
-            let deadline = ContinuousClock.now + .seconds(max(0, timeout))
-            if workerReady && ipcSocket >= 0 {
-                sendIPCMessage([
-                    "protocol_version": 1, "kind": "request", "id": UUID().uuidString,
-                    "method": "worker.shutdown", "params": ["mode": "drain"],
-                ])
-                let grace = min(deadline, ContinuousClock.now + .seconds(5))
-                while proc.isRunning && ContinuousClock.now < grace && !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(100))
-                }
-            }
-            if proc.isRunning {
-                kill(proc.processIdentifier, SIGTERM)
-                while proc.isRunning && ContinuousClock.now < deadline && !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(100))
-                }
-            }
-            if proc.isRunning {
-                kill(proc.processIdentifier, SIGKILL)
-                proc.waitUntilExit()
-            }
-        }
-        closeIPC()
-
-        if state != .stopped { update(.stopped) }
-        expectingExit = false
-        process = nil
+    @MainActor
+    func beginShutdown() {
+        shuttingDown = true
+        restartTask?.cancel()
+        restartTask = nil
     }
 
-    // MARK: - Force Restart
+    @MainActor
+    func stop(timeout: TimeInterval? = nil) async {
+        stopRevision += 1
+        await stopWorker(timeout: timeout ?? stopGraceSeconds)
+    }
+
+    @MainActor
+    private func stopWorker(timeout: TimeInterval) async {
+        restartTask?.cancel()
+        restartTask = nil
+        if let existing = stopTask { await existing.value; return }
+        cancelHealthLoop()
+        let proc = process
+        let task = Task { @MainActor in
+            if let proc, proc.isRunning {
+                let deadline = ContinuousClock.now + .seconds(max(0, timeout))
+                if timeout > 0, workerReady && ipcSocket >= 0 {
+                    sendIPCMessage([
+                        "protocol_version": 1, "kind": "request", "id": UUID().uuidString,
+                        "method": "worker.shutdown", "params": ["mode": "drain"],
+                    ])
+                    await Self.waitForExit(proc, until: min(deadline, ContinuousClock.now + .seconds(5)))
+                }
+                if timeout > 0, proc.isRunning {
+                    kill(proc.processIdentifier, SIGTERM)
+                    await Self.waitForExit(proc, until: deadline)
+                }
+                if proc.isRunning {
+                    kill(proc.processIdentifier, SIGKILL)
+                    await Self.waitForExit(proc, until: ContinuousClock.now + .seconds(2))
+                }
+            }
+            stopTask = nil
+            if let proc, proc.isRunning {
+                // Keep the handle; starting a replacement now could double memory usage.
+                update(.unresponsive(pid: proc.processIdentifier))
+            } else {
+                process = nil
+                closeIPC()
+                update(.stopped)
+            }
+        }
+        stopTask = task
+        update(.stopping)
+        await task.value
+    }
+
+    private static func waitForExit(_ proc: Process, until deadline: ContinuousClock.Instant) async {
+        while proc.isRunning && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
 
     @discardableResult
-    func forceRestart() async throws -> StartResult {
-        expectingExit = true
-        cancelHealthLoop()
-        closeIPC()
-        if let proc = process, proc.isRunning {
-            kill(proc.processIdentifier, SIGKILL)
-            let deadline = Date().addingTimeInterval(2)
-            while proc.isRunning && Date() < deadline {
-                try? await Task.sleep(for: .milliseconds(50))
-            }
+    @MainActor
+    func restart(force: Bool = false) async throws -> StartResult {
+        guard !shuttingDown, !setupTransition, stopTask == nil else { throw StartError.restartSuperseded }
+        stopRevision += 1
+        let revision = stopRevision
+        await stopWorker(timeout: force ? 0 : stopGraceSeconds)
+        guard revision == stopRevision, !shuttingDown, !setupTransition else { throw StartError.restartSuperseded }
+        guard process == nil else { throw StartError.previousWorkerStillRunning }
+        if force {
+            restartBudget.reset()
+            saveRestartBudget()
         }
-        process = nil
-        restartBudget.reset()
-        consecutiveFailures = 0
-        expectingExit = false
-        update(.stopped)
         return try start()
-    }
-
-    // MARK: - Synchronous reap (for signal handlers)
-
-    func reapSync(timeout: TimeInterval = 8) {
-        guard let proc = process, proc.isRunning else { return }
-        let pid = proc.processIdentifier
-        kill(pid, SIGTERM)
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, kill(pid, 0) == 0 {
-            usleep(100_000)
-        }
-        if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
     }
 
     // MARK: - Internal — spawn
@@ -359,11 +389,16 @@ final class ServerProcess: @unchecked Sendable {
         ipcSocket = sockets[0]  // Parent end
         let workerSocket = sockets[1]  // Worker end
         var noSignal: Int32 = 1
-        _ = setsockopt(ipcSocket, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
-
-        // Make parent socket non-blocking
         let flags = fcntl(ipcSocket, F_GETFL, 0)
-        fcntl(ipcSocket, F_SETFL, flags | O_NONBLOCK)
+        guard flags >= 0,
+              setsockopt(ipcSocket, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size)) == 0,
+              fcntl(ipcSocket, F_SETFD, FD_CLOEXEC) == 0,
+              fcntl(ipcSocket, F_SETFL, flags | O_NONBLOCK) == 0 else {
+            let reason = String(cString: strerror(errno))
+            close(workerSocket)
+            closeIPC()
+            throw StartError.ipcSetupFailed(reason)
+        }
 
         let proc = Process()
         proc.executableURL = runtime.executable
@@ -379,7 +414,6 @@ final class ServerProcess: @unchecked Sendable {
             rootPath: SumirePaths.applicationSupportRoot.path,
             cwd: SumirePaths.runtimeDir.path
         )
-        environment["SUMIRE_STARTUP_NOTICE_PATH"] = SumirePaths.startupNoticeURL.path
         environment["SUMIRE_HOST"] = bindAddress
         environment["SUMIRE_PORT"] = String(port)
         environment["SUMIRE_MODELS_DIR"] = modelsRoot.path
@@ -395,12 +429,11 @@ final class ServerProcess: @unchecked Sendable {
         proc.standardError = FileHandle.nullDevice
         proc.terminationHandler = { [weak self] term in
             DispatchQueue.main.async {
-                self?.handleProcessExit(code: term.terminationStatus, pid: term.processIdentifier)
+                self?.handleProcessExit(term)
             }
         }
 
         workerEpoch = UUID()
-        update(.starting)
         do {
             try proc.run()
             close(workerSocket)
@@ -412,15 +445,19 @@ final class ServerProcess: @unchecked Sendable {
             throw StartError.spawnFailed(error.localizedDescription)
         }
         process = proc
+        startupDeadline = ContinuousClock.now + startupHandshakeTimeout
+        update(.starting)
         startHealthCheckLoop()
         startIPCReader()
     }
 
     private func makeArguments() -> [String] {
+        #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let dev = env["SUMIRE_DEV_WORKER_SCRIPT"], !dev.isEmpty {
             return [dev, "--host", bindAddress, "--port", String(port)]
         }
+        #endif
         // No -I: isolated mode ignores PYTHONPATH, and the bundled runtime
         // needs it for the package root and the framework layer. The child
         // environment is already an explicit allowlist (WorkerEnvironment).
@@ -568,6 +605,8 @@ final class ServerProcess: @unchecked Sendable {
     }
 
     private func closeIPC() {
+        workerEpoch = nil
+        modelLoadError = nil
         modelIsIdleUnloaded = false
         effectiveMTP = nil
         workerReady = false
@@ -575,6 +614,8 @@ final class ServerProcess: @unchecked Sendable {
         statusRequestID = nil
         sampledDraftCalls = nil
         if ipcSocket >= 0 {
+            // Wake the reader holding the duplicate and notify the child of EOF.
+            _ = shutdown(ipcSocket, SHUT_RDWR)
             close(ipcSocket)
             ipcSocket = -1
         }
@@ -582,15 +623,14 @@ final class ServerProcess: @unchecked Sendable {
 
     // MARK: - Process exit handling
 
-    private func handleProcessExit(code: Int32, pid: Int32) {
-        guard process?.processIdentifier == pid else { return }
+    private func handleProcessExit(_ term: Process) {
+        guard process === term, stopTask == nil else { return }
+        let code = term.terminationStatus
         cancelHealthLoop()
-        let wasExpectingExit = expectingExit
-        expectingExit = false
         process = nil
         closeIPC()
 
-        if wasExpectingExit {
+        if shuttingDown {
             update(.stopped)
             return
         }
@@ -599,6 +639,17 @@ final class ServerProcess: @unchecked Sendable {
         // Setup has not persisted its model, port, or temporary key yet.
         if verifyingSetup {
             update(.failed(message: "Setup worker exited (\(code))."))
+            return
+        }
+        // EX_CONFIG is a deterministic bootstrap failure (configuration or
+        // binding), not a crash. Leave the diagnosis visible without retries.
+        if term.terminationReason == .exit, code == 78 {
+            let occupied = resolver.isPortInUseSync() || (bindAddress == "0.0.0.0" && PortConflictResolver.wildcardPortInUse(port))
+            let strings = AppLanguage.current.bundle
+            let problem = occupied
+                ? tuningCopy(strings, "settings.diagnostics.worker_bind", "The port is in use. Choose another port in Connection.")
+                : tuningCopy(strings, "settings.diagnostics.worker_config", "The worker could not start. Check its connection and generation settings, then retry.")
+            update(.failed(message: problem))
             return
         }
         switch state {
@@ -622,21 +673,24 @@ final class ServerProcess: @unchecked Sendable {
         let backoff = restartBudget.nextBackoff(attempt: attempt)
 
         NSLog("sumire: auto-restart \(attempt)/\(restartBudget.shortTermMax) in \(Int(backoff))s — \(reason)")
-        update(.starting)
-
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(backoff))
-            guard let self, !self.setupTransition, self.process == nil,
+        restartTask?.cancel()
+        restartTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(backoff)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.restartTask = nil
+            guard !self.shuttingDown, !self.setupTransition, self.process == nil,
                   case .starting = self.state else { return }
             self.update(.stopped)
             do {
-                try self.start()
                 self.restartBudget.recordRestart()
                 self.saveRestartBudget()
+                _ = try self.start()
             } catch {
-                self.update(.failed(message: "Auto-restart failed: \(error)"))
+                self.update(.failed(message: "Auto-restart failed: \(error.localizedDescription)"))
             }
         }
+        update(.starting)
+        NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
     }
 
     // MARK: - Health check loop
@@ -666,12 +720,10 @@ final class ServerProcess: @unchecked Sendable {
             return
         }
 
-        _ = consumeStartupNotice()
-
         guard let probedProcess = process, probedProcess.isRunning else { return }
         let activePID = probedProcess.processIdentifier
         let httpHealthy = await resolver.probeHealth()
-        guard process === probedProcess, probedProcess.isRunning else { return }
+        guard !Task.isCancelled, process === probedProcess, probedProcess.isRunning else { return }
         let probeOK = httpHealthy.ok && workerReady
 
         switch state {
@@ -679,7 +731,12 @@ final class ServerProcess: @unchecked Sendable {
             if probeOK {
                 markHealthy(pid: activePID)
             } else {
+                consecutiveFailures += 1
                 logHealthProbeFailure(httpHealthy, failures: consecutiveFailures)
+                if let deadline = startupDeadline, ContinuousClock.now >= deadline {
+                    NSLog("sumire: worker did not complete its IPC/HTTP startup handshake; recovering")
+                    kill(activePID, SIGKILL)
+                }
             }
         case .running(let pid), .unresponsive(let pid):
             if probeOK {
@@ -698,6 +755,7 @@ final class ServerProcess: @unchecked Sendable {
 
     @MainActor
     private func markHealthy(pid: Int32) {
+        startupDeadline = nil
         consecutiveFailures = 0
         switch state {
         case .starting, .unresponsive:
@@ -711,25 +769,6 @@ final class ServerProcess: @unchecked Sendable {
         let status = result.statusCode.map(String.init) ?? "none"
         let error = result.errorDescription ?? "none"
         NSLog("sumire: health probe failed url=\(result.url) latency_ms=\(result.latencyMs) status=\(status) error=\(error) failures=\(failures)")
-    }
-
-    // MARK: - Startup notice
-
-    func prepareStartupNotice() -> URL {
-        SumirePaths.startupNoticeURL
-    }
-
-    @MainActor
-    func consumeStartupNotice() -> String? {
-        let url = SumirePaths.startupNoticeURL
-        guard let message = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        try? FileManager.default.removeItem(at: url)
-        if let saved = try? AppConfig.readSettings(basePath: basePath.path) {
-            bindAddress = savedBindAddress(saved)
-        }
-        resolver = PortConflictResolver(host: host, port: port)
-        NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
-        return message
     }
 
     // MARK: - Restart budget persistence

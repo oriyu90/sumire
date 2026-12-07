@@ -1,5 +1,4 @@
-// AppDelegate — application lifecycle, menubar, server bootstrap, signal handlers.
-// The main Settings window is a SwiftUI `Window` scene declared in SumireApp.swift.
+// AppDelegate — accessory app lifecycle, native status item, worker and setup.
 
 import AppKit
 import SwiftUI
@@ -13,57 +12,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var welcomeController: WelcomeWindowController?
     private var welcomeCloseObserver: NSObjectProtocol?
-
-    /// Set true by `requestQuit()` to permit real termination.
-    /// The menubar's "Quit sumire" item flips this flag before terminating.
-    private var explicitQuitRequested: Bool = false
-
-    /// Set true by `hideWindowsAndDropDockIcon()` so willCloseNotification
-    /// knows this close was app-initiated (Cmd-Q / Dock Quit) and should
-    /// drop the Dock icon. When false, close came from red traffic-light button.
-    private var dropDockIconOnNextClose: Bool = false
-
-    /// "Show Dock Icon" preference. While true, every `.accessory` drop is
-    /// suppressed so the Dock icon stays up with no window open.
-    private var dockIconAlwaysVisible: Bool {
-        MenubarMetricPrefs.showDockIcon
-    }
-
-    private var lastAppliedDockIconPref: Bool?
+    private var terminationInProgress = false
+    private var terminationReady = false
 
     func requestQuit() {
-        explicitQuitRequested = true
-        NSApp.terminate(nil)
-    }
-
-    /// Cmd-Q / Dock → Quit path: hide every titled window AND set
-    /// `.accessory` so the Dock icon vanishes. Server + menubar stay alive.
-    func hideWindowsAndDropDockIcon() {
-        dropDockIconOnNextClose = true
-        var hidAny = false
-        for win in NSApp.windows where win.styleMask.contains(.titled) && win.isVisible {
-            if welcomeController?.cancelIfOwning(win) == true { continue }
-            win.close()
-            if win.isVisible { win.orderOut(nil) }
-            hidAny = hidAny || !win.isVisible
+        guard !terminationInProgress else { return }
+        terminationInProgress = true
+        server?.beginShutdown()
+        controlServer?.stop()
+        Task { @MainActor in
+            await welcomeController?.prepareForTermination()
+            await server?.stop(timeout: 6)
+            terminationReady = true
+            NSApp.terminate(nil)
         }
-        let stillVisible = NSApp.windows.contains { $0.styleMask.contains(.titled) && $0.isVisible }
-        if !stillVisible, !dockIconAlwaysVisible {
-            NSApp.setActivationPolicy(.accessory)
-        }
-        dropDockIconOnNextClose = false
-        _ = hidAny
     }
 
     /// Bring the main Settings window forward. If SwiftUI hasn't materialised
     /// the NSWindow yet, send the `sumireapp://main` URL back to this bundle.
     func presentAppView() {
+        guard !terminationInProgress else { return }
         guard services.setupComplete else { showPendingSetup(); return }
-        if NSApp.activationPolicy() != .regular {
-            NSApp.setActivationPolicy(.regular)
-        }
         NSApp.activate(ignoringOtherApps: true)
         if let main = mainAppViewWindow() {
+            if main.isMiniaturized { main.deminiaturize(nil) }
             main.makeKeyAndOrderFront(nil)
             return
         }
@@ -89,22 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    nonisolated func applicationWillFinishLaunching(_ notification: Notification) {
-        // Regular policy until status item registers; flip to Accessory after.
-        DispatchQueue.main.async {
-            NSApp.setActivationPolicy(.regular)
-        }
-    }
-
     func applicationDidFinishLaunching(_ notification: Notification) {
-        installWindowObservers()
-        lastAppliedDockIconPref = dockIconAlwaysVisible
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(defaultsDidChange(_:)),
-            name: UserDefaults.didChangeNotification,
-            object: UserDefaults.standard
-        )
+        NSApp.setActivationPolicy(.accessory)
+        SignalHandlers.shared.install { [weak self] in self?.requestQuit() }
         services.relaunchApp = { [weak self] in self?.relaunch() }
         services.showModelSetup = { [weak self] in self?.showModelSetup() }
         services.updates.setTerminateForUpdate { [weak self] in
@@ -120,10 +79,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = AppConfig.load()
         services.updateConfig(config)
 
-        if AppConfig.hasExistingConfig && AppLanguage.stored != nil {
-            services.setupComplete = true
-            bootstrapServer(config: config)
-            scheduleAccessoryPolicyFlip()
+        services.setupComplete = AppConfig.hasExistingConfig && AppLanguage.stored != nil
+        menubar = makeMenubar()
+        if services.setupComplete {
+            bootstrapServer(config: config, shouldStart: config.autoStartOnLaunch)
         } else {
             NSApp.activate(ignoringOtherApps: true)
             presentWelcome()
@@ -145,148 +104,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
-    private func makeMenubar(
-        server: ServerProcess?,
-        config: AppConfig,
-        lastError: Error? = nil
-    ) -> MenubarController {
+    private func makeMenubar() -> MenubarController {
         MenubarController(
-            server: server,
-            config: config,
-            updates: services.updates,
-            lastError: lastError,
-            client: services.client,
-            openModelSettings: { [weak self] id in
+            services: services,
+            openSetup: { [weak self] in self?.showPendingSetup() },
+            openSettings: { [weak self] section in
                 guard let self else { return }
-                self.services.modelDetailID = id
-                self.services.requestedSection = .model
+                self.services.requestedSection = section
                 self.presentAppView()
             },
-            openAppView: { [weak self] in self?.presentAppView() },
-            openAppearanceSettings: { [weak self] in
-                guard let self else { return }
-                self.services.requestedSection = .appearance
-                self.presentAppView()
+            retryBootstrap: { [weak self] in
+                guard let self, !self.terminationInProgress, self.services.setupComplete, self.server == nil else { return }
+                self.bootstrapServer(config: self.services.config, shouldStart: true)
             },
-            openDiagnosticsSettings: { [weak self] in
-                guard let self else { return }
-                self.services.requestedSection = .diagnostics
-            },
-            requestQuit: { [weak self] in self?.requestQuit() }
+            quit: { [weak self] in self?.requestQuit() }
         )
     }
 
-    @objc nonisolated private func defaultsDidChange(_ note: Notification) {
-        Task { @MainActor in
-            self.applyDockIconPreference()
-        }
+    private func bindServer(_ server: ServerProcess) {
+        self.server = server
+        services.bind(server: server)
+        services.bootstrapFailure = nil
+        menubar?.refresh()
     }
 
-    private func applyDockIconPreference() {
-        let pref = dockIconAlwaysVisible
-        guard pref != lastAppliedDockIconPref else { return }
-        lastAppliedDockIconPref = pref
-
-        if pref {
-            if NSApp.activationPolicy() != .regular {
-                NSApp.setActivationPolicy(.regular)
-            }
-            return
-        }
-        let anyVisible = NSApp.windows.contains { $0.isVisible && isAppOwnedWindow($0) }
-        if !anyVisible, NSApp.activationPolicy() != .accessory {
-            NSApp.setActivationPolicy(.accessory)
-        }
-    }
-
-    private func bootstrapServer(config: AppConfig) {
+    private func bootstrapServer(config: AppConfig, shouldStart: Bool) {
         do {
-            let runtime = try PythonRuntime.resolve()
             let server = ServerProcess(
-                runtime: runtime,
+                runtime: try PythonRuntime.resolve(),
                 bindAddress: config.bindAddress,
                 port: config.port,
                 basePath: URL(fileURLWithPath: config.basePath, isDirectory: true)
             )
-            self.server = server
-            self.menubar = makeMenubar(server: server, config: config)
-            services.bind(server: server)
-
-            SignalHandlers.shared.install { [weak server] in
-                server?.reapSync()
-            }
-
-            if config.autoStartOnLaunch {
-                switch try server.start() {
-                case .started, .alreadyRunning:
-                    break
-                case .portConflict:
-                    break
-                }
-            }
+            bindServer(server)
+            if shouldStart { _ = try server.start() }
         } catch {
-            self.menubar = makeMenubar(server: nil, config: config, lastError: error)
+            if server == nil { services.bootstrapFailure = error.localizedDescription }
+            menubar?.refresh()
             NSLog("sumire: server bootstrap failed — \(error)")
         }
-    }
-
-    private func scheduleAccessoryPolicyFlip() {
-        DispatchQueue.main.async { [weak self] in
-            guard self?.dockIconAlwaysVisible != true else { return }
-            NSApp.setActivationPolicy(.accessory)
-            NSApp.activate(ignoringOtherApps: true)
-        }
-    }
-
-    // MARK: - Dock-icon toggle via NSWindow observers
-
-    private func installWindowObservers() {
-        let center = NotificationCenter.default
-        center.addObserver(self,
-                           selector: #selector(windowDidBecomeMainNotification(_:)),
-                           name: NSWindow.didBecomeMainNotification,
-                           object: nil)
-        center.addObserver(self,
-                           selector: #selector(windowWillCloseNotification(_:)),
-                           name: NSWindow.willCloseNotification,
-                           object: nil)
-    }
-
-    @objc private func windowDidBecomeMainNotification(_ notif: Notification) {
-        guard let win = notif.object as? NSWindow, isAppOwnedWindow(win) else { return }
-        if NSApp.activationPolicy() != .regular {
-            NSApp.setActivationPolicy(.regular)
-        }
-    }
-
-    @objc private func windowWillCloseNotification(_ notif: Notification) {
-        guard let win = notif.object as? NSWindow, isAppOwnedWindow(win) else { return }
-        let shouldDropDockIcon = dropDockIconOnNextClose
-        DispatchQueue.main.async {
-            let stillVisible = NSApp.windows.contains { other in
-                other !== win && other.isVisible && self.isAppOwnedWindow(other)
-            }
-            if !stillVisible, shouldDropDockIcon, !self.dockIconAlwaysVisible {
-                NSApp.setActivationPolicy(.accessory)
-            }
-        }
-    }
-
-    private func isAppOwnedWindow(_ win: NSWindow) -> Bool {
-        guard win.styleMask.contains(.titled) else { return false }
-        guard !win.isExcludedFromWindowsMenu else { return false }
-        return true
     }
 
     // MARK: - Welcome wizard
 
     func showPendingSetup() {
-        guard !services.setupComplete else { return }
-        welcomeController?.bringToFront()
+        guard !terminationInProgress, !services.setupComplete else { return }
+        if let welcomeController {
+            welcomeController.bringToFront()
+        } else {
+            presentWelcome()
+        }
     }
 
     private func showModelSetup() {
-        guard services.setupComplete else { return }
+        guard !terminationInProgress, services.setupComplete else { return }
         if let welcomeController { welcomeController.bringToFront(); return }
         services.changingModel = true
         presentWelcome(reconfiguring: true)
@@ -299,18 +170,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 self.services.setupComplete = true
                 guard let finishedServer else {
-                    self.bootstrapServer(config: config)
+                    self.bootstrapServer(config: config, shouldStart: config.autoStartOnLaunch)
                     return
                 }
-                if self.server === finishedServer { return }
-                self.server = finishedServer
-                SignalHandlers.shared.install { [weak finishedServer] in
-                    finishedServer?.reapSync()
-                }
-                self.menubar = self.makeMenubar(
-                    server: finishedServer,
-                    config: self.services.config
-                )
+                self.bindServer(finishedServer)
             }
         )
         self.welcomeController = controller
@@ -334,54 +197,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             welcomeCloseObserver = nil
         }
         welcomeController = nil
-        if services.changingModel {
-            services.changingModel = false
-            return
-        }
-
-        guard server != nil else {
-            explicitQuitRequested = true
-            NSApp.terminate(nil)
-            return
-        }
-
-        scheduleAccessoryPolicyFlip()
+        services.changingModel = false
+        menubar?.refresh()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         NotificationCenter.default.removeObserver(self)
         controlServer?.stop()
         controlServer = nil
-        server?.reapSync(timeout: 8)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false  // Menubar app — never quit on window close
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !flag else { return true }
+        presentAppView()
+        return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if explicitQuitRequested { return .terminateNow }
-        if Self.isSystemQuitEvent(NSAppleEventManager.shared().currentAppleEvent) {
-            return .terminateNow
-        }
-        hideWindowsAndDropDockIcon()
+        if terminationReady { return .terminateNow }
+        // AppKit runs a nested modal loop for .terminateLater. A Swift task
+        // queued onto the main executor here can starve in that loop, e.g.
+        // when quitting from a main-queue callback. Return before draining.
+        requestQuit()
         return .terminateCancel
-    }
-
-    nonisolated static func isSystemQuitEvent(_ event: NSAppleEventDescriptor?) -> Bool {
-        guard let event,
-              event.eventClass == AEEventClass(kCoreEventClass),
-              event.eventID == AEEventID(kAEQuitApplication)
-        else { return false }
-        let keyword = AEKeyword(kAEQuitReason)
-        guard let reason = event.attributeDescriptor(forKeyword: keyword)
-            ?? event.paramDescriptor(forKeyword: keyword)
-        else { return false }
-        let systemReasons = [
-            OSType(kAEQuitAll), OSType(kAEShutDown),
-            OSType(kAERestart), OSType(kAEReallyLogOut),
-        ]
-        return systemReasons.contains(reason.typeCodeValue)
     }
 
     func relaunch() {
@@ -411,7 +251,7 @@ protocol AppControlHandling: Sendable {
 
 extension AppDelegate: AppControlHandling {
     func handleAppControl(_ command: AppControlServer.Command) async -> AppControlServer.Response {
-        guard let server else {
+        guard !terminationInProgress, let server else {
             return AppControlServer.Response(
                 status: "unavailable",
                 state: .stopped,
@@ -463,9 +303,8 @@ extension AppDelegate: AppControlHandling {
             )
 
         case .restart:
-            await server.stop()
             do {
-                switch try server.start() {
+                switch try await server.restart() {
                 case .started:
                     return AppControlServer.Response(status: "starting", state: server.state, server: server, message: nil)
                 case .alreadyRunning:

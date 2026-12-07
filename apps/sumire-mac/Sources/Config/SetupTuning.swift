@@ -5,7 +5,10 @@ import Foundation
 /// again by the worker before it can open its inference listener.
 struct SetupTuning: Codable, Equatable, Sendable {
     struct Generation: Codable, Equatable, Sendable {
-        var max_tokens = 4096
+        static let recommendedOutput = 131_072
+        static let outputRange = 1...(Context.modelMaximum - 1)
+
+        var max_tokens = Self.recommendedOutput
         var temperature = 0.7
         var top_p = 0.95
         var top_k = 50
@@ -15,6 +18,7 @@ struct SetupTuning: Codable, Equatable, Sendable {
     struct Context: Codable, Equatable, Sendable {
         static let minimum = 2_048
         static let memorySaving = 65_536
+        static let medium = 131_072
         static let recommended = 262_144
         // Both pinned Qwen4-35B-A3B checkpoints declare this text window.
         static let modelMaximum = 1_048_576
@@ -80,13 +84,12 @@ struct SetupTuning: Codable, Equatable, Sendable {
     }
 
     var isValid: Bool {
-        (1...32768).contains(generation.max_tokens)
+        Generation.outputRange.contains(generation.max_tokens)
             && (0...2).contains(generation.temperature)
             && (0...1).contains(generation.top_p)
             && (0...100).contains(generation.top_k)
             && (0...2).contains(generation.repetition_penalty)
             && context.isValid
-            && context.max_total_tokens > generation.max_tokens
             && cache.isValid
             && (1...4).contains(admission.max_active_requests)
             && (0...64).contains(admission.max_waiting_requests)

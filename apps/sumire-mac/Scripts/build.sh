@@ -61,7 +61,7 @@ else
     SWIFT_CONFIG="release"
 fi
 APP_VERSION="0.1.0"
-BUILD_NUMBER="11"
+BUILD_NUMBER="12"
 MINIMUM_MACOS="15.0"
 
 # --- Swift build ------------------------------------------------------------
@@ -139,7 +139,7 @@ cat >"$INFO_PLIST" <<PLIST
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 oriyu90. All rights reserved.</string>
 	<key>NSSupportsAutomaticTermination</key>
-	<true/>
+	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
 	<key>CFBundleURLTypes</key>

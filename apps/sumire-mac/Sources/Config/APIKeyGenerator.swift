@@ -22,6 +22,15 @@ struct APIKeyGenerator {
         catch KeychainError.itemNotFound { return try generateAndStore() }
     }
 
+    static func effectiveKey(fallback: String?) throws -> String {
+        if let value = ProcessInfo.processInfo.environment["SUMIRE_API_KEY"], !value.isEmpty { return value }
+        do { return try load() }
+        catch KeychainError.itemNotFound {
+            if let fallback, !fallback.isEmpty { return fallback }
+            throw KeychainError.itemNotFound
+        }
+    }
+
     /// Load the API key from Keychain.
     static func load() throws -> String {
         var query: [String: Any] = [

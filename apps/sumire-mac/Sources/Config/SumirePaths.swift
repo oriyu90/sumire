@@ -112,9 +112,6 @@ enum SumirePaths {
     // MARK: - Key files
 
     static var serverLogURL: URL { logsDir.appendingPathComponent("server.log") }
-    static var startupNoticeURL: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("sumire-startup-\(UUID().uuidString).txt")
-    }
     static var eventStoreDir: URL { stateDir.appendingPathComponent("Events", isDirectory: true) }
     static var diagnosticSessionDir: URL { diagnosticsCacheDir.appendingPathComponent("Sessions", isDirectory: true) }
     static var ownershipManifestURL: URL { ownershipDir.appendingPathComponent("manifest.json") }

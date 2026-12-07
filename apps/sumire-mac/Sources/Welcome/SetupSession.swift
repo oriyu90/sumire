@@ -41,7 +41,7 @@ final class SetupSession {
     var canProbeMTP: Bool { mtp != "on" || tuning.generation.max_tokens >= Self.minimumMTPProbeTokens }
     var validSampling: Bool {
         let generation = tuning.generation
-        return (1...32768).contains(generation.max_tokens)
+        return SetupTuning.Generation.outputRange.contains(generation.max_tokens)
             && (0...2).contains(generation.temperature)
             && (0...1).contains(generation.top_p)
             && (0...100).contains(generation.top_k)
@@ -50,7 +50,7 @@ final class SetupSession {
     var validGeneration: Bool { validSampling && canProbeMTP }
     var validMemory: Bool { tuning.cache.isValid }
     var validContext: Bool {
-        tuning.context.isValid && tuning.context.max_total_tokens > tuning.generation.max_tokens
+        tuning.context.isValid
     }
     var contextDraftValid: Bool { parsedContextInput != nil }
     var validQueue: Bool {

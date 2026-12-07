@@ -10,11 +10,11 @@ struct SettingsView: View {
     @State private var autoStart = true
     @State private var loginState = LoginLaunch.Status.off
     @State private var idleMinutesText = "0"
-    @State private var showDockIcon = false
     @State private var effectiveMTP: String?
     @State private var modelIsIdleUnloaded = false
     @State private var cacheDraft = SetupTuning.Cache()
     @State private var contextText = ""
+    @State private var outputLimitText = ""
     @State private var modelLoadError: String?
     @State private var currentServerState: ServerProcess.State = .stopped
     @State private var feedback: String?
@@ -46,24 +46,28 @@ struct SettingsView: View {
                 SettingsPaneHeader(title: currentSection.title, subtitle: currentSection.subtitle)
                 Form {
                     switch currentSection {
-                    case .general: languageOptions; loginSection; workerSection
+                    case .general: quickStart; languageOptions
                     case .startup: loginSection; workerSection
-                    case .appearance: appearance
                     case .model: model
                     case .storage: storage
-                    case .generation: generation; contextSettings; cacheSettings
+                    case .generation: outputSettings; contextSettings; generation; cacheSettings
                     case .connection: connection
                     case .diagnostics: diagnostics
                     case .maintenance: maintenance
                     }
-                    if let feedback {
-                        Label(feedback, systemImage: failed ? "exclamationmark.triangle" : "checkmark.circle")
-                            .foregroundStyle(failed ? Color.red : Color.secondary)
-                            .accessibilityAddTraits(.updatesFrequently)
-                    }
                 }
                 .formStyle(.grouped)
                 .disabled(services.changingModel)
+                if let feedback {
+                    Divider()
+                    Label(feedback, systemImage: failed ? "exclamationmark.triangle" : "checkmark.circle")
+                        .foregroundStyle(failed ? Color.red : Color.secondary)
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
             }
             // Readability floor for the pane; the host window's defaultSize
             // and contentMinSize resizability govern the actual size.
@@ -102,10 +106,10 @@ struct SettingsView: View {
         autoStart = services.config.autoStartOnLaunch
         loginState = LoginLaunch.status
         idleMinutesText = String(services.config.modelIdleMinutes ?? 0)
-        showDockIcon = MenubarMetricPrefs.showDockIcon
         syncServerState()
         cacheDraft = savedCache
         contextText = String(savedContext)
+        outputLimitText = String(savedOutputLimit)
         // Consume a pending deep-link request exactly once, including one
         // queued before the window opened. Clearing to nil lets the same menu
         // item re-fire later. Without a request, retain this window's selection.
@@ -120,6 +124,9 @@ struct SettingsView: View {
         if old.autoStartOnLaunch != new.autoStartOnLaunch { autoStart = new.autoStartOnLaunch }
         if old.modelIdleMinutes != new.modelIdleMinutes { idleMinutesText = String(new.modelIdleMinutes ?? 0) }
         if old.setupTuning?.cache != new.setupTuning?.cache { cacheDraft = savedCache }
+        if old.setupTuning?.generation.max_tokens != new.setupTuning?.generation.max_tokens {
+            outputLimitText = String(savedOutputLimit)
+        }
         if old.setupTuning?.context.max_total_tokens != new.setupTuning?.context.max_total_tokens {
             contextText = String(savedContext)
         }
@@ -132,10 +139,22 @@ struct SettingsView: View {
         modelIsIdleUnloaded = services.server?.modelIsIdleUnloaded == true
     }
 
+    private var quickStart: some View {
+        let strings = AppLanguage.current.bundle
+        return Section(tuningCopy(strings, "settings.basics.title", "Get Started")) {
+            LabeledContent(tuningCopy(strings, "settings.basics.server", "Local server"), value: serverLabel)
+            Text(tuningCopy(strings, "settings.basics.menu_guide", "Click the sumire icon at the top of your screen to start or stop the server. Closing Settings leaves sumire running in the menu bar."))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(tuningCopy(strings, "menubar.action.connect", "Connect Another App…")) { selection = .connection }
+            Button(tuningCopy(strings, "menubar.action.diagnostics", "Status and Troubleshooting…")) { selection = .diagnostics }
+        }
+    }
+
     private var languageOptions: some View {
         let bundle = language.bundle
         return Section(header: Text(String(localized: "setup.language.picker", defaultValue: "Language", bundle: bundle)),
-                       footer: Text(String(localized: "settings.language.menu_restart", defaultValue: "Menu bar items use this language the next time sumire opens.", bundle: bundle))) {
+                       footer: Text(String(localized: "settings.language.guide", defaultValue: "Menu bar labels change immediately. If a window still shows the old language, close and reopen it.", bundle: bundle))) {
             Picker(String(localized: "setup.language.picker", defaultValue: "Language", bundle: bundle), selection: $language) {
                 ForEach(AppLanguage.allCases) { item in Text(item.nativeName).tag(item) }
             }
@@ -200,14 +219,6 @@ struct SettingsView: View {
         loginState = LoginLaunch.status
     }
 
-    private var appearance: some View {
-        Section(String(localized: "settings.appearance.dock", defaultValue: "Dock Icon")) {
-            Toggle(String(localized: "settings.appearance.show_dock_icon", defaultValue: "Show Dock icon when no window is open"), isOn: $showDockIcon)
-                .toggleStyle(.switch)
-                .onChange(of: showDockIcon) { _, value in MenubarMetricPrefs.showDockIcon = value }
-        }
-    }
-
     private var model: some View {
         Section(String(localized: "settings.model.variant", defaultValue: "Model Variant", bundle: AppLanguage.current.bundle)) {
             LabeledContent(String(localized: "settings.model.installed_variant", defaultValue: "Configured model", bundle: AppLanguage.current.bundle), value: "Qwen4-35B-A3B \(LocalModelImport.modelName(services.config.selectedVariant))")
@@ -263,26 +274,55 @@ struct SettingsView: View {
     private var savedCache: SetupTuning.Cache { services.config.setupTuning?.cache ?? .init() }
 
     private var savedContext: Int { services.config.setupTuning?.context.max_total_tokens ?? SetupTuning.Context.recommended }
+    private var savedOutputLimit: Int { services.config.setupTuning?.generation.max_tokens ?? SetupTuning.Generation.recommendedOutput }
+
+    private var outputSettings: some View {
+        let strings = AppLanguage.current.bundle
+        let draft = Int(outputLimitText.trimmingCharacters(in: .whitespacesAndNewlines))
+        let range = SetupTuning.Generation.outputRange
+        let recommended = SetupTuning.Generation.recommendedOutput
+        let valid = draft.map(range.contains) ?? false
+        return Section(header: Text(tuningCopy(strings, "settings.output.title", "Answer Length")),
+                       footer: Text(tuningCopy(strings, "settings.output.apply", "Applies the next time the server starts. To apply now, choose Restart Server in the menu bar."))) {
+            TextField(tuningCopy(strings, "setup.tuning.output", "Output token limit"), text: $outputLimitText)
+                .monospacedDigit()
+            Text(tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
+                range: range, suggestion: recommended, chooseKey: "setup.tuning.output_guide",
+                chooseFallback: "This is a maximum, not a target. Fewer tokens may fit after the input; long answers take more time."))
+                .font(.callout).foregroundStyle(.secondary)
+            if !valid {
+                Label(tuningCopy(strings, "settings.output.invalid", "Enter a whole number within the range above."), systemImage: "exclamationmark.triangle")
+            }
+            HStack {
+                Button(tuningCopy(strings, "settings.output.recommended", "Use 128K Default")) { outputLimitText = String(recommended) }
+                Button(tuningCopy(strings, "settings.output.save", "Save Output Limit")) {
+                    guard valid, let draft else { return }
+                    var next = services.config
+                    var tuning = next.setupTuning ?? SetupTuning()
+                    tuning.generation.max_tokens = draft
+                    next.setupTuning = tuning
+                    _ = save(next)
+                }
+                .disabled(!valid || draft == savedOutputLimit)
+            }
+        }
+    }
 
     private var contextSettings: some View {
         let strings = AppLanguage.current.bundle
         let current = services.config.setupTuning ?? SetupTuning()
         let range = SetupTuning.Context.minimum...SetupTuning.Context.modelMaximum
         let draft = Int(contextText.trimmingCharacters(in: .whitespacesAndNewlines))
-        let valid = draft.map { range.contains($0) && $0 > current.generation.max_tokens } ?? false
+        let valid = draft.map(range.contains) ?? false
         return Section(header: Text(String(localized: "settings.context.title", defaultValue: "Context Window", bundle: strings)),
                        footer: Text(String(localized: "settings.context.hint", defaultValue: "Total includes the input and the reserved output. Long requests use more memory and take longer. Changes apply on the next worker start.", bundle: strings))) {
             TextField(String(localized: "setup.tuning.context", defaultValue: "Total context (tokens)", bundle: strings), text: $contextText)
                 .monospacedDigit()
-            HStack {
-                Button("64K (65,536)") { contextText = String(SetupTuning.Context.memorySaving) }
-                Button("256K (262,144)") { contextText = String(SetupTuning.Context.recommended) }
-                Button("1M (1,048,576)") { contextText = String(SetupTuning.Context.modelMaximum) }
-            }
+            ContextPresetButtons { contextText = String($0) }
             Text(tuningCopy(strings, "setup.tuning.context_memory_saving", "Choose 64K if you want to limit very long requests to keep their memory use down."))
                 .font(.callout).foregroundStyle(.secondary)
             if !valid {
-                Label(String(localized: "settings.context.invalid", defaultValue: "Enter 2,048 to 1,048,576 tokens, greater than the configured output limit.", bundle: strings), systemImage: "exclamationmark.triangle")
+                Label(tuningCopy(strings, "settings.context.range", "Enter 2,048 to 1,048,576 tokens."), systemImage: "exclamationmark.triangle")
             }
             Button(String(localized: "settings.context.save", defaultValue: "Save Context Limit", bundle: strings)) {
                 guard valid, let draft else { return }
@@ -321,11 +361,17 @@ struct SettingsView: View {
     private var connection: some View {
         Section(header: Text(String(localized: "settings.connection.api", defaultValue: "API")),
                 footer: Text(startupText(AppLanguage.current.bundle, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))) {
+            Text(tuningCopy(AppLanguage.current.bundle, "settings.connection.guide", "In your other app, choose an OpenAI-compatible provider and enter the API URL, model ID and API key below. Start the sumire server from the menu bar before connecting."))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             LabeledContent(String(localized: "settings.connection.host", defaultValue: "Host"), value: endpointHost)
             if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") {
                 LabeledContent(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.connection", value: "Local API Connection", table: nil)) {
                     Text(url.absoluteString).textSelection(.enabled)
                 }
+            }
+            LabeledContent(tuningCopy(AppLanguage.current.bundle, "settings.connection.model_id", "Model ID")) {
+                Text(services.config.selectedVariant).textSelection(.enabled)
             }
             TextField(String(localized: "settings.connection.next_port", defaultValue: "Port on next worker start"), text: $portText)
                 .monospacedDigit()
@@ -339,10 +385,10 @@ struct SettingsView: View {
             Button(String(localized: "menubar.item.copy_url", defaultValue: "Copy API URL")) {
                 if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") { copy(url.absoluteString) }
             }
-            Button(String(localized: "menubar.item.copy_api_key", defaultValue: "Copy API Key")) {
+            Button(tuningCopy(AppLanguage.current.bundle, "menubar.item.copy_model_id", "Copy Model ID")) { copy(services.config.selectedVariant) }
+            Button(tuningCopy(AppLanguage.current.bundle, "menubar.item.copy_api_key", "Copy API Key")) {
                 // Only resolve a Keychain value after explicit user action.
-                let override = ProcessInfo.processInfo.environment["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
-                guard let key = override ?? (try? APIKeyGenerator.load()) ?? services.config.apiKey, !key.isEmpty else {
+                guard let key = try? APIKeyGenerator.effectiveKey(fallback: services.config.apiKey) else {
                     failed = true
                     feedback = String(localized: "settings.connection.key_unavailable", defaultValue: "No local API key is available.")
                     return
@@ -355,14 +401,41 @@ struct SettingsView: View {
     private var diagnostics: some View {
         Section(String(localized: "settings.diagnostics.current", defaultValue: "Current State", bundle: AppLanguage.current.bundle)) {
             LabeledContent(String(localized: "settings.diagnostics.worker", defaultValue: "Worker", bundle: AppLanguage.current.bundle), value: serverLabel)
-            if let problem = modelLoadError {
+            if let problem = workerProblem {
                 Label(problem, systemImage: "exclamationmark.triangle")
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(nextStepForProblem)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Button(String(localized: "settings.diagnostics.open_fault_log", defaultValue: "Reveal Fault Log", bundle: AppLanguage.current.bundle)) {
                 NSWorkspace.shared.activateFileViewerSelecting([SumirePaths.serverLogURL])
             }
             .disabled(!FileManager.default.fileExists(atPath: SumirePaths.serverLogURL.path))
         }
+    }
+
+    private var workerProblem: String? {
+        let strings = AppLanguage.current.bundle
+        if let issue = services.bootstrapFailure ?? modelLoadError { return issue }
+        switch currentServerState {
+        case .failed(let message): return message
+        case .blocked: return tuningCopy(strings, "settings.diagnostics.restart_budget", "The server stopped retrying after repeated worker exits.")
+        case .unresponsive: return tuningCopy(strings, "settings.diagnostics.timeout", "The local server is not responding.")
+        default: return nil
+        }
+    }
+
+    private var nextStepForProblem: String {
+        let strings = AppLanguage.current.bundle
+        if workerProblem?.localizedCaseInsensitiveContains("in use") == true {
+            return tuningCopy(strings, "settings.diagnostics.port_hint", "Another service is using this port. Choose a free port in Connection, then retry from the menu bar.")
+        }
+        if modelLoadError != nil {
+            return tuningCopy(strings, "settings.diagnostics.model_hint", "Check the model folder in Model settings, then restart the server from the menu bar.")
+        }
+        return tuningCopy(strings, "settings.diagnostics.retry_hint", "Retry or restart from the menu bar. If the problem returns, reveal the fault log below.")
     }
 
     private var maintenance: some View {
@@ -383,8 +456,14 @@ struct SettingsView: View {
     private var endpointHost: String { (useRunningEndpoint ? services.server?.host : nil) ?? services.config.host }
     private var serverLabel: String {
         switch currentServerState {
-        case .stopped: return String(localized: "settings.worker.stopped", defaultValue: "Stopped")
-        case .starting: return String(localized: "settings.worker.starting", defaultValue: "Starting")
+        case .stopped:
+            return services.bootstrapFailure == nil
+                ? String(localized: "settings.worker.stopped", defaultValue: "Stopped", bundle: AppLanguage.current.bundle)
+                : String(localized: "settings.worker.failed", defaultValue: "Needs attention", bundle: AppLanguage.current.bundle)
+        case .starting:
+            return services.server?.isRecovering == true
+                ? tuningCopy(AppLanguage.current.bundle, "menubar.status.recovering", "Recovering after a worker exit…")
+                : String(localized: "settings.worker.starting", defaultValue: "Starting", bundle: AppLanguage.current.bundle)
         case .running:
             let strings = AppLanguage.current.bundle
             if modelLoadError != nil {
@@ -440,13 +519,12 @@ struct SettingsView: View {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, startup, appearance, model, storage, generation, connection, diagnostics, maintenance
+    case general, startup, model, storage, generation, connection, diagnostics, maintenance
     var id: Self { self }
     var title: String {
         switch self {
         case .general: return String(localized: "settings.section.general", defaultValue: "General", bundle: AppLanguage.current.bundle)
         case .startup: return String(localized: "settings.section.startup", defaultValue: "Startup", bundle: AppLanguage.current.bundle)
-        case .appearance: return String(localized: "settings.section.appearance", defaultValue: "Appearance", bundle: AppLanguage.current.bundle)
         case .model: return String(localized: "settings.section.model", defaultValue: "Model", bundle: AppLanguage.current.bundle)
         case .storage: return String(localized: "settings.section.storage", defaultValue: "Storage", bundle: AppLanguage.current.bundle)
         case .generation: return String(localized: "settings.section.generation", defaultValue: "Generation", bundle: AppLanguage.current.bundle)
@@ -459,7 +537,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .startup: return "power"
-        case .appearance: return "paintpalette"
         case .model: return "shippingbox"
         case .storage: return "externaldrive"
         case .generation: return "text.bubble"

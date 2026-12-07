@@ -87,7 +87,13 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func cancelIfOwning(_ sender: NSWindow) -> Bool {
+    func prepareForTermination() async {
+        guard let session else { return }
+        session.cancel(close: true)
+        await session.waitForOperation()
+    }
+
+    private func cancelIfOwning(_ sender: NSWindow) -> Bool {
         guard sender === window, let session else { return false }
         session.cancel(close: true)
         return true
