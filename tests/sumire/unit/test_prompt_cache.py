@@ -48,6 +48,16 @@ class TestPromptCache(unittest.TestCase):
         cache.store([77] * 141, 128, 128, state)
         self.assertEqual(cache.lookup(ids, 128), (0, None))
 
+    def test_invalid_hot_snapshot_is_a_miss(self):
+        cache = PromptCache(make_cache, "rev1", hot_bytes=4096, hot_entries=1)
+        ids = list(range(141))
+        state = self.fixture()
+        state[1].state = (None, *state[1].state[1:])
+        cache.store(ids, 128, 128, state)
+        self.assertEqual(cache.lookup(ids, 128), (0, None))
+        self.assertEqual(cache.hot_hits, 0)
+        self.assertEqual(cache._hot_size, 0)
+
     def test_ssd_roundtrip_revision_scope_and_inactive(self):
         with TemporaryDirectory() as parent:
             path = Path(parent) / "app-cache"

@@ -141,6 +141,7 @@
 "setup.tuning.ssd" = "SSD キャッシュを使う";
 "setup.tuning.ssd_size" = "SSD キャッシュ上限（GiB）";
 "setup.tuning.ssd_detail" = "SSD キャッシュには入力に由来するデータが残ることがあります。オフにすると使用を停止しますが、保存済みファイルは消去されません。";
+"setup.tuning.mtp_output_min" = "MTP を検証するには出力上限を 8 トークン以上にするか、MTP をオフにしてください。";
 "setup.tuning.mtp_cache" = "Hot・SSD キャッシュは MTP をオフにしたときに使用できます。MTP がオンの間は使いません。";
 "setup.tuning.mtp_concurrency" = "MTP がオンのときは一度に 1 件ずつ生成します。キューの設定は適用されます。";
 "setup.tuning.concurrency_detail" = "複数のリクエストは同じモデルを共有し、順番に GPU を使います。同時数を増やすとメモリ消費も増えます。";

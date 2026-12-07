@@ -23,6 +23,9 @@ final class SetupSession {
     var mtp = "off"
     var autoStart = true
     var tuning = SetupTuning()
+    static let minimumMTPProbeTokens = 8
+    var canProbeMTP: Bool { mtp != "on" || tuning.generation.max_tokens >= Self.minimumMTPProbeTokens }
+    var validTuning: Bool { tuning.isValid && canProbeMTP }
     var lan = false { didSet { portInUse = false } }
     let hostOverride: String?
     let keyIsOverridden: Bool
@@ -111,10 +114,10 @@ final class SetupSession {
     var canNavigate: Bool { !cancelling && !finishing && (canChangeModel || phase == .downloading) }
     var canAdvance: Bool {
         canNavigate && (step != .model || (profile != nil && !folderProblem))
-            && (step != .usage || tuning.isValid) && (step != .connection || validConnection)
+            && (step != .usage || validTuning) && (step != .connection || validConnection)
     }
     var canFinish: Bool {
-        step == .review && validConnection && tuning.isValid && profile != nil && canNavigate && !downloadFailed
+        step == .review && validConnection && validTuning && profile != nil && canNavigate && !downloadFailed
     }
     var modelLabel: String { LocalModelImport.modelName(variant) }
     var apiURL: URL? { port.flatMap { AppConfig.httpURL(host: "127.0.0.1", port: $0, path: "/v1") } }
@@ -327,7 +330,7 @@ final class SetupSession {
         config.selectedVariant = profile.variant
         config.modelDirs = [modelsRoot.path]
         config.mtpByVariant[profile.variant] = mtp
-        guard tuning.isValid && validConnection else { throw SetupProblem.invalidSettings }
+        guard validTuning && validConnection else { throw SetupProblem.invalidSettings }
         config.port = port
         // A one-off launch override must not silently become a permanent LAN setting.
         config.bindAddress = hostOverride == nil ? bindAddress
@@ -486,7 +489,7 @@ final class SetupSession {
                       let message = choices.first?["message"] as? [String: Any],
                       let content = (message["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                       ["2", "2."].contains(content) else { throw verificationError }
-                if mtp == "on" && outputCap >= 4 {
+                if mtp == "on" {
                     chat.httpBody = try JSONSerialization.data(withJSONObject: [
                         "model": variant, "max_tokens": min(24, outputCap), "temperature": 0,
                         "repetition_penalty": 0.0,

@@ -50,12 +50,14 @@ the real model.
   persisted response state are not supported.
 - **Hot/SSD cache and concurrency.** The text prefill snapshot cache is
   available with MTP OFF. It reuses prefixes at 128-token boundaries, not
-  ongoing generation state. Disabling SSD stops using it but leaves existing
-  snapshots. MTP ON uses one active generation at a time and does not reuse
+  ongoing generation state. The SSD limit applies to all saved snapshots across
+  models; older entries can be evicted. Disabling SSD stops using it but leaves
+  existing snapshots. MTP ON uses one active generation at a time and does not reuse
   these snapshots. Increasing concurrent requests raises memory use and is
   not a throughput guarantee.
 - **MTP.** Both models can run with their embedded draft head when explicitly
-  enabled. OFF is the default. Three deterministic text fixtures matched
+  enabled. OFF is the default. Setup requires an output limit of at least 8
+  tokens for the MTP verification probe. Three deterministic text fixtures matched
   between OFF and ON for each model on the M1 Max, with actual draft calls in ON mode. This
   does not establish general equivalence, speedups, or compatibility with
   other variants, sampling settings, or future KV codecs.

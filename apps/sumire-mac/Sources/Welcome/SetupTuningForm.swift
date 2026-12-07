@@ -58,6 +58,10 @@ struct SetupTuningForm: View {
                     hint("queue_detail", "Zero waiting requests means reject when busy. Other requests wait in arrival order until space is available or the timeout expires.")
                 }.padding(.vertical, 8)
             }
+            if !session.canProbeMTP {
+                Label(label("mtp_output_min", "Set the output token limit to at least 8 to verify MTP, or turn MTP off."), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+            }
             if !session.tuning.isValid {
                 Label(label("invalid", "Check the ranges and leave room for the prompt in the context limit."), systemImage: "exclamationmark.circle")
                     .foregroundStyle(.red)

@@ -204,6 +204,17 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertEqual(session.customKey, "")
     }
 
+    @MainActor
+    func testMTPRequiresEnoughOutputForTheSetupProbe() async {
+        let session = SetupSession(configured: false)
+        session.tuning.generation.max_tokens = 7
+        XCTAssertTrue(session.validTuning)
+        session.mtp = "on"
+        XCTAssertFalse(session.validTuning)
+        session.tuning.generation.max_tokens = 8
+        XCTAssertTrue(session.validTuning)
+    }
+
     func testMemoryEligibilityAndInputRanges() {
         let threshold: UInt64 = 96 << 30
         XCTAssertFalse(SetupTuning.supportsNgramRAM(threshold - 1))

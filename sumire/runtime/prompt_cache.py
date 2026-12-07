@@ -51,9 +51,14 @@ class PromptCache:
             return 0, None
         for end, key in reversed(list(self._keys(ids, prefill_size))):
             if key in self._hot:
-                self._hot.move_to_end(key)
-                self.hot_hits += 1
-                return end, self._restore(self._hot[key][0], end)
+                try:
+                    caches = self._restore(self._hot[key][0], end)
+                except (ValueError, TypeError, KeyError, RuntimeError):
+                    self._hot_size -= self._hot.pop(key)[1]
+                else:
+                    self._hot.move_to_end(key)
+                    self.hot_hits += 1
+                    return end, caches
             if self.directory is not None:
                 path = self.directory / (key + ".safetensors")
                 try:
