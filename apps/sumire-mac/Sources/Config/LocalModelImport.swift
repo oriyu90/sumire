@@ -27,11 +27,14 @@ struct LocalModelImport {
         case unavailableProfile, wrongCheckpoint, missingOrInvalidFile(String), alreadyInstalled
 
         var errorDescription: String? {
+            let bundle = AppLanguage.current.bundle
             switch self {
-            case .unavailableProfile: return String(localized: "import.profile.unavailable", defaultValue: "The selected model profile is unavailable.")
-            case .wrongCheckpoint: return String(localized: "import.checkpoint.mismatch", defaultValue: "This folder does not match the selected model revision.")
-            case .missingOrInvalidFile(let name): return String(localized: "import.file.invalid", defaultValue: "A required model file is missing or invalid: \(name)")
-            case .alreadyInstalled: return String(localized: "import.already.installed", defaultValue: "A model is already installed at this location. The existing files were not changed.")
+            case .unavailableProfile: return String(localized: "import.profile.unavailable", defaultValue: "The selected model profile is unavailable.", bundle: bundle)
+            case .wrongCheckpoint: return String(localized: "import.checkpoint.mismatch", defaultValue: "This folder does not match the selected model revision.", bundle: bundle)
+            case .missingOrInvalidFile(let name):
+                let format = bundle.localizedString(forKey: "import.file.invalid", value: "A required model file is missing or invalid: %@", table: nil)
+                return String.localizedStringWithFormat(format, name)
+            case .alreadyInstalled: return String(localized: "import.already.installed", defaultValue: "A model is already installed at this location. The existing files were not changed.", bundle: bundle)
             }
         }
     }
@@ -64,9 +67,13 @@ struct LocalModelImport {
             .appendingPathComponent(profile.revision, isDirectory: true)
     }
 
-    static func validate(_ source: URL, profile: Profile) throws {
+    static func validate(_ source: URL, profile: Profile, followingLinks: Bool = false) throws {
+        func file(_ name: String) -> URL {
+            let url = source.appendingPathComponent(name)
+            return followingLinks ? url.resolvingSymlinksInPath() : url
+        }
         for name in profile.dataFiles {
-            let file = source.appendingPathComponent(name)
+            let file = file(name)
             guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
                   values.isRegularFile == true, values.isSymbolicLink != true,
                   let size = values.fileSize, size > 0,
@@ -74,8 +81,8 @@ struct LocalModelImport {
                 throw Failure.missingOrInvalidFile(name)
             }
         }
-        let doc = try dictionary(source.appendingPathComponent("config.json"), maxBytes: 1 << 20)
-        let index = try dictionary(source.appendingPathComponent("model.safetensors.index.json"), maxBytes: 8 << 20)
+        let doc = try dictionary(file("config.json"), maxBytes: 1 << 20)
+        let index = try dictionary(file("model.safetensors.index.json"), maxBytes: 8 << 20)
         guard doc["model_type"] as? String == profile.architecture, doc["model_file"] == nil,
               let map = index["weight_map"] as? [String: String], Set(map.values) == Set(profile.shards),
               let info = index["metadata"] as? [String: Any], info["total_size"] as? Int64 == profile.bytes else {
@@ -83,23 +90,30 @@ struct LocalModelImport {
         }
     }
 
-    static func copy(from source: URL, to modelsRoot: URL, profile: Profile) throws {
+    static func identify(_ source: URL, profiles: [Profile]) throws -> Profile {
+        for profile in profiles {
+            if (try? validate(source, profile: profile, followingLinks: true)) != nil { return profile }
+        }
+        throw Failure.wrongCheckpoint
+    }
+
+    static func link(from source: URL, to modelsRoot: URL, profile: Profile) throws {
         let destination = try destination(profile: profile, modelsRoot: modelsRoot)
         let fm = FileManager.default
         guard !fm.fileExists(atPath: destination.path) else { throw Failure.alreadyInstalled }
-        try validate(source, profile: profile)
+        try validate(source, profile: profile, followingLinks: true)
         let parent = destination.deletingLastPathComponent()
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
-        let temporary = parent.appendingPathComponent(".sumire-import-\(UUID().uuidString)", isDirectory: true)
+        let temporary = parent.appendingPathComponent(".sumire-link-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: temporary) }
         for name in profile.dataFiles {
             try Task.checkCancellation()
-            let file = temporary.appendingPathComponent(name)
-            try fm.copyItem(at: source.appendingPathComponent(name), to: file)
-            if let pin = profile.artifacts?[name] { try ModelDownload.verify(file, artifact: pin, name: name) }
+            let original = source.appendingPathComponent(name).resolvingSymlinksInPath()
+            if let pin = profile.artifacts?[name] { try ModelDownload.verify(original, artifact: pin, name: name) }
+            try fm.createSymbolicLink(at: temporary.appendingPathComponent(name), withDestinationURL: original)
         }
-        try validate(temporary, profile: profile)
+        try validate(temporary, profile: profile, followingLinks: true)
         try Task.checkCancellation()
         // Same-volume rename; an existing installation is never replaced.
         try fm.moveItem(at: temporary, to: destination)

@@ -455,7 +455,7 @@ final class ServerProcess: @unchecked Sendable {
            json["id"] as? String == requestID {
             prepareRequestID = nil
             if json["ok"] as? Bool != true {
-                modelLoadError = String(localized: "model.load.rejected", defaultValue: "The worker could not prepare the installed model.")
+                modelLoadError = String(localized: "model.load.rejected", defaultValue: "The worker could not prepare the installed model.", bundle: AppLanguage.current.bundle)
             }
             return
         }
@@ -469,7 +469,7 @@ final class ServerProcess: @unchecked Sendable {
             effectiveMTP = (json["progress"] as? [String: Any])?["mtp_effective"] as? String
             NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
         case "operation.progress" where json["phase"] as? String == "failed":
-            modelLoadError = String(localized: "model.load.failed", defaultValue: "The local model could not be loaded.")
+            modelLoadError = String(localized: "model.load.failed", defaultValue: "The local model could not be loaded.", bundle: AppLanguage.current.bundle)
             try? WorkerFaultLog.record(.model_load_failed, at: logURL)
         default:
             break
@@ -479,8 +479,8 @@ final class ServerProcess: @unchecked Sendable {
     private func prepareInstalledModel() {
         guard let profile = try? LocalModelImport.bundledProfile(variant: selectedVariant),
               let model = try? LocalModelImport.destination(profile: profile, modelsRoot: SumirePaths.modelsDir),
-              FileManager.default.fileExists(atPath: model.path) else {
-            modelLoadError = String(localized: "model.load.not_installed", defaultValue: "The selected model is not installed.")
+              (try? LocalModelImport.validate(model, profile: profile, followingLinks: true)) != nil else {
+            modelLoadError = String(localized: "model.load.not_installed", defaultValue: "The selected model folder is missing or could not be read.", bundle: AppLanguage.current.bundle)
             NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
             return
         }

@@ -1,4 +1,4 @@
-# Known limitations — v0.1.0-alpha.2
+# Known limitations — v0.1.0-alpha.3
 
 State of the alpha as recorded from the repository, not from intentions.
 Each item is a gap between the product description and what is verified to
@@ -26,7 +26,7 @@ the real model.
 ## Unverified
 
 - **Hardware and setup scope.** Official oQ4e and oQ2.5e text inference
-  were exercised on an M1 Max with 64 GB. Download and import verify the
+  were exercised on an M1 Max with 64 GB. Download and existing-folder setup verify the
   pinned revision's files. These tests do not certify other macOS versions,
   hardware, or models.
 - **96 GB-class Mac RAM mode.** Profiles/budgets target the 64 GB M1 Max
@@ -36,7 +36,8 @@ the real model.
 
 ## Incomplete
 
-- **Localization.** The plan's six locale variants are not complete.
+- **Localization.** First-run setup supports the six locale variants.
+  Some menu items and settings still fall back to English.
 - **API compatibility.** Authenticated text Chat Completions, Completions,
   Messages and stateless Responses were exercised with real oQ4e in JSON
   and SSE modes. This is a text-only subset, not complete OpenAI or Anthropic
@@ -56,6 +57,7 @@ the real model.
 - Ad-hoc signed, not notarized: first launch needs manual approval
   (System Settings → Privacy & Security).
 - Model weights are not in the repo or DMG. Setup downloads the chosen
-  official model or imports its existing local files without changing the
-  source. Downloads keep completed, verified files for retry; a partly
-  received file may need to be downloaded again. Only one model runs at a time.
+  official model or references its existing local files in place. The original
+  folder must remain readable and at the same location. Downloads keep completed,
+  verified files for retry; a partly received file may need to be downloaded again.
+  Only one model runs at a time.

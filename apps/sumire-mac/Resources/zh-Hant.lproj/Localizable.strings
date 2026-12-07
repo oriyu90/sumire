@@ -1,0 +1,94 @@
+/* zh-Hant.lproj — 繁體中文。en は開発ロケール（defaultValue がフォールバック）。
+   含む %@ 的值需要呼叫端把參數插值進 KEY:
+   String(localized: "import.file.invalid \(name)") */
+
+// MARK: 首次執行 — 語言步驟
+"setup.language.picker" = "語言";
+"setup.language.title" = "選擇語言";
+"setup.language.detail" = "sumire 在設定過程與介面中使用這種語言，之後可在設定中變更。";
+"setup.language.continue" = "繼續";
+"setup.language.back" = "返回";
+
+// MARK: 首次執行 — 模型步驟
+"setup.local.title" = "設定 sumire";
+"setup.download.detail" = "從 Hugging Face 下載官方 studio-rizi 模型，或直接使用這台 Mac 上已有的模型資料夾。不需要帳號，推論在本機執行。";
+"setup.model.variant" = "Qwen4-35B-A3B Uncensored";
+"setup.local.optional" = "使用現有的模型資料夾…";
+"setup.local.checking" = "不複製檔案，正在檢查現有模型…";
+"setup.local.use" = "使用此模型並開始";
+"setup.local.invalid_folder" = "此資料夾不包含受支援的 studio-rizi 檢查點。";
+"setup.download.use_official" = "改用下載";
+"setup.download.start" = "下載並開始";
+"setup.local.start" = "驗證並開始";
+"setup.download.progress" = "正在下載並驗證模型檔案…";
+"setup.local.copying" = "正在複製並檢查模型檔案…";
+"setup.local.probe" = "正在載入模型並測試本地生成…";
+"setup.local.port_conflict" = "本地 API 連接埠已被使用。";
+"setup.local.probe_failed" = "本地文字生成未通過驗證。";
+
+// MARK: 下載錯誤
+"setup.download.manifest" = "應用程式的模型清單無效。";
+"setup.download.busy" = "此模型正在安裝中。";
+"setup.download.space" = "儲存空間不足。請釋放空間後再試。";
+"setup.download.integrity" = "模型檔案驗證失敗：%@。請再試一次。";
+"setup.download.reply" = "模型主機回應了非預期的響應。請再試一次。";
+"setup.download.network" = "無法從 Hugging Face 下載。請檢查連線後再試。";
+
+// MARK: 匯入（直接使用現有資料夾）
+"import.profile.unavailable" = "所選模型設定檔無法使用。";
+"import.checkpoint.mismatch" = "此資料夾與所選模型修訂版本不符。";
+"import.file.invalid" = "必需的模型檔案缺失或無效：%@";
+"import.already.installed" = "此位置已安裝模型，將直接使用現有檔案。";
+
+// MARK: 模型載入
+"model.load.rejected" = "worker 無法準備已安裝的模型。";
+"model.load.failed" = "無法載入本地模型。";
+"model.load.not_installed" = "所選模型尚未安裝。";
+
+// MARK: 歡迎視窗
+"welcome.cancel" = "取消";
+
+// MARK: 生成設定（MTP）
+"settings.generation.mtp" = "MTP（多 Token 預測）";
+"settings.generation.mtp_off" = "OFF — 標準生成";
+"settings.generation.mtp_on" = "ON — 使用模型的 MTP 頭";
+"settings.generation.mtp_next" = "下次 worker 啟動時的模式";
+"settings.generation.mtp_saved" = "MTP 設定已儲存。重新啟動 worker 後生效。";
+"settings.generation.mtp_effective" = "目前模式";
+"settings.generation.mtp_alpha_hint" = "M1 Max 上建議使用 OFF。ON 為選配，使用所選檢查點內嵌的 draft head。";
+
+// MARK: 設定分類
+"settings.section.general" = "一般";
+"settings.section.startup" = "啟動";
+"settings.section.appearance" = "外觀";
+"settings.section.model" = "模型";
+"settings.section.storage" = "儲存空間";
+"settings.section.generation" = "生成";
+"settings.section.connection" = "連線";
+"settings.section.diagnostics" = "診斷";
+"settings.section.maintenance" = "維護";
+
+// MARK: 啟動設定
+"settings.startup.launch" = "啟動";
+"settings.startup.start_worker" = "開啟 sumire 時啟動本地 worker";
+"settings.startup.next_app_launch" = "此設定在下次應用啟動時生效。現在可透過選單列啟動或停止 worker。";
+
+// MARK: 模型設定
+"settings.model.variant" = "模型變體";
+"settings.model.installed_variant" = "已配置的模型";
+
+// MARK: 診斷設定
+"settings.diagnostics.current" = "目前狀態";
+"settings.diagnostics.worker" = "Worker";
+"settings.diagnostics.open_fault_log" = "顯示故障記錄";
+
+// MARK: 選單列基本項
+"menubar.item.settings" = "設定…";
+"menubar.item.quit" = "結束 sumire";
+"menubar.item.about" = "關於 sumire";
+"menubar.item.overview" = "總覽";
+"menubar.item.start_server" = "啟動伺服器";
+"menubar.item.stop_server" = "停止伺服器";
+
+// MARK: Settings — language
+"settings.language.menu_restart" = "選單列項目將在下次開啟 sumire 時使用這種語言。";

@@ -1,0 +1,94 @@
+/* pt-BR.lproj — Português (Brasil). en é o desenvolvimento (defaultValue = fallback).
+   Valores com %@ esperam o argumento interpolado na KEY no call site:
+   String(localized: "import.file.invalid \(name)") */
+
+// MARK: First-run — etapa de idioma
+"setup.language.picker" = "Idioma";
+"setup.language.title" = "Escolha um idioma";
+"setup.language.detail" = "O sumire usa este idioma na configuração e na interface. Você pode mudá-lo depois nas Configurações.";
+"setup.language.continue" = "Continuar";
+"setup.language.back" = "Voltar";
+
+// MARK: First-run — etapa de modelo
+"setup.local.title" = "Configurar o sumire";
+"setup.download.detail" = "Baixe um modelo oficial studio-rizi do Hugging Face ou use como está uma pasta de modelo já neste Mac. Não é necessária conta; a inferência roda localmente.";
+"setup.model.variant" = "Qwen4-35B-A3B Uncensored";
+"setup.local.optional" = "Usar uma pasta de modelo existente…";
+"setup.local.checking" = "Verificando o modelo existente sem copiar arquivos…";
+"setup.local.use" = "Usar o modelo e iniciar";
+"setup.local.invalid_folder" = "Esta pasta não contém um checkpoint studio-rizi compatível.";
+"setup.download.use_official" = "Usar download em vez disso";
+"setup.download.start" = "Baixar e iniciar";
+"setup.local.start" = "Verificar e iniciar";
+"setup.download.progress" = "Baixando e verificando os arquivos do modelo…";
+"setup.local.copying" = "Copiando e verificando os arquivos do modelo…";
+"setup.local.probe" = "Carregando o modelo e testando a geração local…";
+"setup.local.port_conflict" = "A porta da API local já está em uso.";
+"setup.local.probe_failed" = "A geração de texto local não passou na verificação.";
+
+// MARK: Erros de download
+"setup.download.manifest" = "O manifest de modelos do app é inválido.";
+"setup.download.busy" = "Este modelo já está sendo instalado.";
+"setup.download.space" = "Espaço livre insuficiente. Libere espaço e tente novamente.";
+"setup.download.integrity" = "Falha na verificação do arquivo do modelo: %@. Tente novamente.";
+"setup.download.reply" = "O servidor de modelos retornou uma resposta inesperada. Tente novamente.";
+"setup.download.network" = "Não foi possível baixar do Hugging Face. Verifique a conexão e tente novamente.";
+
+// MARK: Importação (pasta existente, usada como está)
+"import.profile.unavailable" = "O perfil de modelo selecionado está indisponível.";
+"import.checkpoint.mismatch" = "Esta pasta não corresponde à revisão do modelo selecionado.";
+"import.file.invalid" = "Arquivo de modelo obrigatório ausente ou inválido: %@";
+"import.already.installed" = "Já há um modelo instalado neste local. Os arquivos existentes serão usados como estão.";
+
+// MARK: Carregamento de modelo
+"model.load.rejected" = "O worker não conseguiu preparar o modelo instalado.";
+"model.load.failed" = "Não foi possível carregar o modelo local.";
+"model.load.not_installed" = "O modelo selecionado não está instalado.";
+
+// MARK: Janela de boas-vindas
+"welcome.cancel" = "Cancelar";
+
+// MARK: Configurações de geração (MTP)
+"settings.generation.mtp" = "MTP (predição de múltiplos tokens)";
+"settings.generation.mtp_off" = "OFF — geração padrão";
+"settings.generation.mtp_on" = "ON — usar o head MTP do modelo";
+"settings.generation.mtp_next" = "Modo na próxima inicialização do worker";
+"settings.generation.mtp_saved" = "Configuração de MTP salva. Reinicie o worker para aplicá-la.";
+"settings.generation.mtp_effective" = "Modo ativo";
+"settings.generation.mtp_alpha_hint" = "OFF é recomendado no M1 Max. ON é opcional e usa o head embutido do checkpoint selecionado.";
+
+// MARK: Categorias de configurações
+"settings.section.general" = "Geral";
+"settings.section.startup" = "Inicialização";
+"settings.section.appearance" = "Aparência";
+"settings.section.model" = "Modelo";
+"settings.section.storage" = "Armazenamento";
+"settings.section.generation" = "Geração";
+"settings.section.connection" = "Conexão";
+"settings.section.diagnostics" = "Diagnóstico";
+"settings.section.maintenance" = "Manutenção";
+
+// MARK: Configurações de inicialização
+"settings.startup.launch" = "Iniciar";
+"settings.startup.start_worker" = "Iniciar o worker local ao abrir o sumire";
+"settings.startup.next_app_launch" = "Isso vale na próxima inicialização do app. Use a barra de menus para iniciar ou parar o worker agora.";
+
+// MARK: Configurações de modelo
+"settings.model.variant" = "Variante de modelo";
+"settings.model.installed_variant" = "Modelo configurado";
+
+// MARK: Configurações de diagnóstico
+"settings.diagnostics.current" = "Estado atual";
+"settings.diagnostics.worker" = "Worker";
+"settings.diagnostics.open_fault_log" = "Mostrar log de falhas";
+
+// MARK: Itens básicos da barra de menus
+"menubar.item.settings" = "Configurações…";
+"menubar.item.quit" = "Sair do sumire";
+"menubar.item.about" = "Sobre o sumire";
+"menubar.item.overview" = "Visão geral";
+"menubar.item.start_server" = "Iniciar servidor";
+"menubar.item.stop_server" = "Parar servidor";
+
+// MARK: Settings — language
+"settings.language.menu_restart" = "Os itens da barra de menus usam este idioma na próxima vez que o sumire abrir.";

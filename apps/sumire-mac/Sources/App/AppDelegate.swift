@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = AppConfig.load()
         services.updateConfig(config)
 
-        if AppConfig.hasExistingConfig {
+        if AppConfig.hasExistingConfig && AppLanguage.stored != nil {
             bootstrapServer(config: config)
             scheduleAccessoryPolicyFlip()
         } else {
@@ -285,13 +285,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = WelcomeWindowController(
             services: services,
             server: server,
-            didFinish: { [weak self] _, finishedServer in
+            didFinish: { [weak self] config, finishedServer in
                 guard let self else { return }
+                guard let finishedServer else {
+                    self.bootstrapServer(config: config)
+                    return
+                }
                 self.server = finishedServer
-                if let proc = finishedServer {
-                    SignalHandlers.shared.install { [weak proc] in
-                        proc?.reapSync()
-                    }
+                SignalHandlers.shared.install { [weak finishedServer] in
+                    finishedServer?.reapSync()
                 }
                 self.menubar = self.makeMenubar(
                     server: finishedServer,
@@ -327,9 +329,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        if let server, menubar != nil {
-            self.menubar = makeMenubar(server: server, config: services.config)
-        }
         scheduleAccessoryPolicyFlip()
     }
 

@@ -6,10 +6,11 @@ Apple Silicon MacでQwen4のテキスト推論をローカル実行する独立�
 
 ## alphaのインストール
 
-1. GitHub ReleasesからApple Silicon用DMGとSHA-256ファイルを取得します。ダウンロード先で `shasum -a 256 -c sumire-0.1.0-alpha.2-arm64.dmg.sha256` を実行します。
+1. GitHub ReleasesからApple Silicon用DMGとSHA-256ファイルを取得します。ダウンロード先で `shasum -a 256 -c sumire-0.1.0-alpha.3-arm64.dmg.sha256` を実行します。
 2. DMGを開いて **sumire** を **アプリケーション** に移し、起動します。アプリは **ad-hoc署名・Developer ID署名なし・未公証** です。macOSが初回起動を止める場合があります。入手元を信頼できる場合に限り、**システム設定 → プライバシーとセキュリティ → そのまま開く** が表示されれば使用してください。Gatekeeperの無効化は不要です。
-3. セットアップで [oQ4e-mtp（35.2 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) または [oQ2.5e-mtp（27.8 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp) を選び、**Download and Start** を押します。ネット接続と空き容量が必要ですが、事前のモデル取得やHugging Faceアカウントは不要です。公式ファイルをすでにお持ちなら、フォルダ取り込みも選べます。
-4. MTPは **OFF** が既定で、**ON** も選べます。セットアップはモデルの検証と実推論を経て完了します。その後はメニューバーから操作します。
+3. 最初に表示言語を選びます。選択は保存されます。
+4. セットアップで [oQ4e-mtp（35.2 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) または [oQ2.5e-mtp（27.8 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp) を選び、**Download and Start** を押します。ネット接続と空き容量が必要ですが、事前のモデル取得やHugging Faceアカウントは不要です。公式ファイルをすでにお持ちなら **既存のモデルフォルダを使う** を選びます。重みはコピーや再取得をせず、元の場所から読み込みます。使用中は元フォルダを移動・削除しないでください。
+5. MTPは **OFF** が既定で、**ON** も選べます。セットアップはモデルの検証と実推論を経て完了します。その後はメニューバーから操作します。
 
 対象はApple Silicon搭載のmacOS 15以降です。実推論とDMGの検証機はMacBook Pro（M1 Max・64 GB・macOS 27.0.1）です。これらの試験で旧OSや他の機種まで認定したわけではありません。
 

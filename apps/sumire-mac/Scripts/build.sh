@@ -61,7 +61,7 @@ else
     SWIFT_CONFIG="release"
 fi
 APP_VERSION="0.1.0"
-BUILD_NUMBER="2"
+BUILD_NUMBER="3"
 
 # --- Swift build ------------------------------------------------------------
 
@@ -221,6 +221,22 @@ cp -R "$REPO_ROOT/contracts" "$RESOURCES_DIR/contracts"
 cp -R "$REPO_ROOT/profiles" "$RESOURCES_DIR/profiles"
 cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/THIRD_PARTY_NOTICES.md" "$RESOURCES_DIR/"
 ok "  + sumire, contracts, profiles"
+
+# --- Localized resources ------------------------------------------------------
+# Each Resources/<locale>.lproj folder is staged into Contents/Resources so
+# AppLanguage.bundle can resolve Localizable.strings for the selected language.
+
+log "Copying localized resources…"
+lproj_count=0
+for lproj_dir in "$PROJECT_DIR"/Resources/*.lproj; do
+    [ -d "$lproj_dir" ] || continue
+    cp -R "$lproj_dir" "$RESOURCES_DIR/"
+    ok "  + $(basename "$lproj_dir")"
+    lproj_count=$((lproj_count + 1))
+done
+if [ "$lproj_count" -eq 0 ]; then
+    warn "No .lproj directories under $PROJECT_DIR/Resources — strings fall back to defaults."
+fi
 
 # --- Sign -------------------------------------------------------------------
 

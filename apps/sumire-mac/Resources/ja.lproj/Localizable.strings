@@ -1,0 +1,94 @@
+/* ja.lproj — 日本語。en は開発ロケール（defaultValue がフォールバック）。
+   %@ を含む値は、呼び出し側でキーに引数を補間すること:
+   String(localized: "import.file.invalid \(name)") */
+
+// MARK: セットアップ — 言語ステップ
+"setup.language.picker" = "言語";
+"setup.language.title" = "言語を選択";
+"setup.language.detail" = "sumire のセットアップとインターフェースはこの言語を使います。あとで設定から変更できます。";
+"setup.language.continue" = "続行";
+"setup.language.back" = "戻る";
+
+// MARK: セットアップ — モデルステップ
+"setup.local.title" = "sumire をセットアップ";
+"setup.download.detail" = "Hugging Face から公式の studio-rizi モデルをダウンロードするか、この Mac にあるモデルフォルダをそのまま使えます。アカウント不要、推論はローカルで動きます。";
+"setup.model.variant" = "Qwen4-35B-A3B Uncensored";
+"setup.local.optional" = "既存のモデルフォルダを使う…";
+"setup.local.checking" = "ファイルコピーせずに既存モデルを確認しています…";
+"setup.local.use" = "このモデルを使って開始";
+"setup.local.invalid_folder" = "このフォルダには対応している studio-rizi チェックポイントがありません。";
+"setup.download.use_official" = "代わりにダウンロードを使う";
+"setup.download.start" = "ダウンロードして開始";
+"setup.local.start" = "検証して開始";
+"setup.download.progress" = "モデルファイルをダウンロードして検証しています…";
+"setup.local.copying" = "モデルファイルをコピーして確認しています…";
+"setup.local.probe" = "モデルを読み込んでローカル生成をテストしています…";
+"setup.local.port_conflict" = "ローカル API ポートはすでに使用されています。";
+"setup.local.probe_failed" = "ローカルテキスト生成を検証できませんでした。";
+
+// MARK: ダウンロードエラー
+"setup.download.manifest" = "アプリのモデルマニフェストが正しくありません。";
+"setup.download.busy" = "このモデルはすでにインストール中です。";
+"setup.download.space" = "空き容量が足りません。容量を空けて再試行してください。";
+"setup.download.integrity" = "モデルファイルの検証に失敗しました: %@。もう一度お試しください。";
+"setup.download.reply" = "モデルホストが予期しない応答を返しました。もう一度お試しください。";
+"setup.download.network" = "Hugging Face からダウンロードできませんでした。接続を確認してもう一度お試しください。";
+
+// MARK: インポート（既存フォルダをそのまま使用）
+"import.profile.unavailable" = "選択したモデルプロファイルが使えません。";
+"import.checkpoint.mismatch" = "このフォルダは選択したモデルのリビジョンと一致しません。";
+"import.file.invalid" = "必要なモデルファイルが見つからないか不正です: %@";
+"import.already.installed" = "この場所にはすでにモデルがインストールされています。既存のファイルをそのまま使います。";
+
+// MARK: モデル読み込み
+"model.load.rejected" = "ワーカーがインストール済みモデルの準備できませんでした。";
+"model.load.failed" = "ローカルモデルを読み込めませんでした。";
+"model.load.not_installed" = "選択したモデルはインストールされていません。";
+
+// MARK: ウェルカムウィンドウ
+"welcome.cancel" = "キャンセル";
+
+// MARK: 生成設定（MTP）
+"settings.generation.mtp" = "MTP（マルチトークン予測）";
+"settings.generation.mtp_off" = "OFF — 標準生成";
+"settings.generation.mtp_on" = "ON — モデルの MTP ヘッドを使用";
+"settings.generation.mtp_next" = "次回ワーカー起動時のモード";
+"settings.generation.mtp_saved" = "MTP 設定を保存しました。適用するにはワーカーを再起動してください。";
+"settings.generation.mtp_effective" = "現在のモード";
+"settings.generation.mtp_alpha_hint" = "M1 Max では OFF を推奨します。ON は任意で、選択したチェックポイントの埋め込み draft ヘッドを使用します。";
+
+// MARK: 設定カテゴリ（拡張カバレッジは当面 ja/en のみ）
+"settings.section.general" = "一般";
+"settings.section.startup" = "起動";
+"settings.section.appearance" = "外観";
+"settings.section.model" = "モデル";
+"settings.section.storage" = "ストレージ";
+"settings.section.generation" = "生成";
+"settings.section.connection" = "接続";
+"settings.section.diagnostics" = "診断";
+"settings.section.maintenance" = "メンテナンス";
+
+// MARK: 起動設定
+"settings.startup.launch" = "起動";
+"settings.startup.start_worker" = "sumire を開いたときにローカルワーカーを起動する";
+"settings.startup.next_app_launch" = "次回アプリ起動時に適用されます。今すぐはメニューバーからワーカーの開始・停止できます。";
+
+// MARK: モデル設定
+"settings.model.variant" = "モデルバリアント";
+"settings.model.installed_variant" = "設定済みモデル";
+
+// MARK: 診断設定
+"settings.diagnostics.current" = "現在の状態";
+"settings.diagnostics.worker" = "ワーカー";
+"settings.diagnostics.open_fault_log" = "障害ログを表示";
+
+// MARK: メニューバー基本
+"menubar.item.settings" = "設定…";
+"menubar.item.quit" = "sumire を終了";
+"menubar.item.about" = "sumire について";
+"menubar.item.overview" = "概要";
+"menubar.item.start_server" = "サーバーを開始";
+"menubar.item.stop_server" = "サーバーを停止";
+
+// MARK: Settings — language
+"settings.language.menu_restart" = "メニューバーの項目は、次回 sumire を開いたときからこの言語になります。";

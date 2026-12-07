@@ -1,0 +1,95 @@
+/* en.lproj — English (development region).
+   Keys mirror String(localized:defaultValue:) call sites in Sources/.
+   Values containing %@ expect the argument to be interpolated into the KEY
+   at the call site, e.g. String(localized: "import.file.invalid \(name)"). */
+
+// MARK: First-run language step
+"setup.language.picker" = "Language";
+"setup.language.title" = "Choose a Language";
+"setup.language.detail" = "sumire uses this language during setup and in the interface. You can change it later in Settings.";
+"setup.language.continue" = "Continue";
+"setup.language.back" = "Back";
+
+// MARK: First-run model step
+"setup.local.title" = "Set up sumire";
+"setup.download.detail" = "Download an official studio-rizi model from Hugging Face, or use a model folder already on this Mac as-is. No account is required; inference runs locally.";
+"setup.model.variant" = "Qwen4-35B-A3B Uncensored";
+"setup.local.optional" = "Use an Existing Model Folder…";
+"setup.local.checking" = "Checking the existing model without copying files…";
+"setup.local.use" = "Use Model and Start";
+"setup.local.invalid_folder" = "This folder does not contain a supported studio-rizi checkpoint.";
+"setup.download.use_official" = "Use Download Instead";
+"setup.download.start" = "Download and Start";
+"setup.local.start" = "Verify and Start";
+"setup.download.progress" = "Downloading and verifying model files…";
+"setup.local.copying" = "Copying and checking model files…";
+"setup.local.probe" = "Loading the model and testing local generation…";
+"setup.local.port_conflict" = "The local API port is already in use.";
+"setup.local.probe_failed" = "Local text generation did not pass verification.";
+
+// MARK: Downloader errors
+"setup.download.manifest" = "The app's model manifest is invalid.";
+"setup.download.busy" = "This model is already being installed.";
+"setup.download.space" = "Not enough free storage. Free up space and try again.";
+"setup.download.integrity" = "Model file failed verification: %@. Try again.";
+"setup.download.reply" = "The model host returned an unexpected response. Try again.";
+"setup.download.network" = "Could not download from Hugging Face. Check your connection and try again.";
+
+// MARK: Import (existing folder, used in place)
+"import.profile.unavailable" = "The selected model profile is unavailable.";
+"import.checkpoint.mismatch" = "This folder does not match the selected model revision.";
+"import.file.invalid" = "A required model file is missing or invalid: %@";
+"import.already.installed" = "A model is already installed at this location. The existing files were not changed.";
+
+// MARK: Model loading
+"model.load.rejected" = "The worker could not prepare the installed model.";
+"model.load.failed" = "The local model could not be loaded.";
+"model.load.not_installed" = "The selected model is not installed.";
+
+// MARK: Welcome window
+"welcome.cancel" = "Cancel";
+
+// MARK: Generation settings (MTP)
+"settings.generation.mtp" = "MTP (Multi-Token Prediction)";
+"settings.generation.mtp_off" = "OFF — standard generation";
+"settings.generation.mtp_on" = "ON — use model MTP head";
+"settings.generation.mtp_next" = "Mode on next worker start";
+"settings.generation.mtp_saved" = "MTP setting saved. Restart the worker to apply it.";
+"settings.generation.mtp_effective" = "Active mode";
+"settings.generation.mtp_alpha_hint" = "OFF is recommended on M1 Max. ON is opt-in and uses the selected checkpoint's embedded draft head.";
+
+// MARK: Settings categories (extended coverage, ja/en only for now)
+"settings.section.general" = "General";
+"settings.section.startup" = "Startup";
+"settings.section.appearance" = "Appearance";
+"settings.section.model" = "Model";
+"settings.section.storage" = "Storage";
+"settings.section.generation" = "Generation";
+"settings.section.connection" = "Connection";
+"settings.section.diagnostics" = "Diagnostics";
+"settings.section.maintenance" = "Maintenance";
+
+// MARK: Startup settings
+"settings.startup.launch" = "Launch";
+"settings.startup.start_worker" = "Start the local worker when sumire opens";
+"settings.startup.next_app_launch" = "This applies at the next app launch. Use the menu bar to start or stop the worker now.";
+
+// MARK: Model settings
+"settings.model.variant" = "Model Variant";
+"settings.model.installed_variant" = "Configured model";
+
+// MARK: Diagnostics settings
+"settings.diagnostics.current" = "Current State";
+"settings.diagnostics.worker" = "Worker";
+"settings.diagnostics.open_fault_log" = "Reveal Fault Log";
+
+// MARK: Menubar basics
+"menubar.item.settings" = "Settings…";
+"menubar.item.quit" = "Quit sumire";
+"menubar.item.about" = "About sumire";
+"menubar.item.overview" = "Overview";
+"menubar.item.start_server" = "Start Server";
+"menubar.item.stop_server" = "Stop Server";
+
+// MARK: Settings — language
+"settings.language.menu_restart" = "Menu bar items use this language the next time sumire opens.";

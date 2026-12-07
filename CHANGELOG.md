@@ -2,6 +2,11 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.3 (unpublished)
+
+- First launch starts with a saved display-language choice; the setup UI is available in six locales.
+- Select a supported existing model folder and run from its original files. sumire checks the official hashes and creates references only, with no weight copy or download.
+
 ## v0.1.0-alpha.2 (unpublished)
 
 - Native setup can fetch either official studio-rizi Qwen4 variant without a local model folder or a Hub account. Validates pinned sizes and SHA-256, keeps completed files for retry, and preserves optional local import.

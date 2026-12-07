@@ -10,13 +10,16 @@ struct ModelDownload {
         case invalidManifest, busy, insufficientSpace, integrity(String), unexpectedReply, network
 
         var errorDescription: String? {
+            let bundle = AppLanguage.current.bundle
             switch self {
-            case .invalidManifest: return String(localized: "setup.download.manifest", defaultValue: "The app’s model manifest is invalid.")
-            case .busy: return String(localized: "setup.download.busy", defaultValue: "This model is already being installed.")
-            case .insufficientSpace: return String(localized: "setup.download.space", defaultValue: "Not enough free storage. Free up space and try again.")
-            case .integrity(let name): return String(localized: "setup.download.integrity", defaultValue: "Model file failed verification: \(name). Try again.")
-            case .unexpectedReply: return String(localized: "setup.download.reply", defaultValue: "The model host returned an unexpected response. Try again.")
-            case .network: return String(localized: "setup.download.network", defaultValue: "Could not download from Hugging Face. Check your connection and try again.")
+            case .invalidManifest: return String(localized: "setup.download.manifest", defaultValue: "The app’s model manifest is invalid.", bundle: bundle)
+            case .busy: return String(localized: "setup.download.busy", defaultValue: "This model is already being installed.", bundle: bundle)
+            case .insufficientSpace: return String(localized: "setup.download.space", defaultValue: "Not enough free storage. Free up space and try again.", bundle: bundle)
+            case .integrity(let name):
+                let format = bundle.localizedString(forKey: "setup.download.integrity", value: "Model file failed verification: %@. Try again.", table: nil)
+                return String.localizedStringWithFormat(format, name)
+            case .unexpectedReply: return String(localized: "setup.download.reply", defaultValue: "The model host returned an unexpected response. Try again.", bundle: bundle)
+            case .network: return String(localized: "setup.download.network", defaultValue: "Could not download from Hugging Face. Check your connection and try again.", bundle: bundle)
             }
         }
     }

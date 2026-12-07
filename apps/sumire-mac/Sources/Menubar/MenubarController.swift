@@ -206,14 +206,14 @@ final class MenubarController: NSObject {
         menu.addItem(restartItem)
 
         stopItem = item(String(localized: "menubar.item.stop_server",
-                                defaultValue: "Stop Server",
+                                defaultValue: "Stop Server", bundle: AppLanguage.current.bundle,
                                 comment: "Menubar item that stops the running server"),
                          action: #selector(stopServer),
                          symbol: "stop.circle")
         menu.addItem(stopItem)
 
         startItem = item(String(localized: "menubar.item.start_server",
-                                 defaultValue: "Start Server",
+                                 defaultValue: "Start Server", bundle: AppLanguage.current.bundle,
                                  comment: "Menubar item that starts the server"),
                           action: #selector(startServer),
                           symbol: "play.circle")
@@ -222,7 +222,7 @@ final class MenubarController: NSObject {
         menu.addItem(.separator())
 
         overviewItem = item(String(localized: "menubar.item.overview",
-                                    defaultValue: "Overview",
+                                    defaultValue: "Overview", bundle: AppLanguage.current.bundle,
                                     comment: "Menubar item showing model, memory, active, waiting"),
                              action: nil,
                              symbol: "chart.bar")
@@ -262,7 +262,7 @@ final class MenubarController: NSObject {
         menu.addItem(.separator())
 
         settingsItem = item(String(localized: "menubar.item.settings",
-                                    defaultValue: "Settings…",
+                                    defaultValue: "Settings…", bundle: AppLanguage.current.bundle,
                                     comment: "Menubar item that opens the native settings window"),
                              action: #selector(openSettings),
                              symbol: "gearshape",
@@ -288,7 +288,7 @@ final class MenubarController: NSObject {
         menu.addItem(.separator())
 
         let about = item(String(localized: "menubar.item.about",
-                                 defaultValue: "About sumire",
+                                 defaultValue: "About sumire", bundle: AppLanguage.current.bundle,
                                  comment: "Menubar item that opens the standard About window"),
                           action: #selector(showAbout),
                           symbol: "info.circle")
@@ -297,7 +297,7 @@ final class MenubarController: NSObject {
         menu.addItem(.separator())
 
         let quit = item(String(localized: "menubar.item.quit",
-                                defaultValue: "Quit sumire",
+                                defaultValue: "Quit sumire", bundle: AppLanguage.current.bundle,
                                 comment: "Menubar item that terminates the app (Cmd-Q)"),
                          action: #selector(quitApp),
                          symbol: "power",

@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppServices.self) private var services
     @State private var selection: SettingsSection? = .general
+    @State private var language = AppLanguage.current
     @State private var portText = ""
     @State private var autoStart = true
     @State private var showDockIcon = false
@@ -24,7 +25,8 @@ struct SettingsView: View {
         } detail: {
             Form {
                 switch selection ?? .general {
-                case .general, .startup: startup
+                case .general: languageOptions; startup
+                case .startup: startup
                 case .appearance: appearance
                 case .model, .storage: model
                 case .generation: generation
@@ -61,16 +63,28 @@ struct SettingsView: View {
         }
     }
 
+    private var languageOptions: some View {
+        let bundle = language.bundle
+        return Section(String(localized: "setup.language.picker", defaultValue: "Language", bundle: bundle)) {
+            Picker(String(localized: "setup.language.picker", defaultValue: "Language", bundle: bundle), selection: $language) {
+                ForEach(AppLanguage.allCases) { item in Text(item.nativeName).tag(item) }
+            }
+            .onChange(of: language) { _, choice in AppLanguage.select(choice) }
+            Text(String(localized: "settings.language.menu_restart", defaultValue: "Menu bar items use this language the next time sumire opens.", bundle: bundle))
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var startup: some View {
-        Section(String(localized: "settings.startup.launch", defaultValue: "Launch")) {
-            Toggle(String(localized: "settings.startup.start_worker", defaultValue: "Start the local worker when sumire opens"), isOn: $autoStart)
+        Section(String(localized: "settings.startup.launch", defaultValue: "Launch", bundle: AppLanguage.current.bundle)) {
+            Toggle(String(localized: "settings.startup.start_worker", defaultValue: "Start the local worker when sumire opens", bundle: AppLanguage.current.bundle), isOn: $autoStart)
                 .onChange(of: autoStart) { _, value in
                     guard value != services.config.autoStartOnLaunch else { return }
                     var next = services.config
                     next.autoStartOnLaunch = value
                     if !save(next) { autoStart = services.config.autoStartOnLaunch }
                 }
-            Text(String(localized: "settings.startup.next_app_launch", defaultValue: "This applies at the next app launch. Use the menu bar to start or stop the worker now."))
+            Text(String(localized: "settings.startup.next_app_launch", defaultValue: "This applies at the next app launch. Use the menu bar to start or stop the worker now.", bundle: AppLanguage.current.bundle))
                 .foregroundStyle(.secondary)
         }
     }
@@ -83,8 +97,8 @@ struct SettingsView: View {
     }
 
     private var model: some View {
-        Section(String(localized: "settings.model.variant", defaultValue: "Model Variant")) {
-            LabeledContent(String(localized: "settings.model.installed_variant", defaultValue: "Configured model"), value: "Qwen4-35B-A3B \(LocalModelImport.modelName(services.config.selectedVariant))")
+        Section(String(localized: "settings.model.variant", defaultValue: "Model Variant", bundle: AppLanguage.current.bundle)) {
+            LabeledContent(String(localized: "settings.model.installed_variant", defaultValue: "Configured model", bundle: AppLanguage.current.bundle), value: "Qwen4-35B-A3B \(LocalModelImport.modelName(services.config.selectedVariant))")
             LabeledContent(String(localized: "settings.storage.models", defaultValue: "Models"), value: SumirePaths.modelsDir.path)
             Button(String(localized: "settings.storage.open", defaultValue: "Open in Finder")) {
                 NSWorkspace.shared.open(SumirePaths.modelsDir)
@@ -94,23 +108,23 @@ struct SettingsView: View {
     }
 
     private var generation: some View {
-        Section(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)")) {
-            Picker(String(localized: "settings.generation.mtp_next", defaultValue: "Mode on next worker start"), selection: Binding(
+        Section(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)", bundle: AppLanguage.current.bundle)) {
+            Picker(String(localized: "settings.generation.mtp_next", defaultValue: "Mode on next worker start", bundle: AppLanguage.current.bundle), selection: Binding(
                 get: { services.config.mtpByVariant[services.config.selectedVariant] == "on" ? "on" : "off" },
                 set: { mode in
                     var next = services.config
                     next.mtpByVariant[next.selectedVariant] = mode
                     if save(next) {
-                        feedback = String(localized: "settings.generation.mtp_saved", defaultValue: "MTP setting saved. Restart the worker to apply it.")
+                        feedback = String(localized: "settings.generation.mtp_saved", defaultValue: "MTP setting saved. Restart the worker to apply it.", bundle: AppLanguage.current.bundle)
                     }
                 }
             )) {
-                Text(String(localized: "settings.generation.mtp_off", defaultValue: "OFF — standard generation")).tag("off")
-                Text(String(localized: "settings.generation.mtp_on", defaultValue: "ON — use model MTP head")).tag("on")
+                Text(String(localized: "settings.generation.mtp_off", defaultValue: "OFF — standard generation", bundle: AppLanguage.current.bundle)).tag("off")
+                Text(String(localized: "settings.generation.mtp_on", defaultValue: "ON — use model MTP head", bundle: AppLanguage.current.bundle)).tag("on")
             }
-            LabeledContent(String(localized: "settings.generation.mtp_effective", defaultValue: "Active mode"),
+            LabeledContent(String(localized: "settings.generation.mtp_effective", defaultValue: "Active mode", bundle: AppLanguage.current.bundle),
                            value: effectiveMTP.map { $0.uppercased() } ?? "—")
-            Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended on M1 Max. ON is opt-in and uses the selected checkpoint’s embedded draft head."))
+            Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended on M1 Max. ON is opt-in and uses the selected checkpoint’s embedded draft head.", bundle: AppLanguage.current.bundle))
                 .foregroundStyle(.secondary)
         }
     }
@@ -140,12 +154,12 @@ struct SettingsView: View {
     }
 
     private var diagnostics: some View {
-        Section(String(localized: "settings.diagnostics.current", defaultValue: "Current State")) {
-            LabeledContent(String(localized: "settings.diagnostics.worker", defaultValue: "Worker"), value: serverLabel)
+        Section(String(localized: "settings.diagnostics.current", defaultValue: "Current State", bundle: AppLanguage.current.bundle)) {
+            LabeledContent(String(localized: "settings.diagnostics.worker", defaultValue: "Worker", bundle: AppLanguage.current.bundle), value: serverLabel)
             if let problem = services.server?.modelLoadError {
                 Label(problem, systemImage: "exclamationmark.triangle")
             }
-            Button(String(localized: "settings.diagnostics.open_fault_log", defaultValue: "Reveal Fault Log")) {
+            Button(String(localized: "settings.diagnostics.open_fault_log", defaultValue: "Reveal Fault Log", bundle: AppLanguage.current.bundle)) {
                 NSWorkspace.shared.activateFileViewerSelecting([SumirePaths.serverLogURL])
             }
             .disabled(!FileManager.default.fileExists(atPath: SumirePaths.serverLogURL.path))
@@ -219,15 +233,15 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .general: return String(localized: "settings.section.general", defaultValue: "General")
-        case .startup: return String(localized: "settings.section.startup", defaultValue: "Startup")
-        case .appearance: return String(localized: "settings.section.appearance", defaultValue: "Appearance")
-        case .model: return String(localized: "settings.section.model", defaultValue: "Model")
-        case .storage: return String(localized: "settings.section.storage", defaultValue: "Storage")
-        case .generation: return String(localized: "settings.section.generation", defaultValue: "Generation")
-        case .connection: return String(localized: "settings.section.connection", defaultValue: "Connection")
-        case .diagnostics: return String(localized: "settings.section.diagnostics", defaultValue: "Diagnostics")
-        case .maintenance: return String(localized: "settings.section.maintenance", defaultValue: "Maintenance")
+        case .general: return String(localized: "settings.section.general", defaultValue: "General", bundle: AppLanguage.current.bundle)
+        case .startup: return String(localized: "settings.section.startup", defaultValue: "Startup", bundle: AppLanguage.current.bundle)
+        case .appearance: return String(localized: "settings.section.appearance", defaultValue: "Appearance", bundle: AppLanguage.current.bundle)
+        case .model: return String(localized: "settings.section.model", defaultValue: "Model", bundle: AppLanguage.current.bundle)
+        case .storage: return String(localized: "settings.section.storage", defaultValue: "Storage", bundle: AppLanguage.current.bundle)
+        case .generation: return String(localized: "settings.section.generation", defaultValue: "Generation", bundle: AppLanguage.current.bundle)
+        case .connection: return String(localized: "settings.section.connection", defaultValue: "Connection", bundle: AppLanguage.current.bundle)
+        case .diagnostics: return String(localized: "settings.section.diagnostics", defaultValue: "Diagnostics", bundle: AppLanguage.current.bundle)
+        case .maintenance: return String(localized: "settings.section.maintenance", defaultValue: "Maintenance", bundle: AppLanguage.current.bundle)
         }
     }
     var icon: String {
