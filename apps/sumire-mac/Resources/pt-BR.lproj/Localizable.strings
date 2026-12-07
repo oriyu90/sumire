@@ -33,6 +33,12 @@
 "setup.wizard.show_setup" = "Mostrar configuração";
 "setup.wizard.change_model" = "Alterar modelo ou local…";
 "setup.wizard.switch_detail" = "O modelo atual continua disponível durante o download e é pausado no teste das novas configurações.";
+
+// MARK: Wizard pages (alpha.8 page-based setup)
+"setup.wizard.generation" = "Geração";
+"setup.wizard.generation_detail" = "Escolha o modo de geração e os valores padrão de amostragem. As requisições da API podem substituí-los dentro desses intervalos.";
+"setup.wizard.memory_detail" = "Controla os caches de RAM e disco que reutilizam o estado do prompt entre requisições.";
+"setup.wizard.startup" = "Inicialização";
 "settings.connection.invalid_port" = "Digite uma porta de 1024 a 65535.";
 "setup.folder.detail" = "Escolha uma pasta com um modelo existente ou uma pasta vazia para o download. Você pode continuar a configuração durante o download.";
 "setup.folder.choose" = "Escolher pasta do modelo…";

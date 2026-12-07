@@ -4,7 +4,7 @@ import Observation
 /// The first-run draft. No configuration or language preference is committed until the probe passes.
 @MainActor @Observable
 final class SetupSession {
-    enum Step: Int, CaseIterable { case language, model, usage, connection, review }
+    enum Step: Int, CaseIterable { case language, model, generation, memory, context, queue, startup, connection, review }
     enum Phase: Equatable { case idle, downloading, ready, checking, probing }
     enum KeyChoice: String { case keepOrGenerate, generate, custom }
     private enum SetupProblem: Error { case portConflict, invalidSettings }
@@ -23,9 +23,40 @@ final class SetupSession {
     var mtp = "off"
     var autoStart = true
     var tuning = SetupTuning()
+    /// Draft text of the total-context field. The session keeps it so an
+    /// unparseable or empty entry blocks the context page instead of
+    /// reverting to the previous value silently.
+    var contextInput = "" {
+        didSet {
+            if let value = parsedContextInput { tuning.context.max_total_tokens = value }
+        }
+    }
+    private var parsedContextInput: Int? { Int(contextInput.trimmingCharacters(in: .whitespacesAndNewlines)) }
     static let minimumMTPProbeTokens = 8
     var canProbeMTP: Bool { mtp != "on" || tuning.generation.max_tokens >= Self.minimumMTPProbeTokens }
-    var validTuning: Bool { tuning.isValid && canProbeMTP }
+    var validSampling: Bool {
+        let generation = tuning.generation
+        return (1...32768).contains(generation.max_tokens)
+            && (0...2).contains(generation.temperature)
+            && (0...1).contains(generation.top_p)
+            && (0...100).contains(generation.top_k)
+            && (0...2).contains(generation.repetition_penalty)
+    }
+    var validGeneration: Bool { validSampling && canProbeMTP }
+    var validMemory: Bool { tuning.cache.isValid }
+    var validContext: Bool {
+        tuning.context.isValid && tuning.context.max_total_tokens > tuning.generation.max_tokens
+    }
+    var contextDraftValid: Bool { parsedContextInput != nil }
+    var validQueue: Bool {
+        let admission = tuning.admission
+        return (1...4).contains(admission.max_active_requests)
+            && (0...64).contains(admission.max_waiting_requests)
+            && (1 << 20...(1 << 30)).contains(admission.max_waiting_payload_bytes)
+            && (1024...1048576).contains(admission.max_waiting_input_tokens)
+            && (10...3600).contains(admission.queue_timeout_seconds)
+    }
+    var validTuning: Bool { tuning.isValid && canProbeMTP && contextDraftValid }
     var lan = false { didSet { portInUse = false } }
     let hostOverride: String?
     let keyIsOverridden: Bool
@@ -98,6 +129,7 @@ final class SetupSession {
             lan = priorConfig.bindAddress == "0.0.0.0"
         }
         if let hostOverride = self.hostOverride { lan = hostOverride == "0.0.0.0" }
+        contextInput = String(tuning.context.max_total_tokens)
     }
 
     var strings: Bundle { language.bundle }
@@ -114,7 +146,11 @@ final class SetupSession {
     var canNavigate: Bool { !cancelling && !finishing && (canChangeModel || phase == .downloading) }
     var canAdvance: Bool {
         canNavigate && (step != .model || (profile != nil && !folderProblem))
-            && (step != .usage || validTuning) && (step != .connection || validConnection)
+            && (step != .generation || validGeneration)
+            && (step != .memory || validMemory)
+            && (step != .context || (validContext && contextDraftValid))
+            && (step != .queue || validQueue)
+            && (step != .connection || validConnection)
     }
     var canFinish: Bool {
         step == .review && validConnection && validTuning && profile != nil && canNavigate && !downloadFailed
@@ -137,9 +173,13 @@ final class SetupSession {
         case .language: continueFromLanguage()
         case .model:
             guard profile != nil else { return }
-            step = .usage
+            step = .generation
             if source == nil && !installed && phase != .downloading { startDownload() }
-        case .usage: step = .connection
+        case .generation: step = .memory
+        case .memory: step = .context
+        case .context: step = .queue
+        case .queue: step = .startup
+        case .startup: step = .connection
         case .connection:
             guard let port else { return }
             // Find an occupied local endpoint while there is still time to change it.
@@ -157,6 +197,15 @@ final class SetupSession {
     func resetPort() {
         portText = String(portOverride ?? ProductIdentity.effectiveDefaultPort)
         portInUse = false
+    }
+
+    func useContextPreset(_ tokens: Int) {
+        contextInput = String(tokens)
+    }
+
+    func resetTuning() {
+        tuning = SetupTuning()
+        contextInput = String(tuning.context.max_total_tokens)
     }
 
     func editWhileWaiting() {
@@ -226,6 +275,7 @@ final class SetupSession {
         mtp = "off"
         autoStart = true
         tuning = SetupTuning()
+        contextInput = String(tuning.context.max_total_tokens)
         lan = hostOverride == "0.0.0.0"
         keyChoice = .keepOrGenerate
         customKey = ""

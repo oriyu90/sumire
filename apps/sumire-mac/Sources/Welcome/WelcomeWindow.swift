@@ -95,7 +95,11 @@ private struct StartupSetupFlow: View {
                     switch session.step {
                     case .language: languageStep
                     case .model: modelStep
-                    case .usage: usageStep
+                    case .generation: GenerationTuningPage(session: session)
+                    case .memory: MemoryTuningPage(session: session)
+                    case .context: ContextTuningPage(session: session)
+                    case .queue: QueueTuningPage(session: session)
+                    case .startup: startupStep
                     case .connection: connectionStep
                     case .review: reviewStep
                     }
@@ -111,6 +115,14 @@ private struct StartupSetupFlow: View {
         .frame(width: 600, height: 464)
     }
 
+    /// Pages the user actually walks through. Reconfiguration starts at the
+    /// model page, so the language page is not part of that count.
+    private var visibleSteps: [SetupSession.Step] {
+        session.reconfiguring ? SetupSession.Step.allCases.filter { $0 != .language } : SetupSession.Step.allCases
+    }
+
+    private var stepPosition: Int { visibleSteps.firstIndex(of: session.step) ?? 0 }
+
     private var header: some View {
         let title: String
         let icon: String
@@ -121,9 +133,21 @@ private struct StartupSetupFlow: View {
         case .model:
             title = String(localized: "setup.local.title", defaultValue: "Set up sumire", bundle: strings)
             icon = "shippingbox"
-        case .usage:
-            title = text("setup.wizard.usage", "Generation and Startup")
+        case .generation:
+            title = text("setup.wizard.generation", "Generation")
             icon = "slider.horizontal.3"
+        case .memory:
+            title = text("setup.tuning.cache", "Memory and caches")
+            icon = "memorychip"
+        case .context:
+            title = text("setup.tuning.prefill", "Prefill and context")
+            icon = "brain"
+        case .queue:
+            title = text("setup.tuning.queue", "Concurrency and queue")
+            icon = "hourglass"
+        case .startup:
+            title = text("setup.wizard.startup", "Startup")
+            icon = "power"
         case .connection:
             title = text("setup.wizard.connection", "Local API Connection")
             icon = "network"
@@ -131,12 +155,17 @@ private struct StartupSetupFlow: View {
             title = text("setup.wizard.review", "Review Your Setup")
             icon = "checklist"
         }
-        return HStack(alignment: .firstTextBaseline) {
-            Label(title, systemImage: icon).font(.title2.bold())
-            Spacer()
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Label(title, systemImage: icon).font(.title2.bold())
+                Spacer()
+                if !session.configured {
+                    Text("\(stepPosition + 1) / \(visibleSteps.count)")
+                        .monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
             if !session.configured {
-                Text("\(session.step.rawValue + (session.reconfiguring ? 0 : 1)) / \(SetupSession.Step.allCases.count - (session.reconfiguring ? 1 : 0))")
-                    .monospacedDigit().foregroundStyle(.secondary)
+                ProgressView(value: Double(stepPosition + 1), total: Double(visibleSteps.count))
             }
         }
     }
@@ -190,29 +219,12 @@ private struct StartupSetupFlow: View {
         }
     }
 
-    private var mtpTitle: String {
-        String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)", bundle: strings)
-    }
-    private var mtpOff: String {
-        String(localized: "settings.generation.mtp_off", defaultValue: "OFF — standard generation", bundle: strings)
-    }
-    private var mtpOn: String {
-        String(localized: "settings.generation.mtp_on", defaultValue: "ON — use model MTP head", bundle: strings)
-    }
     private var startupTitle: String {
         String(localized: "settings.startup.start_worker", defaultValue: "Start the local worker when sumire opens", bundle: strings)
     }
 
-    private var usageStep: some View {
+    private var startupStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Picker(mtpTitle, selection: $session.mtp) {
-                Text(mtpOff).tag("off")
-                Text(mtpOn).tag("on")
-            }
-            Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended. ON is opt-in and uses the selected checkpoint’s embedded draft head.", bundle: strings))
-                .foregroundStyle(.secondary)
-            SetupTuningForm(session: session)
-            Divider()
             Toggle(startupTitle, isOn: $session.autoStart)
             Text(text("setup.wizard.startup_detail", "This controls future launches. Setup starts the worker now to test the model."))
                 .foregroundStyle(.secondary)
@@ -285,25 +297,32 @@ private struct StartupSetupFlow: View {
     }
 
     private var reviewStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let options = session.tuning
+        return VStack(alignment: .leading, spacing: 12) {
             Text(text("setup.wizard.review_detail", "Your choices are saved only after the model passes a local generation test."))
                 .foregroundStyle(.secondary)
             if session.reconfiguring {
                 Text(text("setup.wizard.switch_detail", "The current model stays available during download. It stops briefly when sumire tests the new settings."))
                     .foregroundStyle(.secondary)
             }
+            if !session.validTuning {
+                Label(text("setup.tuning.invalid", "Check the ranges and leave room for the prompt in the context limit."), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+            }
             LabeledContent(text("setup.wizard.model", "Model"), value: session.modelLabel)
             LabeledContent(locationLabel) { Text(modelPath).lineLimit(2).truncationMode(.middle).help(modelPath) }
-            LabeledContent(mtpTitle, value: session.mtp == "on" ? mtpOn : mtpOff)
-            LabeledContent(startupTitle, value: session.autoStart ? "✓" : "—")
-            let options = session.tuning
+            // Summary rows follow the page order: generation, memory, context,
+            // queue, startup, then connection.
+            LabeledContent(setupMTPTitle(strings), value: setupMTPModeLabel(strings, session.mtp))
             LabeledContent(text("setup.tuning.sampling", "Generated text defaults")) {
                 Text("T \(options.generation.temperature.formatted()) · P \(options.generation.top_p.formatted()) · K \(options.generation.top_k) · RP \(options.generation.repetition_penalty.formatted()) · \(options.generation.max_tokens) tok")
             }
-            LabeledContent(text("setup.tuning.prefill", "Prefill and context"), value: "\(options.context.prefill_step_size) / \(options.context.max_total_tokens) tok")
             LabeledContent(text("setup.tuning.ngram", "Keep Qwen4 N-gram in RAM"), value: options.cache.ngram_in_ram ? "RAM" : "mmap")
             LabeledContent(text("setup.tuning.cache", "Memory and caches"), value: "Hot: \(session.mtp == "off" && options.cache.hot_cache_enabled ? "\(options.cache.hot_cache_mib) MiB" : "OFF") · SSD: \(session.mtp == "off" && options.cache.ssd_cache_enabled ? "\(options.cache.ssd_cache_gib) GiB" : "OFF")")
+            LabeledContent(text("setup.tuning.context", "Total context (tokens)"), value: options.context.max_total_tokens.formatted())
+            LabeledContent(text("setup.tuning.chunk", "Prefill chunk (tokens)"), value: options.context.prefill_step_size.formatted())
             LabeledContent(text("setup.tuning.queue", "Concurrency and queue"), value: "\(session.mtp == "on" ? 1 : options.admission.max_active_requests) + \(options.admission.max_waiting_requests) · \(options.admission.queue_timeout_seconds) s")
+            LabeledContent(startupTitle, value: session.autoStart ? "✓" : "—")
             LabeledContent(text("setup.tuning.lan", "Allow API access from the local network"), value: session.lan ? "ON" : "OFF")
             LabeledContent(text("setup.tuning.key", "API key"), value: session.keyIsOverridden
                 ? text("setup.tuning.key_override_short", "Provided by launch environment") : keyChoiceLabel(session.keyChoice))

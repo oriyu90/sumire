@@ -33,6 +33,12 @@
 "setup.wizard.show_setup" = "セットアップを表示";
 "setup.wizard.change_model" = "モデル・保存先を変更…";
 "setup.wizard.switch_detail" = "ダウンロード中は現在のモデルを使えます。新しい設定の動作確認中だけ利用を一時停止します。";
+
+// MARK: セットアップ — ページ（alpha.8 のページ式セットアップ）
+"setup.wizard.generation" = "生成";
+"setup.wizard.generation_detail" = "生成モードと既定のサンプリング値を選びます。API リクエストは範囲内であればこれを個別に上書きできます。";
+"setup.wizard.memory_detail" = "リクエスト間でプロンプト状態を再利用する RAM・ディスクキャッシュを制御します。";
+"setup.wizard.startup" = "起動";
 "settings.connection.invalid_port" = "1024〜65535のポート番号を入力してください。";
 "setup.folder.detail" = "既存のモデルが入ったフォルダや、ダウンロード先にする空のフォルダを選べます。ダウンロード中もセットアップを進められます。";
 "setup.folder.choose" = "モデルフォルダを選択…";
@@ -164,7 +170,7 @@
 "setup.tuning.wait_seconds" = "最大待ち時間（秒）";
 "setup.tuning.wait_tokens" = "待機中の推定入力トークン上限";
 "setup.tuning.wait_bytes" = "待機中のリクエスト容量上限（バイト）";
-"setup.tuning.queue_detail" = "待機件数を 0 にすると、処理中は新規リクエストを拒否します。それ以外は到着順に空きを待ち、最大待ち時間を超えると終了します。";
+"setup.tuning.queue_detail" = "待機件数を 0 にすると、処理中は新規リクエストを拒否します。それ以外は到着順に空きを待ち、最大待ち時間を超えると終了します。既定では、長い文は生成実行中は待てず、後で再試行になります。";
 "setup.tuning.invalid" = "入力範囲を確認し、コンテキストに入力トークンの余裕を確保してください。";
 "setup.tuning.defaults" = "詳細設定を初期値に戻す";
 "setup.tuning.folder_error" = "指定フォルダを確認できませんでした。アクセス権を確認するか、別のフォルダを選択してください。";
@@ -182,6 +188,16 @@
 "setup.tuning.key_custom" = "自分でキーを指定する";
 "setup.tuning.key_requirements" = "空白を含まない半角 ASCII 32〜256 文字で、推測されにくいランダムなキーを指定してください。";
 "setup.tuning.key_detail" = "API にはキーが必要です。キーはキーチェーンに保存され、設定後に「設定 → 接続」からコピーできます。";
+"setup.tuning.range_invalid" = "表示された範囲内で数値を入力してください。";
+"setup.tuning.context_range" = "総コンテキストを許可された範囲内で入力してください。";
+"setup.tuning.context_output" = "出力トークン上限は総コンテキストより小さくしてください。";
+"setup.tuning.context_note" = "総コンテキストには入力と出力の両方が含まれます。コンテキストを大きくしたり同時リクエストを増やすと、メモリ消費が増え、速度が落ちることがあります。";
+
+// MARK: Settings — context
+"settings.context.title" = "コンテキスト";
+"settings.context.hint" = "総枠は入力と要求した出力の合計です。長文ほどメモリと時間がかかります。変更は次回のワーカー起動時に反映されます。";
+"settings.context.invalid" = "2,048〜1,048,576 トークンの範囲で、出力上限より大きい値を入力してください。";
+"settings.context.save" = "コンテキスト上限を保存";
 
 // MARK: Settings — language
 "settings.language.menu_restart" = "メニューバーの項目は、次回 sumire を開いたときからこの言語になります。";

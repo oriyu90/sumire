@@ -34,6 +34,18 @@
 "setup.wizard.show_setup" = "Show Setup";
 "setup.wizard.change_model" = "Change Model or Location…";
 "setup.wizard.switch_detail" = "The current model stays available during download, then stops while sumire tests the new settings.";
+
+// MARK: Wizard pages (alpha.8 page-based setup)
+"setup.wizard.generation" = "Generation";
+"setup.wizard.generation_detail" = "Choose the generation mode and default sampling values. API requests can override sampling within these ranges.";
+"setup.wizard.memory_detail" = "Control the RAM and disk caches that reuse prompt state across requests.";
+"setup.wizard.startup" = "Startup";
+
+// MARK: Tuning pages (alpha.8)
+"setup.tuning.range_invalid" = "Enter values within the indicated ranges.";
+"setup.tuning.context_range" = "Enter a total context within the allowed range.";
+"setup.tuning.context_output" = "The output token limit must be smaller than the total context.";
+"setup.tuning.context_note" = "Total context covers the prompt and the generated output together. Larger contexts and more concurrent requests use more memory and can be slower.";
 "settings.connection.invalid_port" = "Enter a port from 1024 to 65535.";
 "setup.folder.detail" = "Choose a folder to use an existing model or to download the selected studio-rizi model. You can continue setup during the download.";
 "setup.folder.choose" = "Choose Model Folder…";

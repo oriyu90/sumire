@@ -2,6 +2,12 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.8 (unpublished)
+
+- Review setup in dedicated pages without collapsed groups. Model acquisition continues while you configure; setup runs the authenticated check only after final confirmation.
+- Both pinned Qwen4-35B-A3B variants declare a 1,048,576-token text window. Configure a total input-plus-output budget up to that limit in setup or Settings → Generation. New configurations default to 262,144 tokens; existing saved values are preserved.
+- `/v1/models` reports the configured effective window and the model limit separately. Over-budget requests report the token counts and are rejected before inference.
+
 ## v0.1.0-alpha.7 (unpublished)
 
 - With MTP OFF, enable Hot and SSD prompt caches independently and configure capacity and entry limits in setup or under Settings → Generation. Saved settings apply on the next worker start; existing cache preferences carry over.

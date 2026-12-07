@@ -6,6 +6,148 @@ final class SetupSessionTests: XCTestCase {
         status: "verified", architecture: "qwen4_moe", bytes: 100, required_files: ["model-00001-of-00001.safetensors"])
 
     @MainActor
+    func testPageOrderIsFixedAndBackWalksEveryPage() async throws {
+        XCTAssertEqual(SetupSession.Step.allCases, [.language, .model, .generation, .memory, .context, .queue, .startup, .connection, .review])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let session = SetupSession(configured: false, defaultRoot: root, portOverride: nil,
+                                   loadProfile: { _ in Self.profile }, portIsInUse: { _ in false },
+                                   install: { _, _, _ in })
+        session.next()
+        XCTAssertEqual(session.step, .model)
+        session.next()  // Leaving the model page starts the download.
+        await session.waitForOperation()
+        XCTAssertEqual(session.step, .generation)  // A finished download does not move the page.
+        XCTAssertEqual(session.phase, .ready)
+        for expected: SetupSession.Step in [.memory, .context, .queue, .startup, .connection, .review] {
+            session.next()
+            XCTAssertEqual(session.step, expected)
+        }
+        XCTAssertTrue(session.canFinish)
+        for expected: SetupSession.Step in [.connection, .startup, .queue, .context, .memory, .generation, .model, .language] {
+            session.back()
+            XCTAssertEqual(session.step, expected)
+        }
+    }
+
+    @MainActor
+    func testEachTuningPageBlocksAdvanceUntilValid() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let session = SetupSession(configured: false, defaultRoot: root, portOverride: nil,
+                                   loadProfile: { _ in Self.profile }, install: { _, _, _ in })
+        session.next()
+        session.next()
+        await session.waitForOperation()
+        XCTAssertEqual(session.step, .generation)
+        // The generation page rejects out-of-range sampling values.
+        session.tuning.generation.temperature = 2.5
+        XCTAssertFalse(session.canAdvance)
+        session.next()
+        XCTAssertEqual(session.step, .generation)
+        session.tuning.generation.temperature = 0.7
+        // MTP needs headroom for the setup probe.
+        session.mtp = "on"
+        session.tuning.generation.max_tokens = 7
+        XCTAssertFalse(session.canAdvance)
+        session.next()
+        XCTAssertEqual(session.step, .generation)
+        session.tuning.generation.max_tokens = 8
+        session.mtp = "off"
+        XCTAssertTrue(session.canAdvance)
+        session.next()
+        XCTAssertEqual(session.step, .memory)
+        // The memory page rejects cache limits out of range.
+        session.tuning.cache.hot_cache_enabled = true
+        session.tuning.cache.hot_cache_mib = 5000
+        XCTAssertFalse(session.canAdvance)
+        session.next()
+        XCTAssertEqual(session.step, .memory)
+        session.tuning.cache.hot_cache_mib = 512
+        session.next()
+        XCTAssertEqual(session.step, .context)
+        // The context page rejects totals below the minimum…
+        session.tuning.context.max_total_tokens = 1024
+        XCTAssertFalse(session.canAdvance)
+        session.next()
+        XCTAssertEqual(session.step, .context)
+        // …and totals without room for the prompt.
+        session.tuning.context.max_total_tokens = session.tuning.generation.max_tokens
+        XCTAssertFalse(session.canAdvance)
+        // An empty or unparseable draft blocks even when the stored value is valid.
+        session.useContextPreset(SetupTuning.Context.recommended)
+        XCTAssertTrue(session.canAdvance)
+        session.contextInput = ""
+        XCTAssertFalse(session.contextDraftValid)
+        XCTAssertFalse(session.canAdvance)
+        session.contextInput = "abc"
+        XCTAssertFalse(session.canAdvance)
+        session.contextInput = "1048577"
+        XCTAssertFalse(session.canAdvance)
+        session.contextInput = "262141"
+        XCTAssertEqual(session.tuning.context.max_total_tokens, 262_141)
+        XCTAssertTrue(session.canAdvance)
+        session.useContextPreset(SetupTuning.Context.modelMaximum)
+        XCTAssertEqual(session.contextInput, String(SetupTuning.Context.modelMaximum))
+        XCTAssertEqual(session.tuning.context.max_total_tokens, SetupTuning.Context.modelMaximum)
+        XCTAssertTrue(session.canAdvance)
+        session.next()
+        XCTAssertEqual(session.step, .queue)
+        // The queue page rejects waits out of range.
+        session.tuning.admission.max_waiting_requests = 65
+        XCTAssertFalse(session.canAdvance)
+        session.next()
+        XCTAssertEqual(session.step, .queue)
+        session.tuning.admission.max_waiting_requests = 8
+        session.next()
+        XCTAssertEqual(session.step, .startup)
+        // Startup has no gate of its own; the connection page validates the port.
+        session.next()
+        XCTAssertEqual(session.step, .connection)
+        session.portText = "nope"
+        XCTAssertFalse(session.canAdvance)
+    }
+
+    @MainActor
+    func testContextPresetsAndResetKeepDraftConsistent() throws {
+        let session = SetupSession(configured: false)
+        XCTAssertEqual(SetupTuning.Context.minimum, 2_048)
+        XCTAssertEqual(SetupTuning.Context.recommended, 262_144)
+        XCTAssertEqual(SetupTuning.Context.modelMaximum, 1_048_576)
+        XCTAssertEqual(session.contextInput, String(SetupTuning.Context.recommended))
+        XCTAssertTrue(session.validContext)
+        session.useContextPreset(SetupTuning.Context.modelMaximum)
+        XCTAssertEqual(session.tuning.context.max_total_tokens, SetupTuning.Context.modelMaximum)
+        XCTAssertEqual(session.contextInput, String(SetupTuning.Context.modelMaximum))
+        XCTAssertTrue(session.validContext)
+        session.tuning.context.max_total_tokens = 512
+        XCTAssertFalse(session.validContext)
+        session.resetTuning()
+        XCTAssertEqual(session.tuning, SetupTuning())
+        XCTAssertEqual(session.contextInput, String(SetupTuning().context.max_total_tokens))
+        XCTAssertTrue(session.validContext)
+    }
+
+    @MainActor
+    func testFinishRequiresTheReviewPage() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let session = SetupSession(configured: false, defaultRoot: root, portOverride: nil,
+                                   loadProfile: { _ in Self.profile }, install: { _, _, _ in })
+        session.next()
+        session.next()
+        await session.waitForOperation()
+        XCTAssertFalse(session.canFinish)  // Still on the generation page.
+        session.finish()
+        XCTAssertFalse(session.finishing)  // Finish is ignored outside review.
+        for _ in 0..<5 { session.next() }  // memory, context, queue, startup, connection.
+        XCTAssertEqual(session.step, .connection)
+        XCTAssertFalse(session.canFinish)
+        session.next()
+        XCTAssertEqual(session.step, .review)
+        XCTAssertTrue(session.canFinish)
+        session.finish()  // Explicit confirmation on the review page.
+        XCTAssertTrue(session.finishing)
+    }
+
+    @MainActor
     func testDownloadKeepsRunningThroughNavigationAndCancel() async throws {
         let (progress, signal) = AsyncStream<Void>.makeStream()
         let (resume, gate) = AsyncStream<Void>.makeStream()
@@ -21,13 +163,13 @@ final class SetupSessionTests: XCTestCase {
         session.next()
         XCTAssertEqual(session.step, .model)
         session.next()
-        XCTAssertEqual(session.step, .usage)
+        XCTAssertEqual(session.step, .generation)
         XCTAssertEqual(session.phase, .downloading)
         var started = progress.makeAsyncIterator()
         _ = await started.next()
         session.mtp = "on"
         session.autoStart = false
-        session.next()
+        for _ in 0..<5 { session.next() }  // memory, context, queue, startup, connection.
         XCTAssertEqual(session.step, .connection)
         session.portText = "65536"
         session.next()
@@ -59,6 +201,7 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertEqual(session.mtp, "off")
         XCTAssertTrue(session.autoStart)
         XCTAssertEqual(session.port, ProductIdentity.effectiveDefaultPort)
+        XCTAssertEqual(session.contextInput, String(SetupTuning().context.max_total_tokens))
     }
 
     @MainActor
@@ -70,10 +213,11 @@ final class SetupSessionTests: XCTestCase {
             if await attempts.next() == 1 { throw ModelDownload.Failure.network }
         }
         session.next()
-        session.next()
+        session.next()  // Generation page; the download starts and fails on attempt one.
         session.mtp = "on"
         session.autoStart = false
-        session.next()
+        for _ in 0..<5 { session.next() }  // memory, context, queue, startup, connection.
+        XCTAssertEqual(session.step, .connection)
         session.portText = "18092"
         session.next()
         await session.waitForOperation()
@@ -101,6 +245,10 @@ final class SetupSessionTests: XCTestCase {
                                    loadProfile: { _ in Self.profile }, portIsInUse: { _ in nowOccupied }) { _, _, _ in
             for await _ in resume { break }
         }
+        session.next()
+        session.next()
+        session.next()
+        session.next()
         session.next()
         session.next()
         session.next()
@@ -282,7 +430,7 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertEqual(session.source?.resolvingSymlinksInPath().path, candidate.resolvingSymlinksInPath().path)
         session.next()
         await session.waitForOperation()
-        XCTAssertEqual(session.step, .usage)
+        XCTAssertEqual(session.step, .generation)
         XCTAssertNotEqual(session.phase, .downloading)
         let count = await attempts.value
         XCTAssertEqual(count, 0)
@@ -311,6 +459,7 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertEqual(session.mtp, "off")
         XCTAssertEqual(session.downloadRoot, SumirePaths.modelsDir)
         XCTAssertEqual(session.phase, .idle)
+        XCTAssertEqual(session.contextInput, String(SetupTuning().context.max_total_tokens))
         XCTAssertEqual(AppLanguage.stored, stored)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: parent.path), [])
     }

@@ -33,6 +33,12 @@
 "setup.wizard.show_setup" = "显示设置向导";
 "setup.wizard.change_model" = "更改模型或位置…";
 "setup.wizard.switch_detail" = "下载期间仍可使用当前模型，测试新设置时会暂停。";
+
+// MARK: Wizard pages (alpha.8 page-based setup)
+"setup.wizard.generation" = "生成";
+"setup.wizard.generation_detail" = "选择生成模式和默认采样值。API 请求可在这些范围内单独覆盖采样设置。";
+"setup.wizard.memory_detail" = "控制跨请求复用提示词状态的 RAM 和磁盘缓存。";
+"setup.wizard.startup" = "启动";
 "settings.connection.invalid_port" = "请输入 1024 至 65535 的端口号。";
 "setup.folder.detail" = "选择包含现有模型的文件夹，或选一个空文件夹作为下载位置。下载期间可以继续设置。";
 "setup.folder.choose" = "选择模型文件夹…";

@@ -1,4 +1,4 @@
-# Known limitations — v0.1.0-alpha.6
+# Known limitations — v0.1.0-alpha.8
 
 State of the alpha as recorded from the repository, not from intentions.
 Each item is a gap between the product description and what is verified to
@@ -24,6 +24,17 @@ the real model.
   automatically; check the project's GitHub Releases manually.
 
 ## Unverified
+
+- **Long context throughput and memory.** Both pinned checkpoints declare
+  1,048,576 text positions. The configurable ceiling is not a guarantee that
+  a particular Mac can prefill a full window. On the 64 GB M1 Max, oQ2.5e
+  with MTP off and a 1,024-token prefill chunk processed 262,143 input tokens
+  and produced one token in 843 seconds. Full-window inference at 1,048,576
+  tokens has not been tested. Prefill time and memory grow with input length,
+  and concurrent requests compound the cost. The setting counts
+  the formatted prompt and requested output together. The waiting queue has
+  a separate, conservative estimated-input budget; a request that can run while
+  idle may be rejected as queue-full while another generation is running.
 
 - **Hardware and setup scope.** Official oQ4e and oQ2.5e text inference
   were exercised on an M1 Max with 64 GB. Download and existing-folder setup verify the
