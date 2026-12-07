@@ -477,10 +477,13 @@ final class ServerProcess: @unchecked Sendable {
     }
 
     private func prepareInstalledModel() {
-        guard selectedVariant == LocalModelImport.variant,
-              let profile = try? LocalModelImport.bundledProfile(),
+        guard let profile = try? LocalModelImport.bundledProfile(variant: selectedVariant),
               let model = try? LocalModelImport.destination(profile: profile, modelsRoot: SumirePaths.modelsDir),
-              FileManager.default.fileExists(atPath: model.path) else { return }
+              FileManager.default.fileExists(atPath: model.path) else {
+            modelLoadError = String(localized: "model.load.not_installed", defaultValue: "The selected model is not installed.")
+            NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
+            return
+        }
         let requestID = UUID().uuidString
         prepareRequestID = requestID
         sendIPCMessage([
