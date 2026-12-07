@@ -6,6 +6,49 @@ final class SetupSessionTests: XCTestCase {
         status: "verified", architecture: "qwen4_moe", bytes: 100, required_files: ["model-00001-of-00001.safetensors"])
 
     @MainActor
+    func testStartupDraftHasIndependentLoginWorkerAndIdleChoices() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let session = SetupSession(configured: false, defaultRoot: root, launchAtLogin: true, portOverride: nil,
+                                   loadProfile: { _ in Self.profile }, install: { _, _, _ in })
+        XCTAssertNil(session.launchAtLoginChange)
+        session.launchAtLogin = false
+        XCTAssertEqual(session.launchAtLoginChange, false)
+        session.autoStart = true
+        for _ in 0..<6 { session.next() }
+        await session.waitForOperation()
+        XCTAssertEqual(session.step, .startup)
+        for invalid in ["", "-1", "1441", "2.5", "１"] {
+            session.idleMinutesText = invalid
+            XCTAssertFalse(session.canAdvance)
+            session.next()
+            XCTAssertEqual(session.step, .startup)
+        }
+        session.idleMinutesText = " 15 "
+        XCTAssertTrue(session.canAdvance)
+        let draft = try session.draftConfig(for: Self.profile, modelsRoot: root)
+        XCTAssertTrue(draft.autoStartOnLaunch)
+        XCTAssertEqual(draft.modelIdleMinutes, 15)
+        session.cancel()
+        XCTAssertTrue(session.launchAtLogin)
+        XCTAssertNil(session.launchAtLoginChange)
+        XCTAssertEqual(session.idleMinutes, 0)
+    }
+
+    func testModelIdleMinutesRoundTripAndLegacyDefault() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertNil(try AppConfig.readSettings(basePath: path).modelIdleMinutes)
+        var config = AppConfig(basePath: path)
+        config.modelIdleMinutes = 1440
+        try config.save()
+        XCTAssertEqual(try AppConfig.readSettings(basePath: path).modelIdleMinutes, 1440)
+        config.modelIdleMinutes = 0
+        try config.save()
+        XCTAssertEqual(try AppConfig.readSettings(basePath: path).modelIdleMinutes, 0)
+        XCTAssertNil(AppConfig.validatedIdleMinutes("1441"))
+    }
+
+    @MainActor
     func testPageOrderIsFixedAndBackWalksEveryPage() async throws {
         XCTAssertEqual(SetupSession.Step.allCases, [.language, .model, .generation, .memory, .context, .queue, .startup, .connection, .review])
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

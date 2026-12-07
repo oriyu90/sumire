@@ -20,18 +20,34 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     func show() {
         let session = SetupSession(configured: !reconfiguring && AppConfig.hasExistingConfig,
                                    priorConfig: reconfiguring ? services.config : nil,
-                                   priorWorker: reconfiguring ? services.server : nil)
+                                   priorWorker: reconfiguring ? services.server : nil,
+                                   launchAtLogin: LoginLaunch.status.requested)
         session.onResume = { [weak self] in
             guard let self else { return }
             self.didFinish(self.services.config, nil)
             self.window?.close()
         }
-        session.onFinish = { [weak self] config, process in
+        session.onFinish = { [weak self, weak session] config, process in
             guard let self else { return }
+            let strings = session?.strings ?? AppLanguage.current.bundle
+            var loginNotice: (String, Bool)?
+            if let requested = session?.launchAtLoginChange {
+                do {
+                    try LoginLaunch.apply(requested)
+                    if LoginLaunch.status == .needsApproval {
+                        loginNotice = (LoginLaunch.notice(.needsApproval, in: strings), true)
+                    }
+                } catch {
+                    loginNotice = (startupText(strings, "login.failed", "Could not change the login item. Check Login Items in System Settings or try again from sumire Settings."), true)
+                }
+            }
             self.services.updateConfig(config)
             self.services.bind(server: process)
             self.didFinish(config, process)
             self.window?.close()
+            if let (message, offerSettings) = loginNotice {
+                LoginLaunch.showSetupNotice(message, offerSettings: offerSettings, in: strings)
+            }
         }
         session.onClose = { [weak self] in self?.window?.close() }
         self.session = session
@@ -220,14 +236,22 @@ private struct StartupSetupFlow: View {
     }
 
     private var startupTitle: String {
-        String(localized: "settings.startup.start_worker", defaultValue: "Start the local worker when sumire opens", bundle: strings)
+        startupText(strings, "worker.title", "Start the local service when sumire opens")
     }
 
     private var startupStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Toggle(startupTitle, isOn: $session.autoStart)
-            Text(text("setup.wizard.startup_detail", "This controls future launches. Setup starts the worker now to test the model."))
+            Toggle(startupText(strings, "login.title", "Open sumire at Mac login"), isOn: $session.launchAtLogin)
+                .disabled(!LoginLaunch.available)
+            Text(LoginLaunch.available
+                 ? startupText(strings, "login.guide", "Optional. This opens the menu bar app when you sign in to the Mac. macOS may ask you to approve it.")
+                 : LoginLaunch.notice(.unavailable, in: strings))
                 .foregroundStyle(.secondary)
+            Toggle(startupTitle, isOn: $session.autoStart)
+            Text(startupText(strings, "worker.guide", "Keep this on if you want the API to be ready automatically whenever sumire opens. Turn it off to start the service from the menu bar yourself. Setup will test the service once either way."))
+                .foregroundStyle(.secondary)
+            Divider()
+            ModelIdleControls(text: $session.idleMinutesText, strings: strings)
         }
     }
 
@@ -268,6 +292,8 @@ private struct StartupSetupFlow: View {
                     Button(text("setup.wizard.default_port", "Use Default Port"), action: session.resetPort)
                 }
             }
+            Text(startupText(strings, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))
+                .font(.callout).foregroundStyle(.secondary)
             if session.portOverride != nil {
                 Text(text("setup.wizard.port_override", "The launch environment overrides the port."))
                     .foregroundStyle(.secondary)
@@ -322,7 +348,12 @@ private struct StartupSetupFlow: View {
             LabeledContent(text("setup.tuning.context", "Total context (tokens)"), value: options.context.max_total_tokens.formatted())
             LabeledContent(text("setup.tuning.chunk", "Prefill chunk (tokens)"), value: options.context.prefill_step_size.formatted())
             LabeledContent(text("setup.tuning.queue", "Concurrency and queue"), value: "\(session.mtp == "on" ? 1 : options.admission.max_active_requests) + \(options.admission.max_waiting_requests) · \(options.admission.queue_timeout_seconds) s")
-            LabeledContent(startupTitle, value: session.autoStart ? "✓" : "—")
+            LabeledContent(startupText(strings, "login.title", "Open sumire at Mac login"), value: session.launchAtLogin ? "ON" : "OFF")
+            LabeledContent(startupTitle, value: session.autoStart ? "ON" : "OFF")
+            if let minutes = session.idleMinutes {
+                LabeledContent(startupText(strings, "idle.label", "Unload after (minutes)"),
+                               value: minutes == 0 ? startupText(strings, "idle.always", "Keep in memory") : minutes.formatted())
+            }
             LabeledContent(text("setup.tuning.lan", "Allow API access from the local network"), value: session.lan ? "ON" : "OFF")
             LabeledContent(text("setup.tuning.key", "API key"), value: session.keyIsOverridden
                 ? text("setup.tuning.key_override_short", "Provided by launch environment") : keyChoiceLabel(session.keyChoice))

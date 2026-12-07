@@ -155,6 +155,7 @@ final class ServerProcess: @unchecked Sendable {
     private(set) var sampledDraftCalls: Int?
     private var requestedMTP = "off"
     private(set) var effectiveMTP: String?
+    private(set) var modelIsIdleUnloaded = false
     private var prepareRequestID: String?
     private(set) var modelLoadError: String?
     private var installationID: String
@@ -213,7 +214,8 @@ final class ServerProcess: @unchecked Sendable {
     @discardableResult
     func start(setupVariant: String? = nil, setupMTP: String? = nil,
                setupModelsRoot: URL? = nil, setupAPIKey: String? = nil, setupPort: Int? = nil,
-               setupBind: String? = nil, setupTuning: SetupTuning? = nil) throws -> StartResult {
+               setupBind: String? = nil, setupTuning: SetupTuning? = nil,
+               setupIdleMinutes: Int? = nil) throws -> StartResult {
         if process?.isRunning == true || (setupTransition && setupVariant == nil) { return .alreadyRunning }
         switch state {
         case .running, .starting, .stopping, .unresponsive:
@@ -253,7 +255,8 @@ final class ServerProcess: @unchecked Sendable {
         selectedVariant = setupVariant ?? saved.selectedVariant ?? LocalModelImport.variant
         requestedMTP = setupMTP ?? saved.mtpByVariant?[selectedVariant] ?? "off"
         let tuning = try (setupTuning ?? saved.setupTuning)?.sanitizedForHardware().encoded()
-        try doStart(apiKey: apiKey, tuning: tuning)
+        let idleMinutes = setupIdleMinutes ?? saved.modelIdleMinutes ?? 0
+        try doStart(apiKey: apiKey, tuning: tuning, idleMinutes: idleMinutes)
         return .started
     }
 
@@ -341,7 +344,7 @@ final class ServerProcess: @unchecked Sendable {
 
     // MARK: - Internal — spawn
 
-    private func doStart(apiKey: String?, tuning: Data?) throws {
+    private func doStart(apiKey: String?, tuning: Data?, idleMinutes: Int) throws {
         try ensureDir(basePath)
         try SumirePaths.createStandardDirectories()
         try ensureDir(logURL.deletingLastPathComponent())
@@ -380,6 +383,7 @@ final class ServerProcess: @unchecked Sendable {
         environment["SUMIRE_HOST"] = bindAddress
         environment["SUMIRE_PORT"] = String(port)
         environment["SUMIRE_MODELS_DIR"] = modelsRoot.path
+        environment["SUMIRE_MODEL_IDLE_MINUTES"] = String(idleMinutes)
         if let tuning { environment["SUMIRE_SETUP_TUNING"] = String(decoding: tuning, as: UTF8.self) }
         if let apiKey, !apiKey.isEmpty {
             // Pass a verifier, not the Keychain secret or a plaintext file.
@@ -497,7 +501,19 @@ final class ServerProcess: @unchecked Sendable {
             workerReady = true
             prepareInstalledModel()
             NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
+        case "engine.idle_unloaded":
+            modelIsIdleUnloaded = true
+            effectiveMTP = nil
+            modelLoadError = nil
+            NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
+        case "engine.reloading":
+            modelIsIdleUnloaded = false
+            effectiveMTP = nil
+            modelLoadError = nil
+            NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
         case "engine.ready":
+            modelIsIdleUnloaded = false
+            modelLoadError = nil
             effectiveMTP = (json["progress"] as? [String: Any])?["mtp_effective"] as? String
             NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
         case "operation.progress" where json["phase"] as? String == "failed":
@@ -552,6 +568,7 @@ final class ServerProcess: @unchecked Sendable {
     }
 
     private func closeIPC() {
+        modelIsIdleUnloaded = false
         effectiveMTP = nil
         workerReady = false
         prepareRequestID = nil

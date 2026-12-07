@@ -22,6 +22,11 @@ final class SetupSession {
     private(set) var variant = LocalModelImport.variant
     var mtp = "off"
     var autoStart = true
+    private let initialLaunchAtLogin: Bool
+    var launchAtLogin: Bool
+    var launchAtLoginChange: Bool? { launchAtLogin == initialLaunchAtLogin ? nil : launchAtLogin }
+    var idleMinutesText: String
+    var idleMinutes: Int? { AppConfig.validatedIdleMinutes(idleMinutesText) }
     var tuning = SetupTuning()
     /// Draft text of the total-context field. The session keeps it so an
     /// unparseable or empty entry blocks the context page instead of
@@ -100,7 +105,7 @@ final class SetupSession {
     private let portIsInUse: (Int) -> Bool
 
     init(configured: Bool, priorConfig: AppConfig? = nil, priorWorker: ServerProcess? = nil,
-         defaultRoot: URL = SumirePaths.modelsDir,
+         defaultRoot: URL = SumirePaths.modelsDir, launchAtLogin: Bool = false,
          portOverride: Int? = ProcessInfo.processInfo.environment["SUMIRE_PORT"].flatMap(Int.init),
          hostOverride: String? = ProcessInfo.processInfo.environment["SUMIRE_HOST"],
          loadProfile: @escaping (String) -> LocalModelImport.Profile? = { try? LocalModelImport.bundledProfile(variant: $0) },
@@ -112,6 +117,9 @@ final class SetupSession {
         self.defaultRoot = priorConfig?.modelsRoot ?? defaultRoot
         self.priorConfig = priorConfig
         self.priorWorker = priorWorker
+        initialLaunchAtLogin = launchAtLogin
+        self.launchAtLogin = launchAtLogin
+        idleMinutesText = String(priorConfig?.modelIdleMinutes ?? 0)
         self.portOverride = portOverride
         self.hostOverride = hostOverride.flatMap { $0.isEmpty ? nil : $0 }
         keyIsOverridden = !(ProcessInfo.processInfo.environment["SUMIRE_API_KEY"] ?? "").isEmpty
@@ -150,10 +158,11 @@ final class SetupSession {
             && (step != .memory || validMemory)
             && (step != .context || (validContext && contextDraftValid))
             && (step != .queue || validQueue)
+            && (step != .startup || idleMinutes != nil)
             && (step != .connection || validConnection)
     }
     var canFinish: Bool {
-        step == .review && validConnection && validTuning && profile != nil && canNavigate && !downloadFailed
+        step == .review && validConnection && validTuning && idleMinutes != nil && profile != nil && canNavigate && !downloadFailed
     }
     var modelLabel: String { LocalModelImport.modelName(variant) }
     var apiURL: URL? { port.flatMap { AppConfig.httpURL(host: "127.0.0.1", port: $0, path: "/v1") } }
@@ -274,6 +283,8 @@ final class SetupSession {
         variant = LocalModelImport.variant
         mtp = "off"
         autoStart = true
+        launchAtLogin = initialLaunchAtLogin
+        idleMinutesText = String(priorConfig?.modelIdleMinutes ?? 0)
         tuning = SetupTuning()
         contextInput = String(tuning.context.max_total_tokens)
         lan = hostOverride == "0.0.0.0"
@@ -380,7 +391,7 @@ final class SetupSession {
         config.selectedVariant = profile.variant
         config.modelDirs = [modelsRoot.path]
         config.mtpByVariant[profile.variant] = mtp
-        guard validTuning && validConnection else { throw SetupProblem.invalidSettings }
+        guard validTuning, validConnection, let idleMinutes else { throw SetupProblem.invalidSettings }
         config.port = port
         // A one-off launch override must not silently become a permanent LAN setting.
         config.bindAddress = hostOverride == nil ? bindAddress
@@ -388,6 +399,7 @@ final class SetupSession {
         config.setupTuning = tuning.sanitizedForHardware()
         if !keyIsOverridden { config.apiKey = nil }  // Keychain owns the effective key.
         config.autoStartOnLaunch = autoStart
+        config.modelIdleMinutes = idleMinutes
         return config
     }
 
@@ -462,7 +474,8 @@ final class SetupSession {
             try Task.checkCancellation()
             guard case .started = try worker.start(setupVariant: profile.variant, setupMTP: requestedMTP,
                                                    setupModelsRoot: root, setupAPIKey: key, setupPort: config.port,
-                                                   setupBind: bindAddress, setupTuning: config.setupTuning) else {
+                                                   setupBind: bindAddress, setupTuning: config.setupTuning,
+                                                   setupIdleMinutes: config.modelIdleMinutes) else {
                 throw SetupProblem.portConflict
             }
             phase = .probing

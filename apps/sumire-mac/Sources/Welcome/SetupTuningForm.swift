@@ -16,6 +16,40 @@ func setupMTPModeLabel(_ strings: Bundle, _ mtp: String) -> String {
         : tuningCopy(strings, "settings.generation.mtp_off", "OFF — standard generation")
 }
 
+/// Builds the always-visible caption under a numeric field: its unit, the
+/// allowed range, the recommended starting value, and an optional hint on how
+/// to choose. The parts are joined with "·" so a first-time user reads unit,
+/// range, and suggestion on screen instead of behind a help tooltip.
+func tuningFieldCaption(_ strings: Bundle, unit: String?, rangeText: String,
+                        suggestionText: String, choose: String?) -> String {
+    var parts: [String] = []
+    if let unit, !unit.isEmpty { parts.append(unit) }
+    parts.append(rangeText)
+    parts.append("\(tuningCopy(strings, "setup.tuning.recommended", "Recommended")) \(suggestionText)")
+    if let choose, !choose.isEmpty { parts.append(choose) }
+    return parts.joined(separator: " · ")
+}
+
+/// Caption for an integer field: grouped range bounds and the recommended
+/// initial value, plus an optional localized unit and how-to-choose hint.
+func tuningIntFieldCaption(_ strings: Bundle, unitKey: String? = nil, unitFallback: String = "",
+                           range: ClosedRange<Int>, suggestion: Int,
+                           chooseKey: String, chooseFallback: String) -> String {
+    tuningFieldCaption(strings, unit: unitKey.map { tuningCopy(strings, $0, unitFallback) },
+                       rangeText: "\(range.lowerBound.formatted())–\(range.upperBound.formatted())",
+                       suggestionText: suggestion.formatted(),
+                       choose: tuningCopy(strings, chooseKey, chooseFallback))
+}
+
+/// Caption for a unitless decimal sampling field (temperature, top P, …).
+func tuningDecimalFieldCaption(_ strings: Bundle, range: ClosedRange<Double>,
+                               suggestion: Double, chooseKey: String, chooseFallback: String) -> String {
+    tuningFieldCaption(strings, unit: nil,
+                       rangeText: "\(range.lowerBound.formatted())–\(range.upperBound.formatted())",
+                       suggestionText: suggestion.formatted(),
+                       choose: tuningCopy(strings, chooseKey, chooseFallback))
+}
+
 /// Frame shared by the tuning pages: one topic, a short description of what to
 /// configure, the page's own problems in red, and a way back to the defaults.
 /// The alpha.8 setup uses pages instead of disclosure groups — nothing folds.
@@ -39,6 +73,12 @@ struct TuningPage<Content: View>: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(tuningCopy(session.strings, detailKey, detailFallback))
                 .foregroundStyle(.secondary)
+            // First-run reassurance: every field already holds a recommended
+            // value, so the page never blocks a novice user by itself.
+            Text(tuningCopy(session.strings, "setup.tuning.beginner_note",
+                "New setups start with recommended values. If you are unsure, leave the current values as they are."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
             ForEach(problems, id: \.self) { problem in
@@ -57,59 +97,84 @@ struct TuningPage<Content: View>: View {
 /// Integer field that keeps typed text until it parses. Parseable values commit
 /// immediately — an out-of-range value surfaces as a page problem instead of a
 /// silent revert — and leaving the field with unparseable or empty text
-/// restores the previous value visibly. Enter commits as well.
+/// restores the previous value visibly. Enter commits as well. An optional
+/// caption (unit, range, recommended value) stays readable under the field.
 struct TuningIntegerField: View {
     let title: String
     let range: ClosedRange<Int>
     @Binding var value: Int
+    /// One-line guidance rendered under the field so unit, range, and the
+    /// recommended starting value are always on screen. Pages build it with
+    /// tuningIntFieldCaption.
+    var caption: String? = nil
     @State private var draft = ""
     @FocusState private var editing: Bool
 
     var body: some View {
-        LabeledContent(title) {
-            TextField(title, text: $draft)
-                .focused($editing)
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .monospacedDigit()
-                .frame(width: 120)
-                .help("\(range.lowerBound)–\(range.upperBound)")
-                .onSubmit { draft = String(value) }
-                .onChange(of: draft) { _, text in
-                    if let parsed = Int(text.trimmingCharacters(in: .whitespaces)) { value = parsed }
-                }
-                .onChange(of: editing) { _, active in if !active { draft = String(value) } }
-                .onChange(of: value) { _, newValue in if !editing { draft = String(newValue) } }
-                .onAppear { draft = String(value) }
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(title) {
+                TextField(title, text: $draft)
+                    .focused($editing)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .monospacedDigit()
+                    .frame(width: 120)
+                    .help("\(range.lowerBound)–\(range.upperBound)")
+                    .onSubmit { draft = String(value) }
+                    .onChange(of: draft) { _, text in
+                        if let parsed = Int(text.trimmingCharacters(in: .whitespaces)) { value = parsed }
+                    }
+                    .onChange(of: editing) { _, active in if !active { draft = String(value) } }
+                    .onChange(of: value) { _, newValue in if !editing { draft = String(newValue) } }
+                    .onAppear { draft = String(value) }
+            }
+            if let caption {
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
 
-/// Decimal counterpart of TuningIntegerField. Both dot and comma parse.
+/// Decimal counterpart of TuningIntegerField. Both dot and comma parse. An
+/// optional caption (range, recommended value) stays readable underneath.
 struct TuningDecimalField: View {
     let title: String
     let range: ClosedRange<Double>
     @Binding var value: Double
+    /// One-line guidance rendered under the field. Pages build it with
+    /// tuningDecimalFieldCaption.
+    var caption: String? = nil
     @State private var draft = ""
     @FocusState private var editing: Bool
 
     var body: some View {
-        LabeledContent(title) {
-            TextField(title, text: $draft)
-                .focused($editing)
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .monospacedDigit()
-                .frame(width: 120)
-                .help("\(range.lowerBound)–\(range.upperBound)")
-                .onSubmit { draft = formatted(value) }
-                .onChange(of: draft) { _, text in
-                    if let parsed = Double(text.trimmingCharacters(in: .whitespaces)
-                        .replacingOccurrences(of: ",", with: ".")) { value = parsed }
-                }
-                .onChange(of: editing) { _, active in if !active { draft = formatted(value) } }
-                .onChange(of: value) { _, newValue in if !editing { draft = formatted(newValue) } }
-                .onAppear { draft = formatted(value) }
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(title) {
+                TextField(title, text: $draft)
+                    .focused($editing)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .monospacedDigit()
+                    .frame(width: 120)
+                    .help("\(range.lowerBound)–\(range.upperBound)")
+                    .onSubmit { draft = formatted(value) }
+                    .onChange(of: draft) { _, text in
+                        if let parsed = Double(text.trimmingCharacters(in: .whitespaces)
+                            .replacingOccurrences(of: ",", with: ".")) { value = parsed }
+                    }
+                    .onChange(of: editing) { _, active in if !active { draft = formatted(value) } }
+                    .onChange(of: value) { _, newValue in if !editing { draft = formatted(newValue) } }
+                    .onAppear { draft = formatted(value) }
+            }
+            if let caption {
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -135,29 +200,49 @@ struct GenerationTuningPage: View {
     }
 
     var body: some View {
-        TuningPage(session: session,
+        let strings = session.strings
+        // Suggested starting values come from the same defaults SetupTuning()
+        // installs, so captions can never drift from the reset button.
+        let defaults = SetupTuning.Generation()
+        return TuningPage(session: session,
                    detailKey: "setup.wizard.generation_detail",
                    detailFallback: "Choose the generation mode and default sampling values. API requests can override sampling within these ranges.",
                    problems: problems) {
             VStack(alignment: .leading, spacing: 10) {
-                Picker(setupMTPTitle(session.strings), selection: $session.mtp) {
-                    Text(setupMTPModeLabel(session.strings, "off")).tag("off")
-                    Text(setupMTPModeLabel(session.strings, "on")).tag("on")
+                Picker(setupMTPTitle(strings), selection: $session.mtp) {
+                    Text(setupMTPModeLabel(strings, "off")).tag("off")
+                    Text(setupMTPModeLabel(strings, "on")).tag("on")
                 }
-                Text(tuningCopy(session.strings, "settings.generation.mtp_alpha_hint",
+                Text(tuningCopy(strings, "settings.generation.mtp_alpha_hint",
                     "OFF is recommended. ON is opt-in and uses the selected checkpoint's embedded draft head."))
                     .foregroundStyle(.secondary)
-                TuningDecimalField(title: tuningCopy(session.strings, "setup.tuning.temperature", "Temperature"),
-                                   range: 0...2, value: $session.tuning.generation.temperature)
-                TuningDecimalField(title: tuningCopy(session.strings, "setup.tuning.top_p", "Top P"),
-                                   range: 0...1, value: $session.tuning.generation.top_p)
-                TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.top_k", "Top K"),
-                                   range: 0...100, value: $session.tuning.generation.top_k)
-                TuningDecimalField(title: tuningCopy(session.strings, "setup.tuning.repetition", "Repetition penalty"),
-                                   range: 0...2, value: $session.tuning.generation.repetition_penalty)
-                TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.output", "Output token limit"),
-                                   range: 1...32768, value: $session.tuning.generation.max_tokens)
-                Text(tuningCopy(session.strings, "setup.tuning.sampling_detail",
+                TuningDecimalField(title: tuningCopy(strings, "setup.tuning.temperature", "Temperature"),
+                                   range: 0...2, value: $session.tuning.generation.temperature,
+                                   caption: tuningDecimalFieldCaption(strings, range: 0...2, suggestion: defaults.temperature,
+                                       chooseKey: "setup.tuning.hint.temperature",
+                                       chooseFallback: "Lower gives more predictable text; higher gives more varied text."))
+                TuningDecimalField(title: tuningCopy(strings, "setup.tuning.top_p", "Top P"),
+                                   range: 0...1, value: $session.tuning.generation.top_p,
+                                   caption: tuningDecimalFieldCaption(strings, range: 0...1, suggestion: defaults.top_p,
+                                       chooseKey: "setup.tuning.hint.top_p",
+                                       chooseFallback: "Lower values consider fewer likely next words; 0 and 1 turn this filter off."))
+                TuningIntegerField(title: tuningCopy(strings, "setup.tuning.top_k", "Top K"),
+                                   range: 0...100, value: $session.tuning.generation.top_k,
+                                   caption: tuningIntFieldCaption(strings, range: 0...100, suggestion: defaults.top_k,
+                                       chooseKey: "setup.tuning.hint.top_k",
+                                       chooseFallback: "How many of the most likely next options to consider. 0 means no limit."))
+                TuningDecimalField(title: tuningCopy(strings, "setup.tuning.repetition", "Repetition penalty"),
+                                   range: 0...2, value: $session.tuning.generation.repetition_penalty,
+                                   caption: tuningDecimalFieldCaption(strings, range: 0...2, suggestion: defaults.repetition_penalty,
+                                       chooseKey: "setup.tuning.hint.repetition",
+                                       chooseFallback: "Above 1 discourages repetition. 0 and 1 leave it unchanged."))
+                TuningIntegerField(title: tuningCopy(strings, "setup.tuning.output", "Output token limit"),
+                                   range: 1...32768, value: $session.tuning.generation.max_tokens,
+                                   caption: tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
+                                       range: 1...32768, suggestion: defaults.max_tokens,
+                                       chooseKey: "setup.tuning.hint.output",
+                                       chooseFallback: "Raise it when answers get cut off mid-sentence."))
+                Text(tuningCopy(strings, "setup.tuning.sampling_detail",
                     "Temperature 0 selects the most likely token. Top P 0 or 1, Top K 0, and repetition penalty 0 or 1 disable the respective filter. API requests can override sampling within these ranges."))
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -224,13 +309,18 @@ struct ContextTuningPage: View {
     }
 
     var body: some View {
-        TuningPage(session: session,
+        let strings = session.strings
+        return TuningPage(session: session,
                    detailKey: "setup.tuning.prefill_detail",
                    detailFallback: "Smaller chunks reduce peak memory. Total context includes the prompt and requested output and must exceed the output limit.",
                    problems: problems) {
             VStack(alignment: .leading, spacing: 10) {
-                TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.chunk", "Prefill chunk (tokens)"),
-                                   range: 128...4096, value: $session.tuning.context.prefill_step_size)
+                TuningIntegerField(title: tuningCopy(strings, "setup.tuning.chunk", "Prefill chunk (tokens)"),
+                                   range: 128...4096, value: $session.tuning.context.prefill_step_size,
+                                   caption: tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
+                                       range: 128...4096, suggestion: SetupTuning.Context().prefill_step_size,
+                                       chooseKey: "setup.tuning.hint.chunk",
+                                       chooseFallback: "Smaller chunks lower peak memory use."))
                 LabeledContent(contextTitle) {
                     TextField(contextTitle, text: $session.contextInput)
                         .labelsHidden()
@@ -239,11 +329,26 @@ struct ContextTuningPage: View {
                         .frame(width: 120)
                         .help("\(contextRange.lowerBound)–\(contextRange.upperBound)")
                 }
+                // Unit, allowed range, and the recommended preset stay visible
+                // under the field instead of behind its help tooltip.
+                Text(tuningFieldCaption(strings,
+                    unit: tuningCopy(strings, "setup.tuning.unit.tokens", "tokens"),
+                    rangeText: "\(contextRange.lowerBound.formatted())–\(contextRange.upperBound.formatted())",
+                    suggestionText: "\(SetupTuning.Context.recommended.formatted()) (256K)",
+                    choose: nil))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
+                    Button("64K (65,536)") { session.useContextPreset(SetupTuning.Context.memorySaving) }
                     Button("256K (262,144)") { session.useContextPreset(SetupTuning.Context.recommended) }
                     Button("1M (1,048,576)") { session.useContextPreset(SetupTuning.Context.modelMaximum) }
                 }
-                Text(tuningCopy(session.strings, "setup.tuning.context_note",
+                // Memory-saving example beyond the 256K/1M presets.
+                Text(tuningCopy(strings, "setup.tuning.context_memory_saving",
+                    "Choose 64K if you want to limit very long requests to keep their memory use down."))
+                    .font(.callout).foregroundStyle(.secondary)
+                Text(tuningCopy(strings, "setup.tuning.context_note",
                     "Total context covers the prompt and the generated output together. Larger contexts and more concurrent requests use more memory and can be slower."))
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -256,30 +361,53 @@ struct QueueTuningPage: View {
     @Bindable var session: SetupSession
 
     var body: some View {
-        TuningPage(session: session,
+        let strings = session.strings
+        // Suggested starting values mirror SetupTuning.Admission defaults.
+        let defaults = SetupTuning.Admission()
+        return TuningPage(session: session,
                    detailKey: "setup.tuning.queue_detail",
                    detailFallback: "Zero waiting requests means reject when busy. Other requests wait in arrival order until space is available or the timeout expires. By default, long text may not be able to wait while generation runs and is retried later.",
-                   problems: session.validQueue ? [] : [tuningCopy(session.strings, "setup.tuning.range_invalid", "Enter values within the indicated ranges.")]) {
+                   problems: session.validQueue ? [] : [tuningCopy(strings, "setup.tuning.range_invalid", "Enter values within the indicated ranges.")]) {
             VStack(alignment: .leading, spacing: 10) {
                 if session.mtp == "on" {
-                    Text(tuningCopy(session.strings, "setup.tuning.mtp_concurrency",
+                    Text(tuningCopy(strings, "setup.tuning.mtp_concurrency",
                         "MTP processes one generation at a time. Queue options still apply."))
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
-                    TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.active", "Concurrent generations"),
-                                       range: 1...4, value: $session.tuning.admission.max_active_requests)
-                    Text(tuningCopy(session.strings, "setup.tuning.concurrency_detail",
+                    TuningIntegerField(title: tuningCopy(strings, "setup.tuning.active", "Concurrent generations"),
+                                       range: 1...4, value: $session.tuning.admission.max_active_requests,
+                                       caption: tuningIntFieldCaption(strings, range: 1...4, suggestion: defaults.max_active_requests,
+                                           chooseKey: "setup.tuning.hint.active",
+                                           chooseFallback: "More concurrent requests use more memory."))
+                    Text(tuningCopy(strings, "setup.tuning.concurrency_detail",
                         "Requests share a model and take turns on the GPU. More concurrent requests use more memory."))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.waiting", "Requests allowed to wait"),
-                                   range: 0...64, value: $session.tuning.admission.max_waiting_requests)
-                TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.wait_seconds", "Maximum queue wait (seconds)"),
-                                   range: 10...3600, value: $session.tuning.admission.queue_timeout_seconds)
-                TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.wait_tokens", "Queue input budget (estimated tokens)"),
-                                   range: 1024...1048576, value: $session.tuning.admission.max_waiting_input_tokens)
-                TuningIntegerField(title: tuningCopy(session.strings, "setup.tuning.wait_bytes", "Queue body budget (bytes)"),
-                                   range: 1048576...1073741824, value: $session.tuning.admission.max_waiting_payload_bytes)
+                TuningIntegerField(title: tuningCopy(strings, "setup.tuning.waiting", "Requests allowed to wait"),
+                                   range: 0...64, value: $session.tuning.admission.max_waiting_requests,
+                                   caption: tuningIntFieldCaption(strings, range: 0...64, suggestion: defaults.max_waiting_requests,
+                                       chooseKey: "setup.tuning.hint.waiting",
+                                       chooseFallback: "At 0, new requests are rejected while the worker is busy."))
+                TuningIntegerField(title: tuningCopy(strings, "setup.tuning.wait_seconds", "Maximum queue wait (seconds)"),
+                                   range: 10...3600, value: $session.tuning.admission.queue_timeout_seconds,
+                                   caption: tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.seconds", unitFallback: "seconds",
+                                       range: 10...3600, suggestion: defaults.queue_timeout_seconds,
+                                       chooseKey: "setup.tuning.hint.wait_seconds",
+                                       chooseFallback: "A request waiting longer than this ends."))
+                TuningIntegerField(title: tuningCopy(strings, "setup.tuning.wait_tokens", "Queue input budget (estimated tokens)"),
+                                   range: 1024...1048576, value: $session.tuning.admission.max_waiting_input_tokens,
+                                   caption: tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
+                                       range: 1024...1048576, suggestion: defaults.max_waiting_input_tokens,
+                                       chooseKey: "setup.tuning.hint.wait_tokens",
+                                       chooseFallback: "Caps the combined estimated input of waiting requests."))
+                TuningIntegerField(title: tuningCopy(strings, "setup.tuning.wait_bytes", "Queue body budget (bytes)"),
+                                   range: 1048576...1073741824, value: $session.tuning.admission.max_waiting_payload_bytes,
+                                   caption: tuningFieldCaption(strings,
+                                       unit: tuningCopy(strings, "setup.tuning.unit.bytes", "bytes"),
+                                       rangeText: "\((1048576).formatted())–\((1073741824).formatted())",
+                                       suggestionText: "\(defaults.max_waiting_payload_bytes.formatted()) (128 MiB)",
+                                       choose: tuningCopy(strings, "setup.tuning.hint.wait_bytes",
+                                           "Caps the combined body size of waiting requests.")))
             }
         }
     }

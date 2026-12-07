@@ -3,6 +3,7 @@
 // path resolution (SumirePaths); the worker owns all other settings.
 // Unknown keys in settings.json are preserved verbatim.
 
+import CoreFoundation
 import Foundation
 
 struct AppConfig: Sendable, Equatable, Codable {
@@ -37,6 +38,17 @@ struct AppConfig: Sendable, Equatable, Codable {
 
     /// Optional until the user completes the detailed setup wizard.
     var setupTuning: SetupTuning?
+
+    /// Nil in older configurations; zero keeps the model resident.
+    var modelIdleMinutes: Int?
+    static let modelIdleRange = 0...1440
+
+    static func validatedIdleMinutes(_ text: String) -> Int? {
+        let digits = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard digits.utf8.allSatisfy({ (48...57).contains($0) }),
+              let value = Int(digits), modelIdleRange.contains(value) else { return nil }
+        return value
+    }
 
     // MARK: - Computed
 
@@ -183,6 +195,7 @@ struct AppConfig: Sendable, Equatable, Codable {
             if let variant = slice.selectedVariant, !variant.isEmpty { c.selectedVariant = variant }
             if let mtp = slice.mtpByVariant { c.mtpByVariant = mtp }
             c.setupTuning = slice.setupTuning
+            c.modelIdleMinutes = slice.modelIdleMinutes
         }
 
         // Env overrides (non-path fields only; basePath is env-driven via currentBasePath)
@@ -232,6 +245,7 @@ struct AppConfig: Sendable, Equatable, Codable {
         model["model_dir"] = modelDirs.first ?? ""
         model["selected_variant"] = selectedVariant
         model["mtp_by_variant"] = mtpByVariant
+        model["idle_unload_minutes"] = modelIdleMinutes ?? 0
         json["model"] = model
 
         var hf = (json["huggingface"] as? [String: Any]) ?? [:]
@@ -280,6 +294,7 @@ struct AppConfig: Sendable, Equatable, Codable {
         var selectedVariant: String?
         var mtpByVariant: [String: String]?
         var setupTuning: SetupTuning?
+        var modelIdleMinutes: Int?
     }
 
     static func readSettings(basePath: String) throws -> ServerSettingsSlice {
@@ -305,6 +320,10 @@ struct AppConfig: Sendable, Equatable, Codable {
             mtpDict = mtpRaw.compactMapValues { $0 as? String }
         }
 
+        let idleMinutes = model?["idle_unload_minutes"] as? NSNumber
+        let parsedIdleMinutes = idleMinutes.flatMap { value in
+            CFGetTypeID(value) == CFBooleanGetTypeID() ? nil : validatedIdleMinutes(value.stringValue)
+        }
         return ServerSettingsSlice(
             bindAddress: bindAddr,
             port: server.flatMap { $0["port"] as? Int },
@@ -314,7 +333,8 @@ struct AppConfig: Sendable, Equatable, Codable {
             hfEndpoint: hf.flatMap { $0["endpoint"] as? String },
             selectedVariant: model.flatMap { $0["selected_variant"] as? String },
             mtpByVariant: mtpDict,
-            setupTuning: SetupTuning.decode(json["setup_runtime"])
+            setupTuning: SetupTuning.decode(json["setup_runtime"]),
+            modelIdleMinutes: parsedIdleMinutes
         )
     }
 

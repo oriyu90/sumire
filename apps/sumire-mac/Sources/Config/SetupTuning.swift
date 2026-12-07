@@ -14,6 +14,7 @@ struct SetupTuning: Codable, Equatable, Sendable {
 
     struct Context: Codable, Equatable, Sendable {
         static let minimum = 2_048
+        static let memorySaving = 65_536
         static let recommended = 262_144
         // Both pinned Qwen4-35B-A3B checkpoints declare this text window.
         static let modelMaximum = 1_048_576

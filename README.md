@@ -6,13 +6,17 @@ A standalone macOS menu bar app for local Qwen4 text inference on Apple Silicon.
 
 ## Install the alpha
 
-1. Place the Apple Silicon test DMG and its SHA-256 file in the same directory. For alpha.8, run `shasum -a 256 -c sumire-0.1.0-alpha.8-arm64.dmg.sha256` in that directory.
+1. Place the Apple Silicon test DMG and its SHA-256 file in the same directory. For alpha.9, run `shasum -a 256 -c sumire-0.1.0-alpha.9-arm64.dmg.sha256` in that directory.
 2. Open the DMG, drag **sumire** to **Applications**, and launch it. The app is **ad-hoc signed, not Developer ID signed or notarized**. macOS may block the first launch. If you trust the download, use **System Settings → Privacy & Security → Open Anyway** if offered. Do not disable Gatekeeper.
 3. On first launch, choose a display language. The choice is saved when setup finishes.
 4. In setup, choose [oQ4e-mtp (35.2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) or [oQ2.5e-mtp (27.8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Use **Choose Model Folder…** to choose an empty download location or to use a supported model in place without copying the weights. Custom downloads are stored under `sumire-models` inside the selected folder. No Hugging Face account is required.
 5. Select **Download and Continue**. While the model downloads, review generation, context and prefill, caching, admission, and the local API on dedicated pages without collapsed groups. Choose generation defaults, prefill limits, caching, concurrency and queue limits, API binding, port and key, as well as MTP (default **OFF**) and auto-start. You can retry a failed download without losing your choices. Select **Finish Setup** to run the local generation test and save your settings once the download is ready. **Cancel** discards the draft and returns to language selection without deleting an existing or fully downloaded model.
 
 The app targets macOS 15 or later on Apple Silicon. Real inference and DMG checks were run on a MacBook Pro with M1 Max, 64 GB, and macOS 27.0.1; older OS versions and other hardware were not qualified by those tests.
+
+## Startup and memory
+
+Setup and **Settings → Startup** separate opening sumire at macOS login (off by default), starting the local service when sumire opens (on by default), and unloading the model when unused. macOS may ask you to enable the login item in System Settings. Set idle unload to `0` (default) to keep the model in memory, or try 15 minutes to free memory for other apps. An answer in progress is not interrupted. The API stays on; the next generation reloads the same model. The idle setting takes effect on the next service start.
 
 ## Connect
 

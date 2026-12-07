@@ -8,8 +8,11 @@ struct SettingsView: View {
     @State private var language = AppLanguage.current
     @State private var portText = ""
     @State private var autoStart = true
+    @State private var loginState = LoginLaunch.Status.off
+    @State private var idleMinutesText = "0"
     @State private var showDockIcon = false
     @State private var effectiveMTP: String?
+    @State private var modelIsIdleUnloaded = false
     @State private var cacheDraft = SetupTuning.Cache()
     @State private var contextText = ""
     @State private var modelLoadError: String?
@@ -17,7 +20,7 @@ struct SettingsView: View {
     @State private var feedback: String?
     @State private var failed = false
 
-    var body: some View {
+    private var navigation: some View {
         NavigationSplitView {
             List(SettingsSection.allCases, selection: $selection) { section in
                 Label(section.title, systemImage: section.icon).tag(section)
@@ -47,32 +50,55 @@ struct SettingsView: View {
             .disabled(services.changingModel)
             .navigationTitle((selection ?? .general).title)
         }
-        .onAppear {
-            portText = String(services.config.port)
-            autoStart = services.config.autoStartOnLaunch
-            showDockIcon = MenubarMetricPrefs.showDockIcon
-            currentServerState = services.server?.state ?? .stopped
-            effectiveMTP = services.server?.effectiveMTP
-            modelLoadError = services.server?.modelLoadError
-            cacheDraft = savedCache
-            contextText = String(savedContext)
-            selection = services.requestedSection ?? .general
-        }
-        .onChange(of: savedCache) { _, value in cacheDraft = value }
-        .onChange(of: savedContext) { _, value in contextText = String(value) }
-        .onChange(of: services.config.port) { _, port in portText = String(port) }
-        .onChange(of: services.config.autoStartOnLaunch) { _, enabled in autoStart = enabled }
-        .onChange(of: services.requestedSection) { _, section in
-            if let section { selection = section; feedback = nil }
-        }
-        .onChange(of: selection) { _, _ in feedback = nil }
-        .onReceive(NotificationCenter.default.publisher(for: ServerProcess.stateDidChangeNotification)) { note in
-            if note.object as? ServerProcess === services.server {
-                currentServerState = services.server?.state ?? .stopped
-                effectiveMTP = services.server?.effectiveMTP
-                modelLoadError = services.server?.modelLoadError
+    }
+
+    var body: some View {
+        observedNavigation
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                loginState = LoginLaunch.status
             }
+            .onReceive(NotificationCenter.default.publisher(for: ServerProcess.stateDidChangeNotification)) { note in
+                if note.object as? ServerProcess === services.server { syncServerState() }
+            }
+    }
+
+    private var observedNavigation: some View {
+        navigation
+            .onAppear(perform: loadDrafts)
+            .onChange(of: services.config, syncChangedConfig)
+            .onChange(of: services.requestedSection) { _, section in
+                if let section { selection = section; feedback = nil }
+            }
+            .onChange(of: selection) { _, _ in feedback = nil }
+    }
+
+    private func loadDrafts() {
+        portText = String(services.config.port)
+        autoStart = services.config.autoStartOnLaunch
+        loginState = LoginLaunch.status
+        idleMinutesText = String(services.config.modelIdleMinutes ?? 0)
+        showDockIcon = MenubarMetricPrefs.showDockIcon
+        syncServerState()
+        cacheDraft = savedCache
+        contextText = String(savedContext)
+        selection = services.requestedSection ?? .general
+    }
+
+    private func syncChangedConfig(_ old: AppConfig, _ new: AppConfig) {
+        if old.port != new.port { portText = String(new.port) }
+        if old.autoStartOnLaunch != new.autoStartOnLaunch { autoStart = new.autoStartOnLaunch }
+        if old.modelIdleMinutes != new.modelIdleMinutes { idleMinutesText = String(new.modelIdleMinutes ?? 0) }
+        if old.setupTuning?.cache != new.setupTuning?.cache { cacheDraft = savedCache }
+        if old.setupTuning?.context.max_total_tokens != new.setupTuning?.context.max_total_tokens {
+            contextText = String(savedContext)
         }
+    }
+
+    private func syncServerState() {
+        currentServerState = services.server?.state ?? .stopped
+        effectiveMTP = services.server?.effectiveMTP
+        modelLoadError = services.server?.modelLoadError
+        modelIsIdleUnloaded = services.server?.modelIsIdleUnloaded == true
     }
 
     private var languageOptions: some View {
@@ -88,8 +114,18 @@ struct SettingsView: View {
     }
 
     private var startup: some View {
-        Section(String(localized: "settings.startup.launch", defaultValue: "Launch", bundle: AppLanguage.current.bundle)) {
-            Toggle(String(localized: "settings.startup.start_worker", defaultValue: "Start the local worker when sumire opens", bundle: AppLanguage.current.bundle), isOn: $autoStart)
+        let strings = AppLanguage.current.bundle
+        let idleMinutes = AppConfig.validatedIdleMinutes(idleMinutesText)
+        return Section(String(localized: "settings.startup.launch", defaultValue: "Launch", bundle: strings)) {
+            Toggle(startupText(strings, "login.title", "Open sumire at Mac login"), isOn: Binding(
+                get: { loginState.requested }, set: { changeLoginLaunch($0, strings: strings) }))
+                .disabled(loginState == .unavailable)
+            Text(LoginLaunch.notice(loginState, in: strings))
+                .foregroundStyle(.secondary)
+            if loginState != .unavailable {
+                Button(startupText(strings, "login.open_settings", "Open Login Items")) { LoginLaunch.openSettings() }
+            }
+            Toggle(startupText(strings, "worker.title", "Start the local service when sumire opens"), isOn: $autoStart)
                 .onChange(of: autoStart) { _, value in
                     guard value != services.config.autoStartOnLaunch else { return }
                     var next = services.config
@@ -98,7 +134,29 @@ struct SettingsView: View {
                 }
             Text(String(localized: "settings.startup.next_app_launch", defaultValue: "This applies at the next app launch. Use the menu bar to start or stop the worker now.", bundle: AppLanguage.current.bundle))
                 .foregroundStyle(.secondary)
+            ModelIdleControls(text: $idleMinutesText, strings: strings)
+            Text(startupText(strings, "idle.next_worker", "Saved changes apply the next time the local service starts."))
+                .foregroundStyle(.secondary)
+            Button(startupText(strings, "idle.save", "Save Unload Time")) {
+                guard let idleMinutes else { return }
+                var next = services.config
+                next.modelIdleMinutes = idleMinutes
+                _ = save(next)
+            }
+            .disabled(idleMinutes == nil || idleMinutes == (services.config.modelIdleMinutes ?? 0))
         }
+    }
+
+    private func changeLoginLaunch(_ enabled: Bool, strings: Bundle) {
+        do {
+            try LoginLaunch.apply(enabled)
+            failed = false
+            feedback = nil
+        } catch {
+            failed = true
+            feedback = startupText(strings, "login.failed", "Could not change the login item. Check Login Items in System Settings or try again from sumire Settings.")
+        }
+        loginState = LoginLaunch.status
     }
 
     private var appearance: some View {
@@ -159,9 +217,12 @@ struct SettingsView: View {
             TextField(String(localized: "setup.tuning.context", defaultValue: "Total context (tokens)", bundle: strings), text: $contextText)
                 .monospacedDigit()
             HStack {
+                Button("64K (65,536)") { contextText = String(SetupTuning.Context.memorySaving) }
                 Button("256K (262,144)") { contextText = String(SetupTuning.Context.recommended) }
                 Button("1M (1,048,576)") { contextText = String(SetupTuning.Context.modelMaximum) }
             }
+            Text(tuningCopy(strings, "setup.tuning.context_memory_saving", "Choose 64K if you want to limit very long requests to keep their memory use down."))
+                .font(.callout).foregroundStyle(.secondary)
             Text(String(localized: "settings.context.hint", defaultValue: "Total includes the input and the reserved output. Long requests use more memory and take longer. Changes apply on the next worker start.", bundle: strings))
                 .foregroundStyle(.secondary)
             if !valid {
@@ -212,6 +273,8 @@ struct SettingsView: View {
             TextField(String(localized: "settings.connection.next_port", defaultValue: "Port on next worker start"), text: $portText)
                 .monospacedDigit()
                 .disabled(portOverridden)
+            Text(startupText(AppLanguage.current.bundle, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))
+                .font(.callout).foregroundStyle(.secondary)
             Button(String(localized: "settings.connection.save_port", defaultValue: "Save Port")) { savePort() }
                 .disabled(portOverridden || portText == String(services.config.port))
             if portOverridden {
@@ -272,6 +335,9 @@ struct SettingsView: View {
             let strings = AppLanguage.current.bundle
             if modelLoadError != nil {
                 return strings.localizedString(forKey: "setup.wizard.model_unavailable", value: "Model unavailable", table: nil)
+            }
+            if modelIsIdleUnloaded {
+                return startupText(strings, "idle.model_waiting", "Model idle — reloads on next request")
             }
             if effectiveMTP == nil {
                 return strings.localizedString(forKey: "setup.wizard.model_loading", value: "Loading model…", table: nil)

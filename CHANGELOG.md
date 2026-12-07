@@ -2,6 +2,12 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.9 (unpublished)
+
+- Optionally open sumire at macOS login, independently of starting the local service when sumire opens. The OS login item can require approval in System Settings.
+- Keep the model loaded by default, or release it after 1–1,440 minutes without inference. The API stays available and reloads the same model on the next authenticated generation request. Settings apply on the next service start.
+- Setup shows what numeric values change, their units and ranges, and starting points you can leave unchanged.
+
 ## v0.1.0-alpha.8 (unpublished)
 
 - Review setup in dedicated pages without collapsed groups. Model acquisition continues while you configure; setup runs the authenticated check only after final confirmation.

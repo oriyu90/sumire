@@ -201,3 +201,28 @@
 
 // MARK: Settings — language
 "settings.language.menu_restart" = "メニューバーの項目は、次回 sumire を開いたときからこの言語になります。";
+
+// MARK: チューニングの数値ガイド（alpha.9）— 単位・範囲・推奨値を常時表示
+"setup.tuning.recommended" = "推奨値";
+"setup.tuning.beginner_note" = "新規設定には目安の値が入っています。迷ったら、表示されている値のまま進められます。";
+"setup.tuning.unit.tokens" = "トークン";
+"setup.tuning.unit.mib" = "MiB";
+"setup.tuning.unit.gib" = "GiB";
+"setup.tuning.unit.seconds" = "秒";
+"setup.tuning.unit.bytes" = "バイト";
+"setup.tuning.unit.entries" = "件";
+"setup.tuning.hint.temperature" = "低いほど予測しやすい文章、高いほど多様な文章になります。";
+"setup.tuning.hint.top_p" = "値を下げると、次の言葉の候補が有力なものに絞られます。0 と 1 は絞り込みなし。";
+"setup.tuning.hint.top_k" = "次の言葉を候補の上位何個から選ぶかを決めます。0 は個数制限なし。";
+"setup.tuning.hint.repetition" = "1より大きくすると、同じ言葉の繰り返しを抑えます。0 と 1 は補正なし。";
+"setup.tuning.hint.output" = "回答が途中で切られるときは増やします。";
+"setup.tuning.hint.chunk" = "小さいほどピークメモリを抑えられます。";
+"setup.tuning.hint.active" = "同時数を増やすとメモリ消費も増えます。";
+"setup.tuning.hint.waiting" = "0 にすると、処理中の新規リクエストを拒否します。";
+"setup.tuning.hint.wait_seconds" = "これより長く待ったリクエストは終了します。";
+"setup.tuning.hint.wait_tokens" = "待機中のリクエストが入力合計で使えるトークン数の上限です。";
+"setup.tuning.hint.wait_bytes" = "待機中のリクエストの本文容量の上限です。";
+"setup.tuning.hint.hot_size" = "大きいほど多くのプロンプト状態を再利用できます。";
+"setup.tuning.hint.hot_entries" = "キャッシュに保存できるエントリ数の上限です。";
+"setup.tuning.hint.ssd_size" = "ディスク上に確保するキャッシュ容量です。";
+"setup.tuning.context_memory_saving" = "長すぎる入力を制限してメモリ消費を抑えたい場合は、64Kを選べます。";

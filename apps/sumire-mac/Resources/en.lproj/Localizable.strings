@@ -139,3 +139,28 @@
 
 // MARK: Settings — language
 "settings.language.menu_restart" = "Menu bar items use this language the next time sumire opens.";
+
+// MARK: Tuning numeric guidance (alpha.9) — always-visible units, ranges, suggestions
+"setup.tuning.recommended" = "Recommended";
+"setup.tuning.beginner_note" = "New setups start with recommended values. If you are unsure, leave the current values as they are.";
+"setup.tuning.unit.tokens" = "tokens";
+"setup.tuning.unit.mib" = "MiB";
+"setup.tuning.unit.gib" = "GiB";
+"setup.tuning.unit.seconds" = "seconds";
+"setup.tuning.unit.bytes" = "bytes";
+"setup.tuning.unit.entries" = "entries";
+"setup.tuning.hint.temperature" = "Lower gives more predictable text; higher gives more varied text.";
+"setup.tuning.hint.top_p" = "Lower values consider fewer likely next words; 0 and 1 turn this filter off.";
+"setup.tuning.hint.top_k" = "How many of the most likely next options to consider. 0 means no limit.";
+"setup.tuning.hint.repetition" = "Above 1 discourages repetition. 0 and 1 leave it unchanged.";
+"setup.tuning.hint.output" = "Raise it when answers get cut off mid-sentence.";
+"setup.tuning.hint.chunk" = "Smaller chunks lower peak memory use.";
+"setup.tuning.hint.active" = "More concurrent requests use more memory.";
+"setup.tuning.hint.waiting" = "At 0, new requests are rejected while the worker is busy.";
+"setup.tuning.hint.wait_seconds" = "A request waiting longer than this ends.";
+"setup.tuning.hint.wait_tokens" = "Caps the combined estimated input of waiting requests.";
+"setup.tuning.hint.wait_bytes" = "Caps the combined body size of waiting requests.";
+"setup.tuning.hint.hot_size" = "Larger values reuse more prompt state.";
+"setup.tuning.hint.hot_entries" = "Limits how many entries the cache keeps.";
+"setup.tuning.hint.ssd_size" = "Disk space reserved for the cache.";
+"setup.tuning.context_memory_saving" = "Choose 64K if you want to limit very long requests to keep their memory use down.";

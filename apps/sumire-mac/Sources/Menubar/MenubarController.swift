@@ -356,7 +356,8 @@ final class MenubarController: NSObject {
         restartItem.isEnabled = canControl
 
         overviewItem.isEnabled = isRunning
-        copyConnectionItem.isEnabled = canControl && isRunning && server?.effectiveMTP != nil
+        copyConnectionItem.isEnabled = canControl && isRunning
+            && (server?.effectiveMTP != nil || server?.modelIsIdleUnloaded == true)
 
         // Settings always available
         settingsItem.isEnabled = true
@@ -425,6 +426,9 @@ final class MenubarController: NSObject {
             )
         case .running:
             if let error = server?.modelLoadError { return (error, .systemRed) }
+            if server?.modelIsIdleUnloaded == true {
+                return (startupText(AppLanguage.current.bundle, "idle.model_waiting", "Model idle — reloads on next request"), .systemBlue)
+            }
             guard server?.effectiveMTP != nil else {
                 return (String(localized: "setup.wizard.model_loading", defaultValue: "Loading model…", bundle: AppLanguage.current.bundle), .systemBlue)
             }
