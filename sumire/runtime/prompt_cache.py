@@ -20,13 +20,14 @@ _GRANULARITY = 128
 
 class PromptCache:
     def __init__(self, make_cache, namespace, *, hot_bytes=0, hot_entries=0,
-                 directory: Path | None = None, disk_bytes=0):
+                 directory: Path | None = None, disk_bytes=0, disk_entries=0):
         self.make_cache = make_cache
         self.namespace = namespace.encode()
         self.hot_bytes = hot_bytes
         self.hot_entries = hot_entries
         self.directory = directory if disk_bytes > 0 else None
         self.disk_bytes = disk_bytes
+        self.disk_entries = disk_entries
         self._hot = OrderedDict()
         self._hot_size = 0
         self.hot_hits = 0
@@ -137,14 +138,19 @@ class PromptCache:
                 except FileNotFoundError:
                     continue
 
-    def _trim_disk(self, reserve=0):
-        files = sorted(self._files(), key=lambda pair: pair[1].st_mtime_ns)
+    def _trim_disk(self, reserve=0, replacing=None):
+        # Count a replaced snapshot just once. The temporary write is not a
+        # cache entry and never participates in the eviction ordering.
+        files = sorted(((path, stat) for path, stat in self._files() if path != replacing),
+                       key=lambda pair: (pair[1].st_mtime_ns, pair[0].name))
         used = sum(stat.st_size for _, stat in files)
+        count = len(files) + (replacing is not None)
         for file, stat in files:
-            if used + reserve <= self.disk_bytes:
+            if used + reserve <= self.disk_bytes and (not self.disk_entries or count <= self.disk_entries):
                 break
             file.unlink(missing_ok=True)
             used -= stat.st_size
+            count -= 1
 
     def _write(self, key, states):
         import mlx.core as mx
@@ -155,6 +161,8 @@ class PromptCache:
         estimate = self._bytes(states) + 1024 * (len(arrays) + 1)
         if estimate > self.disk_bytes or not arrays:
             return
+        # Reserve bytes before writing; enforce the entry limit only once
+        # serialization succeeds so a failed save cannot evict by count.
         self._trim_disk(estimate)
         fd, path = tempfile.mkstemp(dir=self.directory, prefix=".tmp-", suffix=".safetensors")
         os.close(fd)
@@ -162,7 +170,7 @@ class PromptCache:
             mx.save_safetensors(path, arrays, {"digest": key, "arity": ",".join(str(len(row)) for row in states)})
             size = os.stat(path).st_size
             if size <= self.disk_bytes:
-                self._trim_disk(size)
+                self._trim_disk(size, replacing=target)
                 os.replace(path, target)
         finally:
             Path(path).unlink(missing_ok=True)

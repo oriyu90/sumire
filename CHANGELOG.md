@@ -2,6 +2,10 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.7 (unpublished)
+
+- With MTP OFF, enable Hot and SSD prompt caches independently and configure capacity and entry limits in setup or under Settings → Generation. Saved settings apply on the next worker start; existing cache preferences carry over.
+
 ## v0.1.0-alpha.6 (unpublished)
 
 - Check the selected folder for a compatible model before downloading, including model collections and managed download layouts. Keep downloading while editing later setup steps.

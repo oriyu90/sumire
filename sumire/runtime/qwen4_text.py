@@ -110,6 +110,7 @@ class Qwen4TextModel:
                 hot_entries=config.cache_max_hot_entries,
                 directory=cache_dir,
                 disk_bytes=(config.cache_ssd_cache_gib << 30) if config.cache_ssd_cache_enabled else 0,
+                disk_entries=config.cache_max_ssd_entries,
             )
         if mtp:
             from ..models.vlm import VLMModelAdapter

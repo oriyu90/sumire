@@ -132,6 +132,11 @@
           "minimum": 1,
           "maximum": 256
         },
+        "max_ssd_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        },
         "max_prefix_entries": {
           "type": "integer",
           "minimum": 0,

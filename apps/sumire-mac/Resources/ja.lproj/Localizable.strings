@@ -140,6 +140,15 @@
 "setup.tuning.hot_size" = "Hot キャッシュ上限（MiB）";
 "setup.tuning.ssd" = "SSD キャッシュを使う";
 "setup.tuning.ssd_size" = "SSD キャッシュ上限（GiB）";
+"setup.tuning.hot_entries" = "Hot キャッシュの最大保存件数";
+"setup.tuning.ssd_entries" = "SSD キャッシュの最大保存件数";
+"setup.tuning.ssd_entries_detail" = "0 の場合は容量だけで制限します。SSD の容量・件数上限は全モデルの合計に適用されます。";
+"setup.tuning.cache_eviction" = "上限に達したキャッシュは、最後に使った時刻が古いデータから削除します。";
+"setup.tuning.cache_invalid" = "各キャッシュの上限を表示範囲内で指定してください。";
+"settings.cache.title" = "プロンプトキャッシュ";
+"settings.cache.next_start" = "保存したキャッシュ設定は、次回のワーカー起動時に反映されます。稼働中のワーカーは変更されません。";
+"settings.cache.save" = "キャッシュ設定を保存";
+"settings.cache.saved" = "キャッシュ設定を保存しました。次回のワーカー起動時に反映されます。";
 "setup.tuning.ssd_detail" = "SSD キャッシュには入力に由来するデータが残ることがあります。オフにすると使用を停止しますが、保存済みファイルは消去されません。";
 "setup.tuning.mtp_output_min" = "MTP を検証するには出力上限を 8 トークン以上にするか、MTP をオフにしてください。";
 "setup.tuning.mtp_cache" = "Hot・SSD キャッシュは MTP をオフにしたときに使用できます。MTP がオンの間は使いません。";

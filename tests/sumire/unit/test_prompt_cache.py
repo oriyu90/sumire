@@ -1,4 +1,5 @@
 """Test the local snapshot format without loading model weights."""
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -57,6 +58,27 @@ class TestPromptCache(unittest.TestCase):
         self.assertEqual(cache.lookup(ids, 128), (0, None))
         self.assertEqual(cache.hot_hits, 0)
         self.assertEqual(cache._hot_size, 0)
+
+    def test_ssd_entry_limit_evicts_lru_and_replacing_does_not_evict(self):
+        with TemporaryDirectory() as parent:
+            directory = Path(parent) / "snapshots"
+            config = dict(directory=directory, disk_bytes=1 << 20)
+            cache = PromptCache(make_cache, "rev", disk_entries=2, **config)
+            a, b, c = ([number] * 141 for number in (11, 22, 33))
+            for ids in (a, b):
+                cache.store(ids, 128, 128, self.fixture())
+                key = next(cache._keys(ids, 128))[1]
+                os.utime(directory / (key + ".safetensors"), (ids[0], ids[0]))
+            self.assertEqual(cache.lookup(a, 128)[0], 128)  # A was just used; evict B.
+            cache.store(c, 128, 128, self.fixture())
+            self.assertEqual(cache.lookup(b, 128), (0, None))
+            self.assertEqual(cache.lookup(a, 128)[0], 128)
+            cache.store(c, 128, 128, self.fixture())
+            self.assertEqual(cache.lookup(a, 128)[0], 128)
+            self.assertEqual(len(list(directory.glob("*.safetensors"))), 2)
+            # Reducing the cap applies when the cache is initialized again.
+            PromptCache(make_cache, "rev", disk_entries=1, **config)
+            self.assertEqual(len(list(directory.glob("*.safetensors"))), 1)
 
     def test_ssd_roundtrip_revision_scope_and_inactive(self):
         with TemporaryDirectory() as parent:

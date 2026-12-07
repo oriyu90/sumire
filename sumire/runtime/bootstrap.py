@@ -118,6 +118,7 @@ def _make_handlers(
             cache_hot_cache_mib=runtime_config.cache_hot_cache_mib,
             cache_ssd_cache_enabled=runtime_config.cache_ssd_cache_enabled,
             cache_ssd_cache_gib=runtime_config.cache_ssd_cache_gib,
+            cache_max_ssd_entries=runtime_config.cache_max_ssd_entries,
             cache_ngram_in_ram=runtime_config.cache_ngram_in_ram,
         )
         engine_manager.runtime_config = actual

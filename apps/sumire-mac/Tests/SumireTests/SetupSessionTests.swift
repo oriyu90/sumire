@@ -185,7 +185,10 @@ final class SetupSessionTests: XCTestCase {
         session.tuning.generation.top_k = 24
         session.tuning.cache.hot_cache_enabled = true
         session.tuning.cache.hot_cache_mib = 320
+        session.tuning.cache.max_hot_entries = 24
         session.tuning.cache.ssd_cache_enabled = true
+        session.tuning.cache.ssd_cache_gib = 12
+        session.tuning.cache.max_ssd_entries = 120
         session.tuning.context.prefill_step_size = 512
         session.tuning.admission.max_active_requests = 2
         session.tuning.admission.max_waiting_requests = 0
@@ -213,6 +216,23 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertFalse(session.validTuning)
         session.tuning.generation.max_tokens = 8
         XCTAssertTrue(session.validTuning)
+    }
+
+    func testLegacyCacheSettingsKeepTogglesAndCapacity() throws {
+        let legacy = #"{"hot_cache_enabled":true,"hot_cache_mib":512,"ssd_cache_enabled":true,"ssd_cache_gib":18,"ngram_in_ram":false}"#
+        var cache = try JSONDecoder().decode(SetupTuning.Cache.self, from: Data(legacy.utf8))
+        XCTAssertTrue(cache.isValid)
+        XCTAssertTrue(cache.hot_cache_enabled)
+        XCTAssertTrue(cache.ssd_cache_enabled)
+        XCTAssertEqual(cache.hot_cache_mib, 512)
+        XCTAssertEqual(cache.ssd_cache_gib, 18)
+        XCTAssertEqual(cache.max_hot_entries, 256)
+        XCTAssertEqual(cache.max_ssd_entries, 0)
+        cache.max_hot_entries = 4097
+        XCTAssertFalse(cache.isValid)
+        cache.max_hot_entries = 16
+        cache.max_ssd_entries = -1
+        XCTAssertFalse(cache.isValid)
     }
 
     func testMemoryEligibilityAndInputRanges() {

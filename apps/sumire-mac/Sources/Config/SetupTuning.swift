@@ -23,6 +23,32 @@ struct SetupTuning: Codable, Equatable, Sendable {
         var ssd_cache_enabled = false
         var ssd_cache_gib = 10
         var ngram_in_ram = false
+        var max_hot_entries = 256
+        var max_ssd_entries = 0
+
+        static let hotCapacity = 64...4096
+        static let hotEntries = 1...4096
+        static let ssdCapacity = 1...256
+        static let ssdEntries = 0...65536
+
+        var isValid: Bool {
+            Self.hotCapacity.contains(hot_cache_mib) && Self.hotEntries.contains(max_hot_entries)
+                && Self.ssdCapacity.contains(ssd_cache_gib) && Self.ssdEntries.contains(max_ssd_entries)
+        }
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            hot_cache_enabled = try values.decode(Bool.self, forKey: .hot_cache_enabled)
+            hot_cache_mib = try values.decode(Int.self, forKey: .hot_cache_mib)
+            ssd_cache_enabled = try values.decode(Bool.self, forKey: .ssd_cache_enabled)
+            ssd_cache_gib = try values.decode(Int.self, forKey: .ssd_cache_gib)
+            ngram_in_ram = try values.decode(Bool.self, forKey: .ngram_in_ram)
+            // alpha.6 setup overlays did not include entry caps.
+            max_hot_entries = try values.decodeIfPresent(Int.self, forKey: .max_hot_entries) ?? 256
+            max_ssd_entries = try values.decodeIfPresent(Int.self, forKey: .max_ssd_entries) ?? 0
+        }
     }
 
     struct Admission: Codable, Equatable, Sendable {
@@ -51,8 +77,7 @@ struct SetupTuning: Codable, Equatable, Sendable {
             && (2048...131072).contains(context.max_total_tokens)
             && context.max_total_tokens > generation.max_tokens
             && (128...4096).contains(context.prefill_step_size)
-            && (64...4096).contains(cache.hot_cache_mib)
-            && (1...256).contains(cache.ssd_cache_gib)
+            && cache.isValid
             && (1...4).contains(admission.max_active_requests)
             && (0...64).contains(admission.max_waiting_requests)
             && (1 << 20...1 << 30).contains(admission.max_waiting_payload_bytes)

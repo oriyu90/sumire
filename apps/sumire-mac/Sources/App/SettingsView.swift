@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var autoStart = true
     @State private var showDockIcon = false
     @State private var effectiveMTP: String?
+    @State private var cacheDraft = SetupTuning.Cache()
     @State private var modelLoadError: String?
     @State private var currentServerState: ServerProcess.State = .stopped
     @State private var feedback: String?
@@ -30,7 +31,7 @@ struct SettingsView: View {
                 case .startup: startup
                 case .appearance: appearance
                 case .model, .storage: model
-                case .generation: generation
+                case .generation: generation; cacheSettings
                 case .connection: connection
                 case .diagnostics: diagnostics
                 case .maintenance: maintenance
@@ -52,8 +53,10 @@ struct SettingsView: View {
             currentServerState = services.server?.state ?? .stopped
             effectiveMTP = services.server?.effectiveMTP
             modelLoadError = services.server?.modelLoadError
+            cacheDraft = savedCache
             selection = services.requestedSection ?? .general
         }
+        .onChange(of: savedCache) { _, value in cacheDraft = value }
         .onChange(of: services.config.port) { _, port in portText = String(port) }
         .onChange(of: services.config.autoStartOnLaunch) { _, enabled in autoStart = enabled }
         .onChange(of: services.requestedSection) { _, section in
@@ -119,7 +122,7 @@ struct SettingsView: View {
     private var generation: some View {
         Section(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)", bundle: AppLanguage.current.bundle)) {
             Picker(String(localized: "settings.generation.mtp_next", defaultValue: "Mode on next worker start", bundle: AppLanguage.current.bundle), selection: Binding(
-                get: { services.config.mtpByVariant[services.config.selectedVariant] == "on" ? "on" : "off" },
+                get: { nextMTPOn ? "on" : "off" },
                 set: { mode in
                     var next = services.config
                     next.mtpByVariant[next.selectedVariant] = mode
@@ -135,6 +138,31 @@ struct SettingsView: View {
                            value: effectiveMTP.map { $0.uppercased() } ?? "—")
             Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended on M1 Max. ON is opt-in and uses the selected checkpoint’s embedded draft head.", bundle: AppLanguage.current.bundle))
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var nextMTPOn: Bool { services.config.mtpByVariant[services.config.selectedVariant] == "on" }
+    private var savedCache: SetupTuning.Cache { services.config.setupTuning?.cache ?? .init() }
+
+    private var cacheSettings: some View {
+        let strings = AppLanguage.current.bundle
+        return Section(String(localized: "settings.cache.title", defaultValue: "Prompt Caches", bundle: strings)) {
+            PromptCacheControls(cache: $cacheDraft, mtpOn: nextMTPOn, strings: strings)
+            if !nextMTPOn {
+                Text(String(localized: "settings.cache.next_start", defaultValue: "Saved cache settings apply the next time the worker starts. They do not change the running worker.", bundle: strings))
+                    .foregroundStyle(.secondary)
+                Button(String(localized: "settings.cache.save", defaultValue: "Save Cache Settings", bundle: strings)) {
+                    guard !nextMTPOn, cacheDraft.isValid else { return }
+                    var next = services.config
+                    var tuning = next.setupTuning ?? SetupTuning()
+                    tuning.cache = cacheDraft
+                    next.setupTuning = tuning
+                    if save(next) {
+                        feedback = String(localized: "settings.cache.saved", defaultValue: "Cache settings saved. They apply on the next worker start.", bundle: strings)
+                    }
+                }
+                .disabled(cacheDraft == savedCache || !cacheDraft.isValid)
+            }
         }
     }
 

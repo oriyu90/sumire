@@ -2,7 +2,8 @@ import SwiftUI
 
 struct SetupTuningForm: View {
     @Bindable var session: SetupSession
-    @State private var generationExpanded = true
+    @State private var generationExpanded = false
+    @State private var cacheExpanded = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -16,24 +17,12 @@ struct SetupTuningForm: View {
                     hint("sampling_detail", "Temperature 0 selects the most likely token. Top P 0 or 1, Top K 0, and repetition penalty 0 or 1 disable the respective filter. API requests can override sampling within these ranges.")
                 }.padding(.vertical, 8)
             }
-            DisclosureGroup(text("setup.tuning.cache", "Memory and caches")) {
+            DisclosureGroup(text("setup.tuning.cache", "Memory and caches"), isExpanded: $cacheExpanded) {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle(label("ngram", "Keep Qwen4 N-gram in RAM"), isOn: $session.tuning.cache.ngram_in_ram)
                         .disabled(!session.supportsNgramRAM)
                     hint("ngram_detail", "Requires at least 96 GB of unified memory. When off, the model maps its N-gram table from storage.")
-                    if session.mtp == "on" {
-                        hint("mtp_cache", "Hot and SSD prompt caches are available with MTP off. They are not used in MTP mode.")
-                    } else {
-                        Toggle(label("hot", "Use Hot cache (RAM)"), isOn: $session.tuning.cache.hot_cache_enabled)
-                        if session.tuning.cache.hot_cache_enabled {
-                            number("hot_size", "Hot cache limit (MiB)", $session.tuning.cache.hot_cache_mib, "64–4096")
-                        }
-                        Toggle(label("ssd", "Use SSD cache"), isOn: $session.tuning.cache.ssd_cache_enabled)
-                        if session.tuning.cache.ssd_cache_enabled {
-                            number("ssd_size", "SSD cache limit (GiB)", $session.tuning.cache.ssd_cache_gib, "1–256")
-                            hint("ssd_detail", "SSD cache can retain data derived from prompts on this Mac. Disabling it stops use but does not erase existing files.")
-                        }
-                    }
+                    PromptCacheControls(cache: $session.tuning.cache, mtpOn: session.mtp == "on", strings: session.strings)
                 }.padding(.vertical, 8)
             }
             DisclosureGroup(text("setup.tuning.prefill", "Prefill and context")) {

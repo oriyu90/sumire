@@ -63,6 +63,7 @@ class RuntimeConfig:
     cache_hot_cache_mib: int = 256
     cache_ssd_cache_enabled: bool = False
     cache_ssd_cache_gib: int = 10
+    cache_max_ssd_entries: int = 0  # 0: disk capacity alone controls retention
     cache_ngram_in_ram: bool = False
 
     diagnostics_max_duration_minutes: int = 10
@@ -108,6 +109,7 @@ class RuntimeConfig:
                 "hot_cache_mib": self.cache_hot_cache_mib,
                 "ssd_cache_enabled": self.cache_ssd_cache_enabled,
                 "ssd_cache_gib": self.cache_ssd_cache_gib,
+                "max_ssd_entries": self.cache_max_ssd_entries,
                 "ngram_in_ram": self.cache_ngram_in_ram,
             },
             "diagnostics": {
@@ -251,6 +253,7 @@ class ConfigAdapter:
         cfg.cache_hot_cache_mib = cache.get("hot_cache_mib", cfg.cache_hot_cache_mib)
         cfg.cache_ssd_cache_enabled = cache.get("ssd_cache_enabled", cfg.cache_ssd_cache_enabled)
         cfg.cache_ssd_cache_gib = cache.get("ssd_cache_gib", cfg.cache_ssd_cache_gib)
+        cfg.cache_max_ssd_entries = cache.get("max_ssd_entries", cfg.cache_max_ssd_entries)
         cfg.cache_ngram_in_ram = cache.get("ngram_in_ram", cfg.cache_ngram_in_ram)
 
         diag = config_data.get("diagnostics", {})
