@@ -13,8 +13,18 @@ struct SetupTuning: Codable, Equatable, Sendable {
     }
 
     struct Context: Codable, Equatable, Sendable {
-        var max_total_tokens = 32768
+        static let minimum = 2_048
+        static let recommended = 262_144
+        // Both pinned Qwen4-35B-A3B checkpoints declare this text window.
+        static let modelMaximum = 1_048_576
+
+        var max_total_tokens = Self.recommended
         var prefill_step_size = 2048
+
+        var isValid: Bool {
+            (Self.minimum...Self.modelMaximum).contains(max_total_tokens)
+                && (128...4096).contains(prefill_step_size)
+        }
     }
 
     struct Cache: Codable, Equatable, Sendable {
@@ -74,9 +84,8 @@ struct SetupTuning: Codable, Equatable, Sendable {
             && (0...1).contains(generation.top_p)
             && (0...100).contains(generation.top_k)
             && (0...2).contains(generation.repetition_penalty)
-            && (2048...131072).contains(context.max_total_tokens)
+            && context.isValid
             && context.max_total_tokens > generation.max_tokens
-            && (128...4096).contains(context.prefill_step_size)
             && cache.isValid
             && (1...4).contains(admission.max_active_requests)
             && (0...64).contains(admission.max_waiting_requests)

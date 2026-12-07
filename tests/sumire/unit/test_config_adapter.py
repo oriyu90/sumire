@@ -323,12 +323,30 @@ class TestConfigAdapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             adapter.load_startup_overrides('{"context":{"prefill_step_size":1}}')
         with self.assertRaises(ValueError):
-            adapter.load_startup_overrides('{"generation":{"max_tokens":32768}}')
+            adapter.load_startup_overrides('{"context":{"max_total_tokens":4096}}')
         with self.assertRaises(ValueError):
             adapter.load_startup_overrides('{"api":{"bind":"0.0.0.0"}}')
         with self.assertRaises(ValueError):
             adapter.load_startup_overrides('{"cache":{"max_ssd_entries":65537}}')
         self.assertIs(adapter.current_config, config)
+
+    def test_qwen4_context_range_applies_to_setup_and_persisted_config(self):
+        adapter = self._adapter()
+        self.assertEqual(adapter.current_config.context_max_total_tokens, 262_144)
+        config = adapter.load_startup_overrides('{"context":{"max_total_tokens":1048576}}')
+        self.assertEqual(config.context_max_total_tokens, 1_048_576)
+        with self.assertRaises(ValueError):
+            adapter.load_startup_overrides('{"context":{"max_total_tokens":1048577}}')
+        with self.assertRaises(ValueError):
+            adapter.load_startup_overrides('{"context":{"max_total_tokens":2047}}')
+        revision = adapter.prepare({"context": {"max_total_tokens": 4096}}, 0)["candidate_revision"]
+        self.assertEqual(adapter.apply(revision)["error"]["code"], "CONFIG_INVALID")
+        self.assertIs(adapter.current_config, config)
+        old = config.to_dict()
+        old["context"]["max_total_tokens"] = 131_072
+        config_file = self.tmp_dir / "old.json"
+        config_file.write_text(json.dumps(old), encoding="utf-8")
+        self.assertEqual(adapter.load_and_validate(config_file).context_max_total_tokens, 131_072)
 
     def test_ngram_threshold(self):
         from sumire.runtime.config_adapter import supports_ngram_ram

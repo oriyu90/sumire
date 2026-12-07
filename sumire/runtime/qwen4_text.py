@@ -84,6 +84,15 @@ class Qwen4Tokenizer:
         return ids
 
 
+def declared_text_context(model_config: dict) -> int:
+    """Use the text model's position limit, never the vision encoder's."""
+    text_config = model_config.get("text_config")
+    limit = text_config.get("max_position_embeddings") if isinstance(text_config, dict) else None
+    if type(limit) is not int or limit < 2:
+        raise ValueError("Invalid Qwen4 text context limit")
+    return limit
+
+
 class Qwen4TextModel:
     """One model, owned and used on one inference thread at a time."""
 
@@ -95,6 +104,7 @@ class Qwen4TextModel:
         model_config = json.loads((path / "config.json").read_text(encoding="utf-8"))
         if model_config.get("model_type") != "qwen4_moe" or model_config.get("model_file"):
             raise ValueError("Unsupported Qwen4 model configuration")
+        self.context_limit = declared_text_context(model_config)
         self.tokenizer = Qwen4Tokenizer(path)
         config = config or RuntimeConfig()
         resident = config.cache_ngram_in_ram and supports_ngram_ram()

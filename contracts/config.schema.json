@@ -89,9 +89,10 @@
       "required": ["max_total_tokens", "system_prompt_reserved"],
       "properties": {
         "max_total_tokens": {
+          "description": "Combined prompt (including chat formatting) and output budget. The effective limit may be lower for a loaded checkpoint.",
           "type": "integer",
           "minimum": 2048,
-          "maximum": 131072
+          "maximum": 1048576
         },
         "prefill_step_size": {
           "type": "integer",

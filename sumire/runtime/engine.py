@@ -27,6 +27,12 @@ class EngineUnavailable(RuntimeError):
     pass
 
 
+class ContextLimitExceeded(ValueError):
+    def __init__(self, input_tokens: int, output_tokens: int, limit: int):
+        super().__init__(f"Input ({input_tokens} tokens) + requested output ({output_tokens} tokens) "
+                         f"exceeds the effective context limit ({limit} tokens)")
+
+
 @dataclass(frozen=True)
 class TextStart:
     input_tokens: int
@@ -86,6 +92,7 @@ class EngineManager:
         self._operations: Dict[str, EngineOperation] = {}
         self._lock = threading.Lock()
         self._current_variant: Optional[str] = None
+        self._model_context_limit: Optional[int] = None
         self._state = {
             "engine_loaded": False,
             "mtp_effective": "off",
@@ -203,18 +210,22 @@ class EngineManager:
         if os.environ.get("SUMIRE_DEV_STUB_ENGINE") == "1":
             self._load(op, model_path, mode)
             return {"operation_id": op.operation_id, "state": "loaded", "variant": variant}
-        self._executor.submit(self._load, op, model_path, mode)
+        self._executor.submit(self._load, op, model_path, mode, profile.context_limit)
         return {"operation_id": op.operation_id, "state": "loading", "variant": variant}
 
-    def _load(self, op: EngineOperation, path: Path, mode: str) -> None:
+    def _load(self, op: EngineOperation, path: Path, mode: str, profile_limit: int | None = None) -> None:
+        model_limit = None
         try:
             self._update_operation(op.operation_id, phase="loading_model", progress=0.1)
             # Explicitly isolated fixture mode; the distribution parent does not pass it.
             if os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1":
+                if type(profile_limit) is not int or profile_limit < 2:
+                    raise ValueError("Invalid model profile context limit")
                 self._model = Qwen4TextModel(
                     path, mtp=(mode == "on"), config=self.runtime_config,
                     cache_dir=self.paths.cache_dir / "Qwen4Prefill", cache_namespace=f"{op.variant}:{path.name}",
                 )
+                model_limit = min(profile_limit, self._model.context_limit)
         except Exception:
             with self._lock:
                 self._loading = False
@@ -222,6 +233,7 @@ class EngineManager:
             return
         with self._lock:
             self._current_variant = op.variant
+            self._model_context_limit = model_limit
             self._state["engine_loaded"] = True
             self._state["mtp_effective"] = "on" if self._model is not None and self._model.mtp_enabled else "off"
             self._loading = False
@@ -259,7 +271,8 @@ class EngineManager:
                     or variant != self._current_variant):
                 raise EngineUnavailable()
             self._active_generation += 1
-        cfg = self.runtime_config
+            cfg = self.runtime_config
+            context_limit = self._effective_context_limit(cfg)
         sampling = {
             "temperature": temperature,
             "top_p": cfg.generation_top_p if top_p is None else top_p,
@@ -267,7 +280,7 @@ class EngineManager:
             "repetition_penalty": cfg.generation_repetition_penalty if repetition_penalty is None else repetition_penalty,
             "prefill_step_size": cfg.context_prefill_step_size,
         }
-        generator = self._text_events(prompt, max_tokens, sampling, cfg.context_max_total_tokens, cancel)
+        generator = self._text_events(prompt, max_tokens, sampling, context_limit, cancel)
         try:
             while True:
                 future = asyncio.wrap_future(self._executor.submit(next, generator, None))
@@ -297,8 +310,10 @@ class EngineManager:
         if model is None or cancel.is_set() or self._stop_generation.is_set():
             raise EngineUnavailable()
         ids = model.tokenizer.encode_text(prompt) if isinstance(prompt, str) else model.tokenizer.encode_chat(prompt)
-        if not ids or len(ids) + max_tokens > context_limit:
-            raise ValueError("Prompt and output exceed the context budget or prompt is empty")
+        if not ids:
+            raise ValueError("Prompt is empty")
+        if len(ids) + max_tokens > context_limit:
+            raise ContextLimitExceeded(len(ids), max_tokens, context_limit)
         yield TextStart(len(ids))
         output_tokens = 0
 
@@ -328,6 +343,7 @@ class EngineManager:
                 return {"error": create_error_response("ENGINE_NOT_READY", "engine_busy", {})}
             variant = self._current_variant
             self._state["engine_loaded"] = False
+            self._model_context_limit = None
             release = self._executor.submit(self._release_model)
         release.result()
         
@@ -355,11 +371,19 @@ class EngineManager:
                 self._state["mtp_effective"] = "off"
             return {"ok": True}
     
+    def _effective_context_limit(self, config: RuntimeConfig) -> int:
+        configured = config.context_max_total_tokens
+        if self._model_context_limit is None:
+            return configured
+        return min(configured, self._model_context_limit)
+
     def get_status(self) -> Dict[str, Any]:
         with self._lock:
             return {
                 "loaded": self._state["engine_loaded"],
                 "variant": self._current_variant,
+                "model_context_limit": self._model_context_limit,
+                "effective_context_limit": self._effective_context_limit(self.runtime_config),
                 "mtp": self._state["mtp_effective"],
                 "mtp_draft_calls": getattr(self._model, "draft_calls", 0),
                 "ngram_storage": getattr(self._model, "ple_mode", "mmap"),

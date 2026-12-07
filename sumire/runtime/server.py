@@ -33,7 +33,7 @@ import uvicorn
 
 from .config_adapter import ConfigAdapter, RuntimeConfig
 from .paths import SumirePaths
-from .engine import EngineManager, EngineUnavailable, TextStart, TextEnd
+from .engine import ContextLimitExceeded, EngineManager, EngineUnavailable, TextStart, TextEnd
 from .text_api import TextWire, prompt_for
 from .observability import setup_observability, BoundedQueue
 
@@ -384,7 +384,13 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                 ],
             }
         state = manager.get_status() if manager else {}
-        data = [{"id": state["variant"], "object": "model", "owned_by": "sumire"}] if state.get("loaded") else []
+        data = []
+        if state.get("loaded"):
+            data.append({
+                "id": state["variant"], "object": "model", "owned_by": "sumire",
+                "context_window": state["effective_context_limit"],
+                "model_context_window": state["model_context_limit"],
+            })
         return {"object": "list", "data": data}
 
     def current_config() -> RuntimeConfig:
@@ -520,8 +526,10 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             return response
         except EngineUnavailable:
             raise HTTPException(status_code=503, detail="Engine not available") from None
+        except ContextLimitExceeded as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
         except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid prompt or context limit exceeded") from None
+            raise HTTPException(status_code=400, detail="Invalid prompt") from None
         except (RuntimeError, StopAsyncIteration):
             raise HTTPException(status_code=500, detail="Generation failed") from None
         finally:

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var showDockIcon = false
     @State private var effectiveMTP: String?
     @State private var cacheDraft = SetupTuning.Cache()
+    @State private var contextText = ""
     @State private var modelLoadError: String?
     @State private var currentServerState: ServerProcess.State = .stopped
     @State private var feedback: String?
@@ -31,7 +32,7 @@ struct SettingsView: View {
                 case .startup: startup
                 case .appearance: appearance
                 case .model, .storage: model
-                case .generation: generation; cacheSettings
+                case .generation: generation; contextSettings; cacheSettings
                 case .connection: connection
                 case .diagnostics: diagnostics
                 case .maintenance: maintenance
@@ -54,9 +55,11 @@ struct SettingsView: View {
             effectiveMTP = services.server?.effectiveMTP
             modelLoadError = services.server?.modelLoadError
             cacheDraft = savedCache
+            contextText = String(savedContext)
             selection = services.requestedSection ?? .general
         }
         .onChange(of: savedCache) { _, value in cacheDraft = value }
+        .onChange(of: savedContext) { _, value in contextText = String(value) }
         .onChange(of: services.config.port) { _, port in portText = String(port) }
         .onChange(of: services.config.autoStartOnLaunch) { _, enabled in autoStart = enabled }
         .onChange(of: services.requestedSection) { _, section in
@@ -143,6 +146,38 @@ struct SettingsView: View {
 
     private var nextMTPOn: Bool { services.config.mtpByVariant[services.config.selectedVariant] == "on" }
     private var savedCache: SetupTuning.Cache { services.config.setupTuning?.cache ?? .init() }
+
+    private var savedContext: Int { services.config.setupTuning?.context.max_total_tokens ?? SetupTuning.Context.recommended }
+
+    private var contextSettings: some View {
+        let strings = AppLanguage.current.bundle
+        let current = services.config.setupTuning ?? SetupTuning()
+        let range = SetupTuning.Context.minimum...SetupTuning.Context.modelMaximum
+        let draft = Int(contextText.trimmingCharacters(in: .whitespacesAndNewlines))
+        let valid = draft.map { range.contains($0) && $0 > current.generation.max_tokens } ?? false
+        return Section(String(localized: "settings.context.title", defaultValue: "Context Window", bundle: strings)) {
+            TextField(String(localized: "setup.tuning.context", defaultValue: "Total context (tokens)", bundle: strings), text: $contextText)
+                .monospacedDigit()
+            HStack {
+                Button("256K (262,144)") { contextText = String(SetupTuning.Context.recommended) }
+                Button("1M (1,048,576)") { contextText = String(SetupTuning.Context.modelMaximum) }
+            }
+            Text(String(localized: "settings.context.hint", defaultValue: "Total includes the input and the reserved output. Long requests use more memory and take longer. Changes apply on the next worker start.", bundle: strings))
+                .foregroundStyle(.secondary)
+            if !valid {
+                Label(String(localized: "settings.context.invalid", defaultValue: "Enter 2,048 to 1,048,576 tokens, greater than the configured output limit.", bundle: strings), systemImage: "exclamationmark.triangle")
+            }
+            Button(String(localized: "settings.context.save", defaultValue: "Save Context Limit", bundle: strings)) {
+                guard valid, let draft else { return }
+                var next = services.config
+                var tuning = current
+                tuning.context.max_total_tokens = draft
+                next.setupTuning = tuning
+                _ = save(next)
+            }
+            .disabled(!valid || draft == savedContext)
+        }
+    }
 
     private var cacheSettings: some View {
         let strings = AppLanguage.current.bundle

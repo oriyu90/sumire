@@ -7,7 +7,7 @@
   "architecture": "qwen4_moe",
   "quantization": "oQ4e-mtp",
   "mtp": true,
-  "context_limit": 32768,
+  "context_limit": 1048576,
   "required_files": [
     "config.json", "model.safetensors.index.json", "tokenizer_config.json", "tiktoken.model",
     "model-00001-of-00007.safetensors", "model-00002-of-00007.safetensors", "model-00003-of-00007.safetensors",

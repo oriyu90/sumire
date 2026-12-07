@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from sumire.runtime.config_adapter import RuntimeConfig
-from sumire.runtime.engine import TextEnd, TextStart
+from sumire.runtime.engine import EngineManager, TextEnd, TextStart
 from sumire.runtime.server import AdmissionController, _ManagedStreamingResponse, create_app
 
 
@@ -57,6 +57,51 @@ class TestSampling(unittest.TestCase):
                 self.assertEqual(client.post("/v1/completions", json={**body, **invalid}).status_code, 400)
             response = client.post("/v1/completions", content=b'{"prompt":"test","temperature":NaN}')
             self.assertEqual(response.status_code, 400)
+
+
+class TestContextWindow(unittest.TestCase):
+    def test_request_at_model_limit_and_overflow_with_exact_counts(self):
+        calls = []
+
+        def generate(ids, *, on_token, **_):
+            calls.append(len(ids))
+            on_token()
+            yield "test"
+
+        max_window = 1_048_576
+        config = RuntimeConfig(context_max_total_tokens=max_window)
+        manager = EngineManager(None, None, None, None, config)
+        manager._model = SimpleNamespace(tokenizer=SimpleNamespace(encode_text=lambda p: range(int(p))),
+                                         generate=generate)
+        manager._current_variant = "oq4e"
+        manager._model_context_limit = max_window
+        manager._state["engine_loaded"] = True
+        try:
+            key = "fixture-context-key"
+            env = {"SUMIRE_DEV_STUB_ENGINE": "0", "SUMIRE_API_KEY_SHA256": sha256(key.encode()).hexdigest()}
+            with patch.dict(os.environ, env):
+                app = create_app(config, None, manager)
+            with TestClient(app, headers={"Authorization": f"Bearer {key}"}) as client:
+                model = client.get("/v1/models").json()["data"][0]
+                self.assertEqual(model["context_window"], max_window)
+                self.assertEqual(model["model_context_window"], max_window)
+                body = {"prompt": str(max_window - 8), "max_tokens": 8}
+                reply = client.post("/v1/completions", json=body)
+                self.assertEqual(reply.status_code, 200)
+                self.assertEqual(reply.json()["usage"]["prompt_tokens"], max_window - 8)
+                error = client.post("/v1/completions", json={**body, "max_tokens": 9, "stream": True})
+                self.assertEqual(error.status_code, 400)
+                self.assertIn("1048576 tokens", error.json()["detail"])
+
+                manager._model_context_limit = 262_144
+                self.assertEqual(client.get("/v1/models").json()["data"][0]["context_window"], 262_144)
+                self.assertEqual(client.post("/v1/completions", json=body).status_code, 400)
+                manager.runtime_config = RuntimeConfig(context_max_total_tokens=131_072)
+                self.assertEqual(client.get("/v1/models").json()["data"][0]["context_window"], 131_072)
+                self.assertEqual(calls, [max_window - 8])
+        finally:
+            manager._model = None
+            manager.shutdown()
 
 
 class TestQueueRegression(unittest.IsolatedAsyncioTestCase):

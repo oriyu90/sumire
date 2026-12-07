@@ -1,10 +1,41 @@
 import asyncio
 import threading
 import unittest
+from unittest.mock import patch
+from pathlib import Path
 from types import SimpleNamespace
 
 from sumire.runtime.config_adapter import RuntimeConfig
 from sumire.runtime.engine import EngineManager, EngineUnavailable, TextStart
+
+
+from sumire.runtime.qwen4_text import declared_text_context
+
+
+class TestModelContext(unittest.TestCase):
+    def test_text_limit_ignores_vision_and_requires_a_positive_integer(self):
+        model = {"text_config": {"max_position_embeddings": 1_048_576},
+                 "vision_config": {"max_position_embeddings": 2304}}
+        self.assertEqual(declared_text_context(model), 1_048_576)
+        for bad in (None, True, 0, "1048576"):
+            with self.assertRaises(ValueError):
+                declared_text_context({**model, "text_config": {"max_position_embeddings": bad}})
+
+    def test_load_caps_context_to_checkpoint_and_profile(self):
+        control = SimpleNamespace(send_progress=lambda *_: None, _send_event=lambda *_, **__: None)
+        paths = SimpleNamespace(cache_dir=Path("unused"))
+        manager = EngineManager(paths, None, None, control, RuntimeConfig(context_max_total_tokens=1_048_576))
+        try:
+            for declared, profile in ((524_288, 1_048_576), (1_048_576, 524_288)):
+                op = manager._create_operation("oq4e")
+                model = SimpleNamespace(context_limit=declared, mtp_enabled=False)
+                with patch.dict("os.environ", {"SUMIRE_DEV_STUB_ENGINE": "0"}), \
+                        patch("sumire.runtime.engine.Qwen4TextModel", return_value=model):
+                    manager._load(op, Path("fixture-revision"), "off", profile)
+                self.assertEqual(manager.get_status()["effective_context_limit"], 524_288)
+        finally:
+            manager._model = None
+            manager.shutdown()
 
 
 class TestEngineShutdown(unittest.IsolatedAsyncioTestCase):

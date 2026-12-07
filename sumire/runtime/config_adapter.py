@@ -52,7 +52,7 @@ class RuntimeConfig:
     admission_max_waiting_input_tokens: int = 131072
     admission_queue_timeout_seconds: int = 300
 
-    context_max_total_tokens: int = 32768
+    context_max_total_tokens: int = 262_144
     context_system_prompt_reserved: int = 4096
     context_prefill_step_size: int = 2048
 
@@ -216,8 +216,6 @@ class ConfigAdapter:
         except jsonschema.ValidationError as exc:
             raise ValueError("Invalid setup overrides") from exc
         cfg = self._apply_to_settings(merged)
-        if cfg.generation_max_tokens >= cfg.context_max_total_tokens:
-            raise ValueError("Output limit must leave room for prompt tokens")
         self._current_config = cfg
         return cfg
 
@@ -271,6 +269,8 @@ class ConfigAdapter:
         cfg.logging_bounded_queue_size = log.get("bounded_queue_size", cfg.logging_bounded_queue_size)
         cfg.logging_bounded_queue_bytes = log.get("bounded_queue_bytes", cfg.logging_bounded_queue_bytes)
 
+        if cfg.generation_max_tokens >= cfg.context_max_total_tokens:
+            raise ValueError("Output limit must leave room for prompt tokens")
         if not all(math.isfinite(n) for n in (cfg.generation_temperature, cfg.generation_top_p,
                                                cfg.generation_repetition_penalty)):
             raise ValueError("Non-finite sampling parameters")

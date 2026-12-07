@@ -69,6 +69,8 @@ def _make_handlers(
             "waiting": 0,
             "ram": _state["ram_bytes"],
             "model_variant": engine_status.get("variant"),
+            "model_context_limit": engine_status["model_context_limit"],
+            "effective_context_limit": engine_status["effective_context_limit"],
             "mtp_effective": engine_status.get("mtp", "off"),
             "mtp_draft_calls": engine_status["mtp_draft_calls"],
             "ngram_storage": engine_status["ngram_storage"],
