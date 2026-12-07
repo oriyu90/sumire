@@ -126,8 +126,10 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertFalse(session.canAdvance)
         session.contextInput = "1048577"
         XCTAssertFalse(session.canAdvance)
-        session.contextInput = "262141"
-        XCTAssertEqual(session.tuning.context.max_total_tokens, 262_141)
+        session.contextInput = "262143"
+        XCTAssertFalse(session.canAdvance)
+        session.contextInput = "262144"
+        XCTAssertEqual(session.tuning.context.max_total_tokens, 262_144)
         XCTAssertTrue(session.canAdvance)
         session.useContextPreset(SetupTuning.Context.modelMaximum)
         XCTAssertEqual(session.contextInput, String(SetupTuning.Context.modelMaximum))
