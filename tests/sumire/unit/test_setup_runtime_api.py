@@ -16,6 +16,9 @@ from sumire.runtime.server import AdmissionController, _ManagedStreamingResponse
 class FakeEngine:
     max_active_requests = 2
 
+    def touch_activity(self):
+        pass
+
     def __init__(self):
         self.runtime_config = RuntimeConfig(generation_temperature=0.4, generation_top_p=0.8,
                                             generation_top_k=32, generation_repetition_penalty=1.17)

@@ -9,6 +9,7 @@ import asyncio
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing
+import re
 import uuid
 import threading
 import time
@@ -31,6 +32,28 @@ class ContextLimitExceeded(ValueError):
     def __init__(self, input_tokens: int, output_tokens: int, limit: int):
         super().__init__(f"Input ({input_tokens} tokens) + requested output ({output_tokens} tokens) "
                          f"exceeds the effective context limit ({limit} tokens)")
+
+
+IDLE_RELOAD_TIMEOUT_SECONDS = 300.0
+IDLE_MINUTES_PATTERN = re.compile(r"[0-9]+")
+
+
+def parse_idle_minutes(raw) -> int:
+    """Parse SUMIRE_MODEL_IDLE_MINUTES (ASCII decimal integer, 0..1440).
+
+    Unset or empty is 0, which keeps the model resident (never idle-released).
+    """
+    if raw is None:
+        return 0
+    text = raw.strip()
+    if not text:
+        return 0
+    if not IDLE_MINUTES_PATTERN.fullmatch(text):
+        raise ValueError(f"Invalid idle minutes value: {raw!r}")
+    value = int(text)
+    if value > 1440:
+        raise ValueError(f"Idle minutes out of range 0..1440: {raw!r}")
+    return value
 
 
 @dataclass(frozen=True)
@@ -76,7 +99,10 @@ class EngineManager:
         config_adapter,
         control,
         runtime_config: RuntimeConfig,
+        idle_minutes: int = 0,
     ):
+        self.idle_minutes = int(idle_minutes)
+        self.idle_seconds = float(self.idle_minutes) * 60.0
         self.paths = paths
         self.profiles = profiles
         self.config_adapter = config_adapter
@@ -97,6 +123,21 @@ class EngineManager:
             "engine_loaded": False,
             "mtp_effective": "off",
         }
+        # Idle residency: (variant, mtp mode, model context limit) of the last
+        # successful load. Kept across idle release so the next authenticated
+        # inference can reload the very same model with a single load.
+        self._retained = None
+        self._last_activity = time.monotonic()
+        self._idle_wake = threading.Event()
+        self._load_done = threading.Event()
+        self._load_done.set()
+        self._active_load_operation = None
+        self._active_load_variant = None
+        self._idle_transition = None
+        self._idle_thread = None
+        if self.idle_seconds > 0:
+            self._idle_thread = threading.Thread(target=self._idle_watch, name="sumire-idle", daemon=True)
+            self._idle_thread.start()
         
     def _get_model_path(self, variant: str) -> Optional[Path]:
         """Resolve model path from profile."""
@@ -204,18 +245,161 @@ class EngineManager:
         if not model_path:
             return {"error": create_error_response("MODEL_NOT_FOUND", "model_path_not_found", {"variant": variant})}
         
-        op = self._create_operation(variant)
-        with self._lock:
-            self._loading = True
-        if os.environ.get("SUMIRE_DEV_STUB_ENGINE") == "1":
-            self._load(op, model_path, mode)
-            return {"operation_id": op.operation_id, "state": "loaded", "variant": variant}
-        self._executor.submit(self._load, op, model_path, mode, profile.context_limit)
-        return {"operation_id": op.operation_id, "state": "loading", "variant": variant}
+        return self._begin_load(variant, mode, model_path, profile.context_limit)
 
-    def _load(self, op: EngineOperation, path: Path, mode: str, profile_limit: int | None = None) -> None:
+    def _begin_load(self, variant: str, mode: str, model_path: Path, profile_limit, *,
+                    retained_only: bool = False) -> Dict[str, Any]:
+        """Start one model load and track it as the single pending load."""
+        with self._lock:
+            if self._stopping or (retained_only and (self._retained is None or self._retained[:2] != (variant, mode))):
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_not_loaded", {})}
+            if self._loading:
+                if retained_only and self._active_load_variant == variant:
+                    return {"operation_id": self._active_load_operation, "state": "loading", "variant": variant}
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_loading", {})}
+            if self._state["engine_loaded"]:
+                if self._current_variant == variant and self._state["mtp_effective"] == mode:
+                    return {"operation_id": "", "state": "loaded", "variant": variant}
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_unload_required", {})}
+            # Created inline: _create_operation would take this same lock,
+            # which is a non-reentrant threading.Lock.
+            operation = EngineOperation(
+                operation_id=str(uuid.uuid4()),
+                variant=variant,
+                state=EngineState.LOADING,
+                phase="initializing",
+                progress=0.0,
+            )
+            self._operations[operation.operation_id] = operation
+            self._loading = True
+            reload_start = (self._retained is not None and not self._state["engine_loaded"]
+                            and self._retained[0] == variant)
+            self._active_load_operation = operation.operation_id
+            self._active_load_variant = variant
+            self._load_done.clear()
+            if os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1":
+                self._executor.submit(self._load, operation, model_path, mode, profile_limit, reload_start)
+                return {"operation_id": operation.operation_id, "state": "loading", "variant": variant}
+        if reload_start:
+            try:
+                self.control._send_event("engine.reloading", operation_id=operation.operation_id,
+                                         variant=variant, progress={"reason": "idle"})
+            except OSError:
+                pass
+        if os.environ.get("SUMIRE_DEV_STUB_ENGINE") == "1":
+            self._load(operation, model_path, mode)
+            return {"operation_id": operation.operation_id, "state": "loaded", "variant": variant}
+        return {"operation_id": operation.operation_id, "state": "loading", "variant": variant}
+
+    def ensure_loaded(self) -> Dict[str, Any]:
+        """Load the retained model for the next inference. Concurrent callers share one load."""
+        with self._lock:
+            if self._state["engine_loaded"]:
+                return {"operation_id": "", "state": "loaded"}
+            if self._retained is None:
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_not_loaded", {})}
+            if self._loading:
+                return {"operation_id": self._active_load_operation, "state": "loading"}
+            if self._stopping:
+                return {"error": create_error_response("ENGINE_NOT_READY", "engine_stopping", {})}
+            variant, mode, _ = self._retained
+        profile = self.profiles.get(variant)
+        if not profile:
+            return {"error": create_error_response("MODEL_NOT_FOUND", "variant_not_found", {"variant": variant})}
+        if profile.status != ProfileStatus.VERIFIED:
+            return {"error": create_error_response("MODEL_NOT_FOUND", "variant_not_verified", {"variant": variant})}
+        if mode == "on" and not profile.mtp:
+            return {"error": create_error_response("CONFIG_INVALID", "unsupported_mtp_mode", {})}
+        model_path = self._get_model_path(variant)
+        if not model_path:
+            return {"error": create_error_response("MODEL_NOT_FOUND", "model_path_not_found", {"variant": variant})}
+        return self._begin_load(variant, mode, model_path, profile.context_limit, retained_only=True)
+
+    def await_load(self, operation_id: str, timeout: float = IDLE_RELOAD_TIMEOUT_SECONDS) -> bool:
+        """Block until the tracked load finishes; True when the engine ends up loaded."""
+        deadline = time.monotonic() + timeout
+        while True:
+            with self._lock:
+                if self._active_load_operation != operation_id:
+                    return self._state["engine_loaded"]
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            self._load_done.wait(min(remaining, 0.25))
+
+    def touch_activity(self) -> None:
+        """Restart the idle countdown after model activity (admission or generation)."""
+        with self._lock:
+            self._last_activity = time.monotonic()
+        self._idle_wake.set()
+
+    def _idle_watch(self) -> None:
+        while not self._stop_generation.is_set():
+            self._idle_wake.clear()
+            deadline = None
+            with self._lock:
+                if self._stopping:
+                    return
+                if self.idle_seconds > 0 and self._state["engine_loaded"]:
+                    deadline = self._last_activity + self.idle_seconds
+            if deadline is None:
+                self._idle_wake.wait(30.0)
+                continue
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                self._idle_wake.wait(remaining)
+            elif not self.check_idle_release():
+                # Expired but busy (generation or load). Every exit from a busy
+                # state ends with touch_activity(), so wait for the wake instead
+                # of spinning on the expired deadline.
+                self._idle_wake.wait(30.0)
+
+    def check_idle_release(self) -> bool:
+        """Release the model when idle elapsed and nothing is running. True when released."""
+        with self._lock:
+            if (self.idle_seconds <= 0 or self._stopping or self._loading
+                    or self._idle_transition is not None
+                    or not self._state["engine_loaded"] or self._active_generation):
+                return False
+            if time.monotonic() < self._last_activity + self.idle_seconds:
+                return False
+            variant = self._current_variant
+            # Reserve the transition inside the same lock: no generation can start
+            # and no second release can begin before the model is really released.
+            self._state["engine_loaded"] = False
+            self._state["mtp_effective"] = "off"
+            self._idle_transition = variant
+            # Enqueue under the reservation lock so reload cannot overtake release.
+            release = self._executor.submit(self._finish_idle_release, variant)
+        release.result()
+        return True
+
+    def _finish_idle_release(self, variant) -> None:
+        operation = self._create_operation(variant, "unloading")
+        try:
+            self._release_model()
+            self._complete_operation(operation.operation_id, EngineState.UNLOADED)
+            self.control._send_event("engine.idle_unloaded", operation_id=operation.operation_id,
+                                     variant=variant, progress={"model_idle_minutes": self.idle_minutes})
+        except OSError:
+            pass  # Control peer closed during shutdown.
+        except Exception:
+            self._complete_operation(operation.operation_id, EngineState.FAILED, "ENGINE_UNLOAD_FAILED")
+        finally:
+            with self._lock:
+                self._current_variant = None
+                self._idle_transition = None
+
+    def _load(self, op: EngineOperation, path: Path, mode: str, profile_limit: int | None = None,
+              reloading: bool = False) -> None:
         model_limit = None
         try:
+            if reloading:
+                try:
+                    self.control._send_event("engine.reloading", operation_id=op.operation_id,
+                                             variant=op.variant, progress={"reason": "idle"})
+                except OSError:
+                    pass
             self._update_operation(op.operation_id, phase="loading_model", progress=0.1)
             # Explicitly isolated fixture mode; the distribution parent does not pass it.
             if os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1":
@@ -229,6 +413,9 @@ class EngineManager:
         except Exception:
             with self._lock:
                 self._loading = False
+                self._active_load_operation = None
+                self._active_load_variant = None
+                self._load_done.set()
             self._complete_operation(op.operation_id, EngineState.FAILED, "ENGINE_LOAD_FAILED")
             return
         with self._lock:
@@ -237,6 +424,13 @@ class EngineManager:
             self._state["engine_loaded"] = True
             self._state["mtp_effective"] = "on" if self._model is not None and self._model.mtp_enabled else "off"
             self._loading = False
+            self._retained = (op.variant, mode, model_limit)
+            self._last_activity = time.monotonic()
+            self._active_load_operation = None
+            self._active_load_variant = None
+            self._idle_transition = None  # a completed load supersedes an idle release
+            self._load_done.set()
+        self.touch_activity()
         self._complete_operation(op.operation_id, EngineState.LOADED)
         try:
             self.control._send_event("engine.ready", operation_id=op.operation_id, variant=op.variant,
@@ -259,7 +453,11 @@ class EngineManager:
 
     @property
     def max_active_requests(self) -> int:
-        if self._state["mtp_effective"] == "on":
+        if self._state["engine_loaded"]:
+            return (1 if self._state["mtp_effective"] == "on"
+                    else self.runtime_config.admission_max_active_requests)
+        # Idle residency: a retained MTP-ON model serializes the reload too.
+        if self._retained is not None and self._retained[1] == "on":
             return 1
         return self.runtime_config.admission_max_active_requests
 
@@ -304,6 +502,7 @@ class EngineManager:
             finally:
                 with self._lock:
                     self._active_generation -= 1
+                self.touch_activity()
 
     def _text_events(self, prompt, max_tokens, sampling, context_limit, cancel):
         model = self._model
@@ -339,9 +538,10 @@ class EngineManager:
     def unload(self) -> Dict[str, Any]:
         """Unload current engine."""
         with self._lock:
-            if self._loading or self._active_generation:
+            if self._loading or self._active_generation or self._idle_transition is not None:
                 return {"error": create_error_response("ENGINE_NOT_READY", "engine_busy", {})}
             variant = self._current_variant
+            self._retained = None
             self._state["engine_loaded"] = False
             self._model_context_limit = None
             release = self._executor.submit(self._release_model)
@@ -361,12 +561,13 @@ class EngineManager:
             # Send engine.unloaded event (outside lock)
             if variant:
                 self.control._send_event("engine.unloaded", operation_id=op.operation_id, variant=variant)
-            
+            self.touch_activity()
             return {"ok": True}
         except Exception:
             # Unload should never fail - return ok even on internal errors
             with self._lock:
                 self._current_variant = None
+                self._retained = None
                 self._state["engine_loaded"] = False
                 self._state["mtp_effective"] = "off"
             return {"ok": True}
@@ -391,24 +592,39 @@ class EngineManager:
                 "max_active_requests": self.max_active_requests,
                 "hot_cache_hits": getattr(getattr(self._model, "prompt_cache", None), "hot_hits", 0),
                 "ssd_cache_hits": getattr(getattr(self._model, "prompt_cache", None), "ssd_hits", 0),
+                "idle_release_minutes": self.idle_minutes,
+                "idle_released": self._retained is not None and not self._state["engine_loaded"],
+                "idle_variant": (self._retained[0] if self._retained is not None
+                                 and not self._state["engine_loaded"] else None),
+                "idle_model_context_limit": (self._retained[2] if self._retained is not None
+                                             and not self._state["engine_loaded"] else None),
             }
 
     def _release_model(self) -> None:
         if self._model is not None:
             close = getattr(self._model.model, "close", None)
-            if close is not None:
-                close()
-            self._model = None
-            import mlx.core as mx
-            mx.clear_cache()
+            try:
+                if close is not None:
+                    close()
+            finally:
+                self._model = None
+            try:
+                import mlx.core as mx
+            except ImportError:
+                mx = None
+            if mx is not None:
+                mx.clear_cache()
 
     def begin_shutdown(self, *, immediate: bool) -> None:
         with self._lock:
             self._stopping = True
         if immediate:
             self._stop_generation.set()
+        self._idle_wake.set()
 
     def shutdown(self) -> None:
         self.begin_shutdown(immediate=True)
+        if self._idle_thread is not None:
+            self._idle_thread.join()
         self._executor.submit(self._release_model)
         self._executor.shutdown(wait=True)

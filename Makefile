@@ -65,7 +65,7 @@ lint:
 
 # Run unit and integration tests.
 test:
-	$(PYTHON) -B -m unittest tests.sumire.unit.test_contracts tests.sumire.unit.test_control tests.sumire.unit.test_paths tests.sumire.unit.test_engine tests.sumire.unit.test_config_adapter tests.sumire.unit.test_prompt_cache tests.sumire.unit.test_setup_runtime_api tests.sumire.integration.test_bootstrap_roundtrip tests.sumire.integration.test_server_stub -v
+	$(PYTHON) -B -m unittest tests.sumire.unit.test_contracts tests.sumire.unit.test_control tests.sumire.unit.test_paths tests.sumire.unit.test_engine tests.sumire.unit.test_idle_residency tests.sumire.unit.test_config_adapter tests.sumire.unit.test_prompt_cache tests.sumire.unit.test_setup_runtime_api tests.sumire.integration.test_bootstrap_roundtrip tests.sumire.integration.test_server_stub -v
 
 # Doctor: verify environment and contracts.
 doctor: contracts lint

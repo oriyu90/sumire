@@ -391,6 +391,13 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                 "context_window": state["effective_context_limit"],
                 "model_context_window": state["model_context_limit"],
             })
+        elif state.get("idle_released") and state.get("idle_variant"):
+            # Idle residency keeps the model ID listed while the weights are released.
+            data.append({
+                "id": state["idle_variant"], "object": "model", "owned_by": "sumire",
+                "context_window": state.get("effective_context_limit"),
+                "model_context_window": state.get("idle_model_context_limit"),
+            })
         return {"object": "list", "data": data}
 
     def current_config() -> RuntimeConfig:
@@ -444,11 +451,19 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
         if manager is None:
             raise HTTPException(status_code=503, detail="Engine not loaded")
         state = manager.get_status()
-        if not state.get("loaded"):
-            raise HTTPException(status_code=503, detail="Engine not loaded")
-        variant = body.get("model", state["variant"])
-        if variant != state["variant"]:
-            raise HTTPException(status_code=404, detail="Model not loaded")
+        requested_model = body.get("model")
+        if state.get("loaded"):
+            variant = requested_model if requested_model is not None else state["variant"]
+            if variant != state["variant"]:
+                raise HTTPException(status_code=404, detail="Model not loaded")
+        else:
+            # Idle residency: the retained model ID stays routable while released.
+            idle_variant = state.get("idle_variant")
+            if idle_variant is None:
+                raise HTTPException(status_code=503, detail="Engine not loaded")
+            if requested_model is not None and requested_model != idle_variant:
+                raise HTTPException(status_code=404, detail="Model not loaded")
+            variant = idle_variant
         cfg = current_config()
         limit_field = "max_output_tokens" if kind == "responses" else "max_tokens"
         if kind == "chat" and "max_completion_tokens" in body:
@@ -478,6 +493,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
         await admit_request(request, body, prompt=prompt)
+        manager.touch_activity()
         handed_off = False
         events = None
 
@@ -489,6 +505,29 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                 admission.release()
 
         try:
+            # Admission may have waited; re-evaluate the engine state now so a
+            # release, or another model's load during the queue, never leaks through.
+            state = manager.get_status()
+            if state.get("loaded"):
+                if variant != state["variant"]:
+                    raise HTTPException(status_code=404, detail="Model not loaded")
+            else:
+                idle_variant = state.get("idle_variant")
+                if idle_variant is None:
+                    raise HTTPException(status_code=503, detail="Engine not loaded")
+                if variant != idle_variant:
+                    raise HTTPException(status_code=404, detail="Model not loaded")
+                # Idle-released: one shared reload serves every waiting request.
+                result = manager.ensure_loaded()
+                if "error" in result:
+                    raise HTTPException(status_code=503, detail="Engine not available")
+                if result.get("state") == "loading":
+                    reloaded = await asyncio.to_thread(manager.await_load, result["operation_id"])
+                    if not reloaded:
+                        raise HTTPException(status_code=503, detail="Engine not available")
+                    state = manager.get_status()
+                    if not state.get("loaded"):
+                        raise HTTPException(status_code=503, detail="Engine not available")
             events = manager.stream_text(variant, prompt, max_tokens, temperature, top_p=top_p, top_k=top_k,
                                          repetition_penalty=repetition_penalty)
             start = await anext(events)

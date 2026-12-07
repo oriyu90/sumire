@@ -18,7 +18,7 @@ from .control import ControlProtocol, CONTROL_PROTOCOL_VERSION, MAX_FRAME_BYTES,
 from .observability import BoundedQueue, BoundedHandler, setup_observability
 from .profiles import ProfileRegistry, ProfileStatus
 from .config_adapter import ConfigAdapter, RuntimeConfig, DEFAULT_CONFIG
-from .engine import EngineManager
+from .engine import EngineManager, parse_idle_minutes
 from .server import ServerManager
 
 
@@ -78,6 +78,8 @@ def _make_handlers(
             "max_active_requests": engine_status["max_active_requests"],
             "hot_cache_hits": engine_status["hot_cache_hits"],
             "ssd_cache_hits": engine_status["ssd_cache_hits"],
+            "model_idle_minutes": engine_status.get("idle_release_minutes", 0),
+            "idle_released": engine_status.get("idle_released", False),
         }
 
     def config_prepare(params: Dict[str, Any]) -> Dict[str, Any]:
@@ -221,8 +223,15 @@ def main() -> int:
         return 78
     _state["effective_config"] = runtime_config.to_dict()
 
+    try:
+        idle_minutes = parse_idle_minutes(os.environ.get("SUMIRE_MODEL_IDLE_MINUTES"))
+    except ValueError:
+        print("Invalid SUMIRE_MODEL_IDLE_MINUTES", file=sys.stderr)
+        return 78
+
     # Create engine manager with loaded config
-    engine_manager = EngineManager(paths, profiles, config_adapter, control, runtime_config)
+    engine_manager = EngineManager(paths, profiles, config_adapter, control, runtime_config,
+                                   idle_minutes=idle_minutes)
 
     handlers = _make_handlers(paths, profiles, config_adapter, control, runtime_config, engine_manager)
     for method, handler in handlers.items():
