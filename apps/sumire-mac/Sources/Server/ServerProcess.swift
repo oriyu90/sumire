@@ -213,8 +213,9 @@ final class ServerProcess: @unchecked Sendable {
     @discardableResult
     func start(setupVariant: String? = nil, setupMTP: String? = nil,
                setupModelsRoot: URL? = nil, setupAPIKey: String? = nil, setupPort: Int? = nil) throws -> StartResult {
+        if process?.isRunning == true || (setupTransition && setupVariant == nil) { return .alreadyRunning }
         switch state {
-        case .running, .starting, .unresponsive:
+        case .running, .starting, .stopping, .unresponsive:
             return .alreadyRunning
         default:
             break
@@ -605,8 +606,8 @@ final class ServerProcess: @unchecked Sendable {
 
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(backoff))
-            guard let self else { return }
-            guard case .starting = self.state else { return }
+            guard let self, !self.setupTransition, self.process == nil,
+                  case .starting = self.state else { return }
             self.update(.stopped)
             do {
                 try self.start()

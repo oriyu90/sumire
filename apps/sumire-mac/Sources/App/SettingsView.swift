@@ -54,6 +54,8 @@ struct SettingsView: View {
             modelLoadError = services.server?.modelLoadError
             selection = services.requestedSection ?? .general
         }
+        .onChange(of: services.config.port) { _, port in portText = String(port) }
+        .onChange(of: services.config.autoStartOnLaunch) { _, enabled in autoStart = enabled }
         .onChange(of: services.requestedSection) { _, section in
             if let section { selection = section; feedback = nil }
         }
