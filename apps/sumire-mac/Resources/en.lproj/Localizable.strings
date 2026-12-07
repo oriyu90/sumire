@@ -7,6 +7,7 @@
 "app.settings.open" = "Settings";
 "app.settings.command" = "Settings…";
 "settings.section.group.basics" = "Basics";
+"settings.storage.files" = "Model Files";
 "settings.section.group.model" = "Model and Generation";
 "settings.section.group.service" = "Service";
 "settings.startup.worker" = "Inference Service";
@@ -27,6 +28,9 @@
 "setup.design.review" = "Review";
 "setup.design.runtime" = "Generation and Memory";
 "setup.design.endpoint" = "API address";
+
+// MARK: Status menu
+"menubar.item.model_settings" = "Model Settings…";
 
 // MARK: First-run language step
 "setup.language.picker" = "Language";

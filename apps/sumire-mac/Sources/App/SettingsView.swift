@@ -20,35 +20,55 @@ struct SettingsView: View {
     @State private var feedback: String?
     @State private var failed = false
 
+    private var currentSection: SettingsSection { selection ?? .general }
+
     private var navigation: some View {
         NavigationSplitView {
-            List(SettingsSection.allCases, selection: $selection) { section in
-                Label(section.title, systemImage: section.icon).tag(section)
+            // Grouped native sidebar (docs/DESIGN.md): the same destinations,
+            // icons and selection wrapped in native section headers.
+            List(selection: $selection) {
+                ForEach(SettingsGroup.allCases) { group in
+                    Section(group.title) {
+                        ForEach(group.sections) { section in
+                            Label(section.title, systemImage: section.icon).tag(section)
+                        }
+                    }
+                }
+                ForEach(SettingsSection.ungrouped) { section in
+                    Label(section.title, systemImage: section.icon).tag(section)
+                }
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 176, ideal: 192)
             .navigationTitle("sumire")
         } detail: {
-            Form {
-                switch selection ?? .general {
-                case .general: languageOptions; startup
-                case .startup: startup
-                case .appearance: appearance
-                case .model, .storage: model
-                case .generation: generation; contextSettings; cacheSettings
-                case .connection: connection
-                case .diagnostics: diagnostics
-                case .maintenance: maintenance
+            VStack(spacing: 0) {
+                SettingsPaneHeader(title: currentSection.title, subtitle: currentSection.subtitle)
+                Form {
+                    switch currentSection {
+                    case .general: languageOptions; loginSection; workerSection
+                    case .startup: loginSection; workerSection
+                    case .appearance: appearance
+                    case .model: model
+                    case .storage: storage
+                    case .generation: generation; contextSettings; cacheSettings
+                    case .connection: connection
+                    case .diagnostics: diagnostics
+                    case .maintenance: maintenance
+                    }
+                    if let feedback {
+                        Label(feedback, systemImage: failed ? "exclamationmark.triangle" : "checkmark.circle")
+                            .foregroundStyle(failed ? Color.red : Color.secondary)
+                            .accessibilityAddTraits(.updatesFrequently)
+                    }
                 }
-                if let feedback {
-                    Label(feedback, systemImage: failed ? "exclamationmark.triangle" : "checkmark.circle")
-                        .foregroundStyle(failed ? Color.red : Color.secondary)
-                        .accessibilityAddTraits(.updatesFrequently)
-                }
+                .formStyle(.grouped)
+                .disabled(services.changingModel)
             }
-            .formStyle(.grouped)
-            .disabled(services.changingModel)
-            .navigationTitle((selection ?? .general).title)
+            // Readability floor for the pane; the host window's defaultSize
+            // and contentMinSize resizability govern the actual size.
+            .frame(minWidth: 480)
+            .navigationTitle(currentSection.title)
         }
     }
 
@@ -67,7 +87,12 @@ struct SettingsView: View {
             .onAppear(perform: loadDrafts)
             .onChange(of: services.config, syncChangedConfig)
             .onChange(of: services.requestedSection) { _, section in
-                if let section { selection = section; feedback = nil }
+                // A nil request does nothing; applying also consumes the
+                // request so pressing the same menu item again re-shows the pane.
+                guard let section else { return }
+                selection = section
+                feedback = nil
+                services.requestedSection = nil
             }
             .onChange(of: selection) { _, _ in feedback = nil }
     }
@@ -81,7 +106,13 @@ struct SettingsView: View {
         syncServerState()
         cacheDraft = savedCache
         contextText = String(savedContext)
-        selection = services.requestedSection ?? .general
+        // Consume a pending deep-link request exactly once, including one
+        // queued before the window opened. Clearing to nil lets the same menu
+        // item re-fire later. Without a request, retain this window's selection.
+        if let requested = services.requestedSection {
+            selection = requested
+            services.requestedSection = nil
+        }
     }
 
     private func syncChangedConfig(_ old: AppConfig, _ new: AppConfig) {
@@ -103,37 +134,47 @@ struct SettingsView: View {
 
     private var languageOptions: some View {
         let bundle = language.bundle
-        return Section(String(localized: "setup.language.picker", defaultValue: "Language", bundle: bundle)) {
+        return Section(header: Text(String(localized: "setup.language.picker", defaultValue: "Language", bundle: bundle)),
+                       footer: Text(String(localized: "settings.language.menu_restart", defaultValue: "Menu bar items use this language the next time sumire opens.", bundle: bundle))) {
             Picker(String(localized: "setup.language.picker", defaultValue: "Language", bundle: bundle), selection: $language) {
                 ForEach(AppLanguage.allCases) { item in Text(item.nativeName).tag(item) }
             }
             .onChange(of: language) { _, choice in AppLanguage.select(choice) }
-            Text(String(localized: "settings.language.menu_restart", defaultValue: "Menu bar items use this language the next time sumire opens.", bundle: bundle))
-                .foregroundStyle(.secondary)
         }
     }
 
-    private var startup: some View {
+    /// Login-item rows only; the worker controls live in `workerSection` so
+    /// each box carries one concern (BAMA mac-design settings rows).
+    private var loginSection: some View {
         let strings = AppLanguage.current.bundle
-        let idleMinutes = AppConfig.validatedIdleMinutes(idleMinutesText)
         return Section(String(localized: "settings.startup.launch", defaultValue: "Launch", bundle: strings)) {
             Toggle(startupText(strings, "login.title", "Open sumire at Mac login"), isOn: Binding(
                 get: { loginState.requested }, set: { changeLoginLaunch($0, strings: strings) }))
+                .toggleStyle(.switch)
                 .disabled(loginState == .unavailable)
             Text(LoginLaunch.notice(loginState, in: strings))
                 .foregroundStyle(.secondary)
             if loginState != .unavailable {
                 Button(startupText(strings, "login.open_settings", "Open Login Items")) { LoginLaunch.openSettings() }
             }
+        }
+    }
+
+    /// Autostart and idle-unload controls; the applicability note moved to the
+    /// section footer (BAMA: help text belongs in the footer, not a row).
+    private var workerSection: some View {
+        let strings = AppLanguage.current.bundle
+        let idleMinutes = AppConfig.validatedIdleMinutes(idleMinutesText)
+        return Section(header: Text(String(localized: "settings.startup.worker", defaultValue: "Worker", bundle: strings)),
+                       footer: Text(String(localized: "settings.startup.next_app_launch", defaultValue: "This applies at the next app launch. Use the menu bar to start or stop the worker now.", bundle: AppLanguage.current.bundle))) {
             Toggle(startupText(strings, "worker.title", "Start the local service when sumire opens"), isOn: $autoStart)
+                .toggleStyle(.switch)
                 .onChange(of: autoStart) { _, value in
                     guard value != services.config.autoStartOnLaunch else { return }
                     var next = services.config
                     next.autoStartOnLaunch = value
                     if !save(next) { autoStart = services.config.autoStartOnLaunch }
                 }
-            Text(String(localized: "settings.startup.next_app_launch", defaultValue: "This applies at the next app launch. Use the menu bar to start or stop the worker now.", bundle: AppLanguage.current.bundle))
-                .foregroundStyle(.secondary)
             ModelIdleControls(text: $idleMinutesText, strings: strings)
             Text(startupText(strings, "idle.next_worker", "Saved changes apply the next time the local service starts."))
                 .foregroundStyle(.secondary)
@@ -162,6 +203,7 @@ struct SettingsView: View {
     private var appearance: some View {
         Section(String(localized: "settings.appearance.dock", defaultValue: "Dock Icon")) {
             Toggle(String(localized: "settings.appearance.show_dock_icon", defaultValue: "Show Dock icon when no window is open"), isOn: $showDockIcon)
+                .toggleStyle(.switch)
                 .onChange(of: showDockIcon) { _, value in MenubarMetricPrefs.showDockIcon = value }
         }
     }
@@ -169,19 +211,35 @@ struct SettingsView: View {
     private var model: some View {
         Section(String(localized: "settings.model.variant", defaultValue: "Model Variant", bundle: AppLanguage.current.bundle)) {
             LabeledContent(String(localized: "settings.model.installed_variant", defaultValue: "Configured model", bundle: AppLanguage.current.bundle), value: "Qwen4-35B-A3B \(LocalModelImport.modelName(services.config.selectedVariant))")
-            LabeledContent(String(localized: "settings.storage.models", defaultValue: "Models"), value: services.config.modelsRoot.path)
-            Button(String(localized: "settings.storage.open", defaultValue: "Open in Finder")) {
-                NSWorkspace.shared.open(services.config.modelsRoot)
-            }
-            .disabled(!FileManager.default.fileExists(atPath: services.config.modelsRoot.path))
             Button(AppLanguage.current.bundle.localizedString(forKey: "setup.tuning.reconfigure", value: "Change Model, Location or Setup Options…", table: nil)) {
                 services.showModelSetup?()
             }
         }
     }
 
+    /// Storage destination rows split out of `model`: Model reconfigures the
+    /// checkpoint, Storage opens where it lives. Same controls and deep links.
+    private var storage: some View {
+        let strings = AppLanguage.current.bundle
+        return Section(String(localized: "settings.storage.files", defaultValue: "Model Files", bundle: strings)) {
+            LabeledContent(String(localized: "settings.storage.models", defaultValue: "Models", bundle: strings)) {
+                Text(services.config.modelsRoot.path)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(services.config.modelsRoot.path)
+            }
+            Button(String(localized: "settings.storage.open", defaultValue: "Open in Finder", bundle: strings)) {
+                NSWorkspace.shared.open(services.config.modelsRoot)
+            }
+            .disabled(!FileManager.default.fileExists(atPath: services.config.modelsRoot.path))
+        }
+    }
+
     private var generation: some View {
-        Section(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)", bundle: AppLanguage.current.bundle)) {
+        Section(header: Text(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)", bundle: AppLanguage.current.bundle)),
+                footer: Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended on M1 Max. ON is opt-in and uses the selected checkpoint’s embedded draft head.", bundle: AppLanguage.current.bundle))) {
+            // Two choices: radio buttons per BAMA mac-design settings rows.
             Picker(String(localized: "settings.generation.mtp_next", defaultValue: "Mode on next worker start", bundle: AppLanguage.current.bundle), selection: Binding(
                 get: { nextMTPOn ? "on" : "off" },
                 set: { mode in
@@ -195,10 +253,9 @@ struct SettingsView: View {
                 Text(String(localized: "settings.generation.mtp_off", defaultValue: "OFF — standard generation", bundle: AppLanguage.current.bundle)).tag("off")
                 Text(String(localized: "settings.generation.mtp_on", defaultValue: "ON — use model MTP head", bundle: AppLanguage.current.bundle)).tag("on")
             }
+            .pickerStyle(.radioGroup)
             LabeledContent(String(localized: "settings.generation.mtp_effective", defaultValue: "Active mode", bundle: AppLanguage.current.bundle),
                            value: effectiveMTP.map { $0.uppercased() } ?? "—")
-            Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended on M1 Max. ON is opt-in and uses the selected checkpoint’s embedded draft head.", bundle: AppLanguage.current.bundle))
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -213,7 +270,8 @@ struct SettingsView: View {
         let range = SetupTuning.Context.minimum...SetupTuning.Context.modelMaximum
         let draft = Int(contextText.trimmingCharacters(in: .whitespacesAndNewlines))
         let valid = draft.map { range.contains($0) && $0 > current.generation.max_tokens } ?? false
-        return Section(String(localized: "settings.context.title", defaultValue: "Context Window", bundle: strings)) {
+        return Section(header: Text(String(localized: "settings.context.title", defaultValue: "Context Window", bundle: strings)),
+                       footer: Text(String(localized: "settings.context.hint", defaultValue: "Total includes the input and the reserved output. Long requests use more memory and take longer. Changes apply on the next worker start.", bundle: strings))) {
             TextField(String(localized: "setup.tuning.context", defaultValue: "Total context (tokens)", bundle: strings), text: $contextText)
                 .monospacedDigit()
             HStack {
@@ -223,8 +281,6 @@ struct SettingsView: View {
             }
             Text(tuningCopy(strings, "setup.tuning.context_memory_saving", "Choose 64K if you want to limit very long requests to keep their memory use down."))
                 .font(.callout).foregroundStyle(.secondary)
-            Text(String(localized: "settings.context.hint", defaultValue: "Total includes the input and the reserved output. Long requests use more memory and take longer. Changes apply on the next worker start.", bundle: strings))
-                .foregroundStyle(.secondary)
             if !valid {
                 Label(String(localized: "settings.context.invalid", defaultValue: "Enter 2,048 to 1,048,576 tokens, greater than the configured output limit.", bundle: strings), systemImage: "exclamationmark.triangle")
             }
@@ -263,7 +319,8 @@ struct SettingsView: View {
     }
 
     private var connection: some View {
-        Section(String(localized: "settings.connection.api", defaultValue: "API")) {
+        Section(header: Text(String(localized: "settings.connection.api", defaultValue: "API")),
+                footer: Text(startupText(AppLanguage.current.bundle, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))) {
             LabeledContent(String(localized: "settings.connection.host", defaultValue: "Host"), value: endpointHost)
             if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") {
                 LabeledContent(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.connection", value: "Local API Connection", table: nil)) {
@@ -273,8 +330,6 @@ struct SettingsView: View {
             TextField(String(localized: "settings.connection.next_port", defaultValue: "Port on next worker start"), text: $portText)
                 .monospacedDigit()
                 .disabled(portOverridden)
-            Text(startupText(AppLanguage.current.bundle, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))
-                .font(.callout).foregroundStyle(.secondary)
             Button(String(localized: "settings.connection.save_port", defaultValue: "Save Port")) { savePort() }
                 .disabled(portOverridden || portText == String(services.config.port))
             if portOverridden {
@@ -311,12 +366,11 @@ struct SettingsView: View {
     }
 
     private var maintenance: some View {
-        Section(String(localized: "settings.maintenance.version", defaultValue: "Version")) {
+        Section(header: Text(String(localized: "settings.maintenance.version", defaultValue: "Version")),
+                footer: Text(String(localized: "settings.maintenance.alpha_no_updates", defaultValue: "Automatic updates and full removal are not available in this alpha."))) {
             LabeledContent("sumire", value: ProductIdentity.fullVersionString)
             Link(String(localized: "settings.maintenance.releases", defaultValue: "GitHub Releases"),
                  destination: URL(string: "https://github.com/oriyu90/sumire/releases")!)
-            Text(String(localized: "settings.maintenance.alpha_no_updates", defaultValue: "Automatic updates and full removal are not available in this alpha."))
-                .foregroundStyle(.secondary)
         }
     }
 

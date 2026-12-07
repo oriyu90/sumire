@@ -1,16 +1,29 @@
 // MenubarController — native menu bar status item and menu.
 //
-// Items, top-down:
+// Grouped command hub (docs/DESIGN.md §3 order), top-down:
 //   • Status header                     (colored, non-clickable)
+//   ── server control ──
 //   • Force Restart   (UNRESPONSIVE/ERROR/BLOCKED only)
 //   • Stop Server     (RUNNING / STARTING / STOPPING / UNRESPONSIVE)
 //   • Start Server    (STOPPED / IDLE / FAILED / BLOCKED)
-//   • Overview        (model, memory, active, waiting)
+//   ── connection ──
 //   • Copy Connection (URL, Model ID, API Key submenu)
+//   ── model / settings / diagnostics ──
+//   • Model Settings… (opens the model pane with the current variant)
 //   • Settings…       (Cmd-, — opens Settings window)
 //   • State & Diagnostics (current state, recent faults, in-memory stats)
+//   ── monitoring ──
+//   • Overview        (configured model, API port, active MTP when known)
+//   ── app ──
 //   • Check for Updates (disabled if owner not set)
+//   • About sumire
+//   ──
 //   • Quit sumire     (Cmd-Q)
+//
+// Server-control visibility and enablement, the status header states, the
+// status item icon swap and the visibility/icon recovery all behave exactly
+// as before; the Overview parent now opens a status submenu instead of
+// being an inert enabled row.
 
 import AppKit
 import SwiftUI
@@ -39,6 +52,7 @@ final class MenubarController: NSObject {
     private var metricsStore = MenubarMetricsStore()
     private var metricItemsController: MenubarMetricItemsController!
     private var visibilityWatcher: MenubarVisibilityWatcher?
+    private var lastOverviewSignature: String?
     private var lastPresentedFailureMessage: String?
     private var lastPresentedPortConflictKey: String?
 
@@ -52,6 +66,7 @@ final class MenubarController: NSObject {
     private var copyURLItem: NSMenuItem!
     private var copyModelIDItem: NSMenuItem!
     private var copyAPIKeyItem: NSMenuItem!
+    private var modelSettingsItem: NSMenuItem!
     private var updateItem: NSMenuItem!
     private var settingsItem: NSMenuItem!
     private var diagnosticsItem: NSMenuItem!
@@ -186,9 +201,10 @@ final class MenubarController: NSObject {
     private func buildMenu() {
         menu.removeAllItems()
 
+        // Group: status header (colored, non-clickable).
         statusHeader = NSMenuItem(
             title: String(localized: "menubar.header.loading",
-                          defaultValue: "Server: …",
+                          defaultValue: "Server: …", bundle: AppLanguage.current.bundle,
                           comment: "Initial menubar header text before server state is known"),
             action: nil,
             keyEquivalent: ""
@@ -198,8 +214,10 @@ final class MenubarController: NSObject {
 
         menu.addItem(.separator())
 
+        // Group: server control. Visibility follows the state (refreshMenuState).
         restartItem = item(String(localized: "menubar.item.force_restart",
                                    defaultValue: "Force Restart",
+                                   bundle: AppLanguage.current.bundle,
                                    comment: "Menubar item that force-restarts a stuck or failed server"),
                             action: #selector(forceRestartServer),
                             symbol: "arrow.clockwise.circle")
@@ -221,37 +239,40 @@ final class MenubarController: NSObject {
 
         menu.addItem(.separator())
 
-        overviewItem = item(String(localized: "menubar.item.overview",
-                                    defaultValue: "Overview", bundle: AppLanguage.current.bundle,
-                                    comment: "Menubar item showing model, memory, active, waiting"),
-                             action: nil,
-                             symbol: "chart.bar")
-        menu.addItem(overviewItem)
-
+        // Group: connection. The parent carries the group icon; the copy
+        // children stay plain (one symbol per related group).
         copyConnectionItem = NSMenuItem(
             title: String(localized: "menubar.item.copy_connection",
                            defaultValue: "Copy Connection",
+                           bundle: AppLanguage.current.bundle,
                            comment: "Menubar parent item for copying connection info"),
             action: nil,
             keyEquivalent: ""
         )
+        if let copyIcon = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil) {
+            copyIcon.isTemplate = true
+            copyConnectionItem.image = copyIcon
+        }
         let copySubmenu = NSMenu()
         copySubmenu.autoenablesItems = false
 
         copyURLItem = item(String(localized: "menubar.item.copy_url",
                                    defaultValue: "Copy API URL",
+                                   bundle: AppLanguage.current.bundle,
                                    comment: "Copy the API base URL to clipboard"),
                             action: #selector(copyAPIURL))
         copySubmenu.addItem(copyURLItem)
 
         copyModelIDItem = item(String(localized: "menubar.item.copy_model_id",
                                        defaultValue: "Copy Model ID",
+                                       bundle: AppLanguage.current.bundle,
                                        comment: "Copy the current model ID to clipboard"),
                                 action: #selector(copyModelID))
         copySubmenu.addItem(copyModelIDItem)
 
         copyAPIKeyItem = item(String(localized: "menubar.item.copy_api_key",
                                       defaultValue: "Copy API Key",
+                                      bundle: AppLanguage.current.bundle,
                                       comment: "Copy the API key to clipboard"),
                                action: #selector(copyAPIKey))
         copySubmenu.addItem(copyAPIKeyItem)
@@ -260,6 +281,15 @@ final class MenubarController: NSObject {
         menu.addItem(copyConnectionItem)
 
         menu.addItem(.separator())
+
+        // Group: model, settings and diagnostics.
+        modelSettingsItem = item(String(localized: "menubar.item.model_settings",
+                                         defaultValue: "Model Settings…",
+                                         bundle: AppLanguage.current.bundle,
+                                         comment: "Menubar item that opens the model settings pane"),
+                                  action: #selector(openModelSettingsPane),
+                                  symbol: "cpu")
+        menu.addItem(modelSettingsItem)
 
         settingsItem = item(String(localized: "menubar.item.settings",
                                     defaultValue: "Settings…", bundle: AppLanguage.current.bundle,
@@ -271,6 +301,7 @@ final class MenubarController: NSObject {
 
         diagnosticsItem = item(String(localized: "menubar.item.diagnostics",
                                        defaultValue: "State & Diagnostics",
+                                       bundle: AppLanguage.current.bundle,
                                        comment: "Menubar item that opens the diagnostics window"),
                                 action: #selector(openDiagnostics),
                                 symbol: "stethoscope")
@@ -278,14 +309,26 @@ final class MenubarController: NSObject {
 
         menu.addItem(.separator())
 
+        // Group: status details. Overview uses observations already available
+        // to the app, no extra HTTP requests or credential lookups.
+        overviewItem = item(String(localized: "menubar.item.overview",
+                                    defaultValue: "Overview", bundle: AppLanguage.current.bundle,
+                                    comment: "Menubar item showing service and model details"),
+                             action: nil,
+                             symbol: "chart.bar")
+        overviewItem.submenu = NSMenu()
+        menu.addItem(overviewItem)
+
+        menu.addItem(.separator())
+
+        // Group: app maintenance.
         updateItem = item(String(localized: "menubar.item.update_available",
                                   defaultValue: "Check for Updates…",
+                                  bundle: AppLanguage.current.bundle,
                                   comment: "Menubar item for checking updates"),
                            action: #selector(checkForUpdates),
                            symbol: "arrow.down.circle")
         menu.addItem(updateItem)
-
-        menu.addItem(.separator())
 
         let about = item(String(localized: "menubar.item.about",
                                  defaultValue: "About sumire", bundle: AppLanguage.current.bundle,
@@ -355,7 +398,8 @@ final class MenubarController: NSObject {
         stopItem.isEnabled = canControl && liveLike && !isStopping
         restartItem.isEnabled = canControl
 
-        overviewItem.isEnabled = isRunning
+        // View configured model and port even when the service is stopped.
+        overviewItem.isEnabled = true
         copyConnectionItem.isEnabled = canControl && isRunning
             && (server?.effectiveMTP != nil || server?.modelIsIdleUnloaded == true)
 
@@ -370,6 +414,8 @@ final class MenubarController: NSObject {
         if statusItem.button?.image !== icon {
             statusItem.button?.image = icon
         }
+
+        rebuildOverviewSubmenu()
     }
 
     private func refreshUpdateMenuItem() {
@@ -384,18 +430,21 @@ final class MenubarController: NSObject {
             updateItem.isEnabled = info.dmgURL != nil
             updateItem.title = String(localized: "menubar.item.install_update_version",
                                       defaultValue: "Install sumire \(info.version)…",
+                                      bundle: AppLanguage.current.bundle,
                                       comment: "Menubar update item when an app update is available")
         case .downloading(let pct):
             updateItem.isHidden = false
             updateItem.isEnabled = false
             updateItem.title = String(localized: "menubar.item.downloading_update",
                                       defaultValue: "Downloading update… \(pct)%",
+                                      bundle: AppLanguage.current.bundle,
                                       comment: "Menubar update item while downloading")
         default:
             updateItem.isHidden = !updates.autoCheck
             updateItem.isEnabled = true
             updateItem.title = String(localized: "menubar.item.check_updates",
                                       defaultValue: "Check for Updates…",
+                                      bundle: AppLanguage.current.bundle,
                                       comment: "Menubar update item when no update is available")
         }
     }
@@ -413,14 +462,14 @@ final class MenubarController: NSObject {
             }
             return (
                 String(localized: "menubar.header.stopped",
-                       defaultValue: "sumire stopped",
+                       defaultValue: "sumire stopped", bundle: AppLanguage.current.bundle,
                        comment: "Menubar status header when server is stopped"),
                 .secondaryLabelColor
             )
         case .starting:
             return (
                 String(localized: "menubar.header.starting",
-                       defaultValue: "Server: starting…",
+                       defaultValue: "Server: starting…", bundle: AppLanguage.current.bundle,
                        comment: "Menubar status header while server is starting"),
                 .systemBlue
             )
@@ -442,14 +491,14 @@ final class MenubarController: NSObject {
         case .stopping:
             return (
                 String(localized: "menubar.header.stopping",
-                       defaultValue: "Server: stopping…",
+                       defaultValue: "Server: stopping…", bundle: AppLanguage.current.bundle,
                        comment: "Menubar status header while server is stopping"),
                 .systemOrange
             )
         case .unresponsive:
             return (
                 String(localized: "menubar.header.unresponsive",
-                       defaultValue: "Server: unresponsive (auto-recover or Force Restart)",
+                       defaultValue: "Server: unresponsive (auto-recover or Force Restart)", bundle: AppLanguage.current.bundle,
                        comment: "Menubar status header when server is unresponsive"),
                 .systemOrange
             )
@@ -469,6 +518,44 @@ final class MenubarController: NSObject {
             )
         }
     }
+
+    // MARK: - Overview submenu
+
+    /// Recomputes the Overview rows and rebuilds the submenu only when the
+    /// rendered content actually changed, so an open submenu never flickers.
+    private func rebuildOverviewSubmenu() {
+        let rows = overviewRows()
+        let signature = rows.joined(separator: "\n")
+        guard signature != lastOverviewSignature else { return }
+        lastOverviewSignature = signature
+
+        let submenu = overviewItem.submenu ?? NSMenu()
+        submenu.autoenablesItems = false
+        submenu.removeAllItems()
+        for text in rows {
+            let row = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            row.isEnabled = false // informational row
+            submenu.addItem(row)
+        }
+        overviewItem.submenu = submenu
+    }
+
+    private func overviewRows() -> [String] {
+        let strings = AppLanguage.current.bundle
+        let currentConfig = AppConfig.load()
+        let model = String(localized: "settings.model.installed_variant", defaultValue: "Configured model", bundle: strings)
+        let port = String(localized: "setup.wizard.port", defaultValue: "API port", bundle: strings)
+        var rows = [
+            "\(model): Qwen4-35B-A3B \(LocalModelImport.modelName(currentConfig.selectedVariant))",
+            "\(port): \(Self.displayPort(server: server, fallback: currentConfig.port))",
+        ]
+        if let mode = server?.effectiveMTP {
+            rows.append(setupMTPModeLabel(strings, mode))
+        }
+        return rows
+    }
+
+    // MARK: - Status item lifecycle
 
     private func startVisibilityWatcher() {
         let watcher = MenubarVisibilityWatcher(initial: statusItem) { [weak self] in
@@ -599,6 +686,11 @@ final class MenubarController: NSObject {
 
     @objc private func openSettings() {
         openAppView()
+    }
+
+    @objc private func openModelSettingsPane() {
+        // Same source of truth as Copy Model ID: the freshly loaded config.
+        openModelSettings(AppConfig.load().selectedVariant)
     }
 
     @objc private func openDiagnostics() {

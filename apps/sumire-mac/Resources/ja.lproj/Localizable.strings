@@ -6,6 +6,7 @@
 "app.settings.open" = "設定";
 "app.settings.command" = "設定…";
 "settings.section.group.basics" = "基本";
+"settings.storage.files" = "モデルファイル";
 "settings.section.group.model" = "モデルと生成";
 "settings.section.group.service" = "サービス";
 "settings.startup.worker" = "推論サービス";
@@ -154,6 +155,20 @@
 "menubar.item.overview" = "概要";
 "menubar.item.start_server" = "サーバーを開始";
 "menubar.item.stop_server" = "サーバーを停止";
+"menubar.item.force_restart" = "サーバーを強制再起動";
+"menubar.item.copy_connection" = "接続情報をコピー";
+"menubar.item.copy_url" = "APIのURLをコピー";
+"menubar.item.copy_model_id" = "モデルIDをコピー";
+"menubar.item.copy_api_key" = "APIキーをコピー";
+"menubar.item.diagnostics" = "状態と診断…";
+"menubar.item.model_settings" = "モデル設定…";
+"menubar.item.check_updates" = "アップデートを確認…";
+"menubar.item.update_available" = "アップデートを確認…";
+"menubar.header.loading" = "状態を確認中…";
+"menubar.header.stopped" = "推論サービスは停止中";
+"menubar.header.starting" = "推論サービスを起動中…";
+"menubar.header.stopping" = "推論サービスを停止中…";
+"menubar.header.unresponsive" = "推論サービスから応答がありません";
 
 // MARK: セットアップ詳細
 "setup.tuning.reconfigure" = "モデル・保存先・セットアップ設定を変更…";
