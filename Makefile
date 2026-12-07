@@ -60,12 +60,12 @@ contracts:
 
 # Run linting (placeholder - add ruff/flake8 when available).
 lint:
-	$(PYTHON) -B -m py_compile sumire/runtime/__init__.py sumire/runtime/paths.py sumire/runtime/control.py sumire/runtime/observability.py sumire/runtime/profiles.py sumire/runtime/config_adapter.py sumire/runtime/bootstrap.py sumire/runtime/engine.py sumire/runtime/server.py && \
+	$(PYTHON) -B -m py_compile sumire/runtime/__init__.py sumire/runtime/paths.py sumire/runtime/control.py sumire/runtime/observability.py sumire/runtime/profiles.py sumire/runtime/config_adapter.py sumire/runtime/bootstrap.py sumire/runtime/engine.py sumire/runtime/server.py sumire/runtime/qwen4_text.py sumire/runtime/prompt_cache.py && \
 	echo 'Syntax check passed'
 
 # Run unit and integration tests.
 test:
-	$(PYTHON) -B -m unittest tests.sumire.unit.test_contracts tests.sumire.unit.test_control tests.sumire.unit.test_paths tests.sumire.unit.test_engine tests.sumire.unit.test_config_adapter tests.sumire.integration.test_bootstrap_roundtrip tests.sumire.integration.test_server_stub -v
+	$(PYTHON) -B -m unittest tests.sumire.unit.test_contracts tests.sumire.unit.test_control tests.sumire.unit.test_paths tests.sumire.unit.test_engine tests.sumire.unit.test_config_adapter tests.sumire.unit.test_prompt_cache tests.sumire.unit.test_setup_runtime_api tests.sumire.integration.test_bootstrap_roundtrip tests.sumire.integration.test_server_stub -v
 
 # Doctor: verify environment and contracts.
 doctor: contracts lint

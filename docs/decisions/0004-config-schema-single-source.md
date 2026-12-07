@@ -21,6 +21,19 @@ defaults between Swift and Python drift silently.
   changing), `Config/last-good.json` (rollback), with a positive-integer
   revision.
 
+## Native setup launch overlay (alpha)
+
+The native wizard stages its non-secret overrides in memory. A candidate
+worker receives `SUMIRE_SETUP_TUNING` at spawn, merges the object onto the
+worker baseline, and validates it with `contracts/config.schema.json` before
+opening a listener. The app persists the same overlay under `setup_runtime`
+in the atomic native `settings.json` write only after the authenticated probe
+succeeds. An ordinary native worker launch reapplies that overlay; existing
+installations without it keep their worker baseline. The setup wizard never
+rewrites the worker-owned `current.json`. API-key material stays in Keychain
+and only a verifier goes to the worker. This is a startup path; overlapping
+worker-control IPC changes are not a substitute for editing native preferences.
+
 ## Alternatives considered
 
 - Generating Swift types from the schema at build time and keeping Python

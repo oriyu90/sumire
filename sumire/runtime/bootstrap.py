@@ -71,6 +71,11 @@ def _make_handlers(
             "model_variant": engine_status.get("variant"),
             "mtp_effective": engine_status.get("mtp", "off"),
             "mtp_draft_calls": engine_status["mtp_draft_calls"],
+            "ngram_storage": engine_status["ngram_storage"],
+            "active_requests": engine_status["active_requests"],
+            "max_active_requests": engine_status["max_active_requests"],
+            "hot_cache_hits": engine_status["hot_cache_hits"],
+            "ssd_cache_hits": engine_status["ssd_cache_hits"],
         }
 
     def config_prepare(params: Dict[str, Any]) -> Dict[str, Any]:
@@ -106,7 +111,14 @@ def _make_handlers(
             logging_level=runtime_config.logging_level,
             logging_bounded_queue_size=runtime_config.logging_bounded_queue_size,
             logging_bounded_queue_bytes=runtime_config.logging_bounded_queue_bytes,
-            admission_max_active_requests=1,
+            cache_prefix_cache_enabled=runtime_config.cache_prefix_cache_enabled,
+            cache_max_prefix_entries=runtime_config.cache_max_prefix_entries,
+            cache_max_hot_entries=runtime_config.cache_max_hot_entries,
+            cache_hot_cache_enabled=runtime_config.cache_hot_cache_enabled,
+            cache_hot_cache_mib=runtime_config.cache_hot_cache_mib,
+            cache_ssd_cache_enabled=runtime_config.cache_ssd_cache_enabled,
+            cache_ssd_cache_gib=runtime_config.cache_ssd_cache_gib,
+            cache_ngram_in_ram=runtime_config.cache_ngram_in_ram,
         )
         engine_manager.runtime_config = actual
         _state["effective_config"] = actual.to_dict()
@@ -193,13 +205,16 @@ def main() -> int:
         runtime_config = DEFAULT_CONFIG
 
     try:
+        setup_overrides = os.environ.get("SUMIRE_SETUP_TUNING")
+        if setup_overrides is not None:
+            runtime_config = config_adapter.load_startup_overrides(setup_overrides)
         port = int(os.environ.get("SUMIRE_PORT", str(runtime_config.api_port)))
         bind = os.environ.get("SUMIRE_HOST", runtime_config.api_bind)
         if not 1024 <= port <= 65535 or bind not in {"127.0.0.1", "0.0.0.0"}:
             raise ValueError("Invalid inference endpoint")
         runtime_config = replace(runtime_config, api_port=port, api_bind=bind)
     except ValueError:
-        print("Invalid inference endpoint", file=sys.stderr)
+        print("Invalid worker configuration", file=sys.stderr)
         return 78
     _state["effective_config"] = runtime_config.to_dict()
 

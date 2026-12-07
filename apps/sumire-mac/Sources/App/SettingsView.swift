@@ -110,7 +110,7 @@ struct SettingsView: View {
                 NSWorkspace.shared.open(services.config.modelsRoot)
             }
             .disabled(!FileManager.default.fileExists(atPath: services.config.modelsRoot.path))
-            Button(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.change_model", value: "Change Model or Location…", table: nil)) {
+            Button(AppLanguage.current.bundle.localizedString(forKey: "setup.tuning.reconfigure", value: "Change Model, Location or Setup Options…", table: nil)) {
                 services.showModelSetup?()
             }
         }

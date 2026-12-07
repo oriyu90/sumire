@@ -169,9 +169,91 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertEqual(original.port, 18161)
     }
 
+    @MainActor
+    func testDetailedDraftRoundTripsWithoutSavingKey() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = SetupSession(configured: false, defaultRoot: root, portOverride: nil, hostOverride: nil)
+        session.lan = true
+        session.keyChoice = .custom
+        session.customKey = "test key with spaces"
+        XCTAssertFalse(session.validConnection)
+        XCTAssertThrowsError(try session.draftConfig(for: Self.profile, modelsRoot: root))
+        session.customKey = String(repeating: "x", count: 32)
+        session.tuning.generation.temperature = 0.25
+        session.tuning.generation.top_k = 24
+        session.tuning.cache.hot_cache_enabled = true
+        session.tuning.cache.hot_cache_mib = 320
+        session.tuning.cache.ssd_cache_enabled = true
+        session.tuning.context.prefill_step_size = 512
+        session.tuning.admission.max_active_requests = 2
+        session.tuning.admission.max_waiting_requests = 0
+        var result = try session.draftConfig(for: Self.profile, modelsRoot: root)
+        result.basePath = root.path
+        try result.save()
+        let settings = try AppConfig.readSettings(basePath: root.path)
+        XCTAssertEqual(settings.bindAddress, "0.0.0.0")
+        XCTAssertEqual(settings.setupTuning, session.tuning)
+        XCTAssertNil(settings.apiKey)
+        let raw = try String(contentsOf: SumirePaths.settingsURL(forBasePath: root.path), encoding: .utf8)
+        XCTAssertFalse(raw.contains(session.customKey))
+        session.cancel()
+        XCTAssertEqual(session.tuning, SetupTuning())
+        XCTAssertFalse(session.lan)
+        XCTAssertEqual(session.customKey, "")
+    }
+
+    func testMemoryEligibilityAndInputRanges() {
+        let threshold: UInt64 = 96 << 30
+        XCTAssertFalse(SetupTuning.supportsNgramRAM(threshold - 1))
+        XCTAssertTrue(SetupTuning.supportsNgramRAM(threshold))
+        var tuning = SetupTuning()
+        XCTAssertTrue(tuning.isValid)
+        tuning.cache.ngram_in_ram = true
+        XCTAssertFalse(tuning.sanitizedForHardware(threshold - 1).cache.ngram_in_ram)
+        XCTAssertTrue(tuning.sanitizedForHardware(threshold).cache.ngram_in_ram)
+        tuning.generation.max_tokens = tuning.context.max_total_tokens
+        XCTAssertFalse(tuning.isValid)
+        tuning.generation.max_tokens = 4096
+        tuning.generation.temperature = .nan
+        XCTAssertFalse(tuning.isValid)
+    }
+
     private actor AttemptCounter {
         var value = 0
         func next() -> Int { value += 1; return value }
+    }
+
+    @MainActor
+    func testSelectedCollectionWithValidCheckpointDoesNotStartDownload() async throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let profile = LocalModelImport.Profile(variant: "oq2_5e", revision: Self.profile.revision,
+            status: Self.profile.status, architecture: Self.profile.architecture,
+            bytes: Self.profile.bytes + 1, required_files: Self.profile.required_files)
+        let candidate = parent.appendingPathComponent("existing-model", isDirectory: true)
+        try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: false)
+        try Data("{\"model_type\":\"qwen4_moe\"}".utf8).write(to: candidate.appendingPathComponent("config.json"))
+        let index: [String: Any] = ["metadata": ["total_size": profile.bytes], "weight_map": ["weight": profile.shards[0]]]
+        try JSONSerialization.data(withJSONObject: index).write(to: candidate.appendingPathComponent("model.safetensors.index.json"))
+        for name in ["tokenizer_config.json", "tiktoken.model", profile.shards[0]] {
+            try Data([0x01]).write(to: candidate.appendingPathComponent(name))
+        }
+        let attempts = AttemptCounter()
+        let session = SetupSession(configured: false, portOverride: nil,
+            loadProfile: { $0 == profile.variant ? profile : Self.profile }) { _, _, _ in _ = await attempts.next() }
+        session.next()
+        session.selectFolder(parent)
+        XCTAssertEqual(session.variant, "oq2_5e")
+        XCTAssertEqual(session.source?.resolvingSymlinksInPath().path, candidate.resolvingSymlinksInPath().path)
+        session.next()
+        await session.waitForOperation()
+        XCTAssertEqual(session.step, .usage)
+        XCTAssertNotEqual(session.phase, .downloading)
+        let count = await attempts.value
+        XCTAssertEqual(count, 0)
     }
 
     @MainActor

@@ -34,6 +34,28 @@ struct PortConflictResolver {
         return connect(sock, ai.pointee.ai_addr, ai.pointee.ai_addrlen) == 0
     }
 
+    /// A wildcard bind can conflict with a listener on any IPv4 address,
+    /// even when connecting to loopback at this port would fail. The probe
+    /// reserves no listener and never accepts network connections.
+    static func wildcardPortInUse(_ port: Int) -> Bool {
+        guard let service = UInt16(exactly: port) else { return true }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var option: Int32 = 1
+        _ = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &option, socklen_t(MemoryLayout<Int32>.size))
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = service.bigEndian
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        return result != 0 && errno == EADDRINUSE
+    }
+
     // Get conflict details (PID, whether it's sumire)
     func conflictSync() -> PortConflict {
         var conflictPid: pid_t?

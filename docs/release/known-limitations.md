@@ -1,4 +1,4 @@
-# Known limitations — v0.1.0-alpha.5
+# Known limitations — v0.1.0-alpha.6
 
 State of the alpha as recorded from the repository, not from intentions.
 Each item is a gap between the product description and what is verified to
@@ -29,8 +29,13 @@ the real model.
   were exercised on an M1 Max with 64 GB. Download and existing-folder setup verify the
   pinned revision's files. These tests do not certify other macOS versions,
   hardware, or models.
-- **96 GB-class Mac RAM mode.** Profiles/budgets target the 64 GB M1 Max
-  development baseline; behavior on 96 GB+ machines is unverified.
+- **96 GB-class Mac RAM mode.** Setup offers resident Qwen4 N-gram tables
+  on machines with at least 96 GiB of physical RAM. The threshold and mmap
+  fallback were tested, but a real resident-mode model load was not tested
+  on a 96 GiB-class Mac. This is not the separate N-gram disk layout from §9.
+- **LAN.** Loopback is the default. Explicit LAN mode listens on all IPv4
+  interfaces with a required API key and without TLS. Do not expose it to
+  the Internet. Cross-device LAN access was not exercised on the QA network.
 - **External SSD storage flows.** Supported in the design (plan §30.2);
   not yet exercised end-to-end in the alpha.
 
@@ -43,6 +48,12 @@ the real model.
   and SSE modes. This is a text-only subset, not complete OpenAI or Anthropic
   API conformance. Tools, multimodal input, custom stop sequences and
   persisted response state are not supported.
+- **Hot/SSD cache and concurrency.** The text prefill snapshot cache is
+  available with MTP OFF. It reuses prefixes at 128-token boundaries, not
+  ongoing generation state. Disabling SSD stops using it but leaves existing
+  snapshots. MTP ON uses one active generation at a time and does not reuse
+  these snapshots. Increasing concurrent requests raises memory use and is
+  not a throughput guarantee.
 - **MTP.** Both models can run with their embedded draft head when explicitly
   enabled. OFF is the default. Three deterministic text fixtures matched
   between OFF and ON for each model on the M1 Max, with actual draft calls in ON mode. This
@@ -62,4 +73,5 @@ the real model.
   verified files for retry; explicitly cancelling removes unfinished data written
   during the current attempt and leaves completed model downloads intact. When using
   another volume, macOS may also need temporary local space for one download shard.
-  Only one model runs at a time.
+  Only one model loads at a time; with MTP OFF it can serve multiple
+  configured generation requests by interleaving them on one inference thread.

@@ -160,7 +160,7 @@ private struct StartupSetupFlow: View {
                 Picker(String(localized: "setup.model.variant", defaultValue: "Qwen4-35B-A3B Uncensored", bundle: strings), selection: Binding(
                     get: { session.variant }, set: session.selectVariant
                 )) {
-                    ForEach(LocalModelImport.supportedVariants, id: \.self) { variant in
+                    ForEach(session.availableVariants, id: \.self) { variant in
                         let bytes = (try? LocalModelImport.bundledProfile(variant: variant))?.downloadBytes
                         let label = LocalModelImport.modelName(variant)
                         Text(bytes.map { "\(label) — \(Self.size($0))" } ?? label).tag(variant)
@@ -178,7 +178,12 @@ private struct StartupSetupFlow: View {
                 .foregroundStyle(.secondary)
             }
             .disabled(!session.canChangeModel)
-            if session.phase == .downloading {
+            if session.folderProblem {
+                Label(text("setup.tuning.folder_error", "The selected folder could not be checked. Select another folder or check its permissions."), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+            } else if session.source != nil || session.installed {
+                Text(text("setup.tuning.found", "A compatible model was found. No download is needed.")).foregroundStyle(.secondary)
+            } else if session.phase == .downloading {
                 Text(text("setup.wizard.model_locked", "The model and location are fixed while this download is running. You can still move between other steps."))
                     .foregroundStyle(.secondary)
             }
@@ -206,6 +211,8 @@ private struct StartupSetupFlow: View {
             }
             Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended. ON is opt-in and uses the selected checkpoint’s embedded draft head.", bundle: strings))
                 .foregroundStyle(.secondary)
+            SetupTuningForm(session: session)
+            Divider()
             Toggle(startupTitle, isOn: $session.autoStart)
             Text(text("setup.wizard.startup_detail", "This controls future launches. Setup starts the worker now to test the model."))
                 .foregroundStyle(.secondary)
@@ -214,8 +221,32 @@ private struct StartupSetupFlow: View {
 
     private var connectionStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(text("setup.wizard.local_only", "The API is available only on this Mac. sumire generates a key; after setup you can copy it in Settings → Connection."))
-                .foregroundStyle(.secondary)
+            Toggle(text("setup.tuning.lan", "Allow API access from the local network"), isOn: $session.lan)
+                .disabled(session.hostOverride != nil)
+            if session.lan {
+                Label(text("setup.tuning.lan_warning", "Binds to all IPv4 interfaces. API traffic and credentials are not encrypted. Use only on a trusted network; do not forward this port to the internet."), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            }
+            if session.hostOverride != nil {
+                Text(text("setup.tuning.host_override", "The launch environment overrides the bind address.")).foregroundStyle(.secondary)
+            }
+            if session.keyIsOverridden {
+                Text(text("setup.tuning.key_override", "The launch environment provides the API key.")).foregroundStyle(.secondary)
+            } else {
+                Picker(text("setup.tuning.key", "API key"), selection: $session.keyChoice) {
+                    Text(keyChoiceLabel(.keepOrGenerate)).tag(SetupSession.KeyChoice.keepOrGenerate)
+                    Text(keyChoiceLabel(.generate)).tag(SetupSession.KeyChoice.generate)
+                    Text(keyChoiceLabel(.custom)).tag(SetupSession.KeyChoice.custom)
+                }
+                if session.keyChoice == .custom {
+                    SecureField(text("setup.tuning.key_custom", "Use a key I supply"), text: $session.customKey)
+                        .textFieldStyle(.roundedBorder)
+                    Text(text("setup.tuning.key_requirements", "Use 32–256 printable ASCII characters without spaces. Choose a strong random key."))
+                        .font(.callout).foregroundStyle(session.validCustomKey ? Color.secondary : Color.red)
+                }
+                Text(text("setup.tuning.key_detail", "The API always requires a key. It is stored in Keychain and can be copied in Settings → Connection after setup."))
+                    .foregroundStyle(.secondary)
+            }
             HStack {
                 TextField(text("setup.wizard.port", "API port"), text: $session.portText)
                     .textFieldStyle(.roundedBorder).monospacedDigit()
@@ -237,7 +268,19 @@ private struct StartupSetupFlow: View {
                     .foregroundStyle(.red)
             } else if let url = session.apiURL {
                 Text(url.absoluteString).textSelection(.enabled).font(.system(.body, design: .monospaced))
+                if session.lan {
+                    Text(text("setup.tuning.lan_endpoint", "On another device, replace 127.0.0.1 with this Mac’s LAN IP address."))
+                        .foregroundStyle(.secondary)
+                }
             }
+        }
+    }
+
+    private func keyChoiceLabel(_ choice: SetupSession.KeyChoice) -> String {
+        switch choice {
+        case .keepOrGenerate: text("setup.tuning.key_keep", "Keep existing or generate automatically")
+        case .generate: text("setup.tuning.key_new", "Generate a new key")
+        case .custom: text("setup.tuning.key_custom", "Use a key I supply")
         }
     }
 
@@ -253,6 +296,17 @@ private struct StartupSetupFlow: View {
             LabeledContent(locationLabel) { Text(modelPath).lineLimit(2).truncationMode(.middle).help(modelPath) }
             LabeledContent(mtpTitle, value: session.mtp == "on" ? mtpOn : mtpOff)
             LabeledContent(startupTitle, value: session.autoStart ? "✓" : "—")
+            let options = session.tuning
+            LabeledContent(text("setup.tuning.sampling", "Generated text defaults")) {
+                Text("T \(options.generation.temperature.formatted()) · P \(options.generation.top_p.formatted()) · K \(options.generation.top_k) · RP \(options.generation.repetition_penalty.formatted()) · \(options.generation.max_tokens) tok")
+            }
+            LabeledContent(text("setup.tuning.prefill", "Prefill and context"), value: "\(options.context.prefill_step_size) / \(options.context.max_total_tokens) tok")
+            LabeledContent(text("setup.tuning.ngram", "Keep Qwen4 N-gram in RAM"), value: options.cache.ngram_in_ram ? "RAM" : "mmap")
+            LabeledContent(text("setup.tuning.cache", "Memory and caches"), value: "Hot: \(session.mtp == "off" && options.cache.hot_cache_enabled ? "\(options.cache.hot_cache_mib) MiB" : "OFF") · SSD: \(session.mtp == "off" && options.cache.ssd_cache_enabled ? "\(options.cache.ssd_cache_gib) GiB" : "OFF")")
+            LabeledContent(text("setup.tuning.queue", "Concurrency and queue"), value: "\(session.mtp == "on" ? 1 : options.admission.max_active_requests) + \(options.admission.max_waiting_requests) · \(options.admission.queue_timeout_seconds) s")
+            LabeledContent(text("setup.tuning.lan", "Allow API access from the local network"), value: session.lan ? "ON" : "OFF")
+            LabeledContent(text("setup.tuning.key", "API key"), value: session.keyIsOverridden
+                ? text("setup.tuning.key_override_short", "Provided by launch environment") : keyChoiceLabel(session.keyChoice))
             if let url = session.apiURL {
                 LabeledContent(text("setup.wizard.connection", "Local API Connection"), value: url.absoluteString)
             }
@@ -290,7 +344,7 @@ private struct StartupSetupFlow: View {
                 Button(nextTitle, action: session.next)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!session.canNavigate || (session.step == .model && session.profile == nil) || (session.step == .connection && session.port == nil))
+                    .disabled(!session.canAdvance)
             }
         }
     }

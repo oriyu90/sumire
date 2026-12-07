@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, AsyncGenerator
+from typing import Any, Callable, Dict, List, Optional, AsyncGenerator
 from dataclasses import dataclass, field
 from contextlib import asynccontextmanager
 
@@ -50,18 +50,23 @@ class AdmissionState:
 
 
 class AdmissionController:
-    def __init__(self, config: RuntimeConfig):
-        self.max_active = config.admission_max_active_requests
+    def __init__(self, config: RuntimeConfig, max_active_requests: Optional[Callable[[], int]] = None):
+        self._max_active_source = max_active_requests or (lambda: config.admission_max_active_requests)
         self.max_waiting = config.admission_max_waiting_requests
         self.max_waiting_payload_bytes = config.admission_max_waiting_payload_bytes
         self.max_waiting_input_tokens = config.admission_max_waiting_input_tokens
         self.queue_timeout = config.admission_queue_timeout_seconds
         self.state = AdmissionState()
 
+    @property
+    def max_active(self) -> int:
+        return self._max_active_source()
+
     async def acquire(self, request: Request, estimated_tokens: int = 0, payload_bytes: int = 0) -> None:
         # All state transitions run on the single ASGI event loop.
         state = self.state
-        if state.active_requests < self.max_active:
+        self._dispatch()
+        if not state.queue and state.active_requests < self.max_active:
             state.active_requests += 1
             return
         if (
@@ -76,11 +81,19 @@ class AdmissionController:
         state.waiting_payload_bytes += payload_bytes
         state.waiting_input_tokens += estimated_tokens
         acquired = False
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.queue_timeout
         try:
-            await asyncio.wait_for(asyncio.shield(waiter), self.queue_timeout)
-            acquired = True
-        except TimeoutError:
-            raise HTTPException(status_code=503, detail="Queue timeout", headers={"Retry-After": "5"}) from None
+            while True:
+                remaining = max(0, deadline - loop.time())
+                await asyncio.wait((waiter,), timeout=min(0.25, remaining))
+                if request is not None and await request.is_disconnected():
+                    raise HTTPException(status_code=499, detail="Client disconnected")
+                if waiter.done():
+                    acquired = True
+                    break
+                if loop.time() >= deadline:
+                    raise HTTPException(status_code=503, detail="Queue timeout", headers={"Retry-After": "5"})
         finally:
             if waiter in state.queue:
                 state.queue.remove(waiter)
@@ -91,12 +104,29 @@ class AdmissionController:
             state.waiting_payload_bytes -= payload_bytes
             state.waiting_input_tokens -= estimated_tokens
 
-    def release(self) -> None:
+    def _dispatch(self) -> None:
         state = self.state
-        if state.queue:
+        while state.queue and state.active_requests < self.max_active:
+            state.active_requests += 1
             state.queue.pop(0).set_result(None)
-        else:
-            state.active_requests -= 1
+
+    def release(self) -> None:
+        self.state.active_requests -= 1
+        self._dispatch()
+
+
+class _ManagedStreamingResponse(StreamingResponse):
+    def __init__(self, contents, release, **kwargs):
+        super().__init__(contents, **kwargs)
+        self.release = release
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Also runs if the client disappears before the body is started.
+            await self.release()
+
 
 class APIKeyAuth:
     def __init__(self, key_path: Optional[str], key_digest: Optional[str] = None):
@@ -298,7 +328,11 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
     auth = APIKeyAuth(api_key_path, os.environ.get("SUMIRE_API_KEY_SHA256"))
     if config.api_bind != "127.0.0.1" and auth.digest is None:
         raise ValueError("An API key is required for non-loopback binding")
-    admission = AdmissionController(config)
+    admission = AdmissionController(
+        config,
+        max_active_requests=lambda: manager.max_active_requests
+        if manager is not None and not stub_mode else config.admission_max_active_requests,
+    )
     engine = StubEngine() if stub_mode else None
 
     bounded_queue = BoundedQueue(max_items=config.logging_bounded_queue_size, max_bytes=config.logging_bounded_queue_bytes)
@@ -369,15 +403,20 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             raise HTTPException(status_code=400, detail="Invalid JSON") from None
         if not isinstance(data, dict):
             raise HTTPException(status_code=400, detail="Expected JSON object")
+        request.state.sumire_payload_size = len(body)
         return data
 
     def estimate_tokens(text: str) -> int:
         return len(text) // 4
 
-    async def admit_request(request: Request, body: dict) -> None:
-        payload_bytes = len(json.dumps(body).encode("utf-8"))
+    async def admit_request(request: Request, body: dict, *, prompt=None) -> None:
+        payload_bytes = request.state.sumire_payload_size
         estimated_tokens = 0
-        if "messages" in body:
+        if isinstance(prompt, str):
+            estimated_tokens = len(prompt.encode("utf-8", errors="replace"))
+        elif isinstance(prompt, list):
+            estimated_tokens = 16 + sum(16 + len(turn["content"].encode("utf-8", errors="replace")) for turn in prompt)
+        elif "messages" in body:
             estimated_tokens += estimate_tokens(str(body["messages"]))
         elif "prompt" in body:
             if isinstance(body["prompt"], str):
@@ -389,7 +428,6 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             estimated_tokens += estimate_tokens(str(body["input"]))
         active = current_config()
         if not stub_mode:
-            admission.max_active = 1  # the alpha MLX backend owns one serial generation stream
             admission.max_waiting = active.admission_max_waiting_requests
             admission.max_waiting_payload_bytes = active.admission_max_waiting_payload_bytes
             admission.max_waiting_input_tokens = active.admission_max_waiting_input_tokens
@@ -411,6 +449,9 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             limit_field = "max_completion_tokens"
         max_tokens = body.get(limit_field, cfg.generation_max_tokens)
         temperature = body.get("temperature", cfg.generation_temperature)
+        top_p = body.get("top_p", cfg.generation_top_p)
+        top_k = body.get("top_k", cfg.generation_top_k)
+        repetition_penalty = body.get("repetition_penalty", cfg.generation_repetition_penalty)
         stream = body.get("stream", False)
         options = body.get("stream_options") or {}
         if type(stream) is not bool or not isinstance(options, dict):
@@ -419,15 +460,31 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             raise HTTPException(status_code=400, detail="Invalid output token limit")
         if type(temperature) not in (float, int) or not 0 <= temperature <= 2:
             raise HTTPException(status_code=400, detail="Invalid temperature")
+        if type(top_p) not in (float, int) or not 0 <= top_p <= 1:
+            raise HTTPException(status_code=400, detail="Invalid top_p")
+        if type(top_k) is not int or not 0 <= top_k <= 100:
+            raise HTTPException(status_code=400, detail="Invalid top_k")
+        if type(repetition_penalty) not in (float, int) or not 0 <= repetition_penalty <= 2:
+            raise HTTPException(status_code=400, detail="Invalid repetition_penalty")
         try:
             prompt = prompt_for(kind, body)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
-        await admit_request(request, body)
-        events = manager.stream_text(variant, prompt, max_tokens, temperature)
+        await admit_request(request, body, prompt=prompt)
         handed_off = False
+        events = None
+
+        async def release():
+            try:
+                if events is not None:
+                    await events.aclose()
+            finally:
+                admission.release()
+
         try:
+            events = manager.stream_text(variant, prompt, max_tokens, temperature, top_p=top_p, top_k=top_k,
+                                         repetition_penalty=repetition_penalty)
             start = await anext(events)
             if not isinstance(start, TextStart):
                 raise RuntimeError("Missing engine start frame")
@@ -456,13 +513,9 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                     yield wire.failed()
                 except Exception:
                     yield wire.failed()
-                finally:
-                    try:
-                        await events.aclose()
-                    finally:
-                        admission.release()
 
-            response = StreamingResponse(sse_body(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+            response = _ManagedStreamingResponse(sse_body(), release, media_type="text/event-stream",
+                                                 headers={"Cache-Control": "no-cache"})
             handed_off = True
             return response
         except EngineUnavailable:
@@ -473,10 +526,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             raise HTTPException(status_code=500, detail="Generation failed") from None
         finally:
             if not handed_off:
-                try:
-                    await events.aclose()
-                finally:
-                    admission.release()
+                await release()
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request, _: bool = Depends(auth)):

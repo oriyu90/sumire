@@ -26,6 +26,8 @@ Config candidate lifecycle (revision semantics):
 
 import copy
 import json
+import math
+import os
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Any, Optional, Tuple
@@ -52,11 +54,16 @@ class RuntimeConfig:
 
     context_max_total_tokens: int = 32768
     context_system_prompt_reserved: int = 4096
+    context_prefill_step_size: int = 2048
 
     cache_prefix_cache_enabled: bool = True
-    cache_hot_cache_enabled: bool = True
+    cache_hot_cache_enabled: bool = False
     cache_max_prefix_entries: int = 1024
     cache_max_hot_entries: int = 256
+    cache_hot_cache_mib: int = 256
+    cache_ssd_cache_enabled: bool = False
+    cache_ssd_cache_gib: int = 10
+    cache_ngram_in_ram: bool = False
 
     diagnostics_max_duration_minutes: int = 10
     diagnostics_sampling_interval_seconds: int = 2
@@ -91,12 +98,17 @@ class RuntimeConfig:
             "context": {
                 "max_total_tokens": self.context_max_total_tokens,
                 "system_prompt_reserved": self.context_system_prompt_reserved,
+                "prefill_step_size": self.context_prefill_step_size,
             },
             "cache": {
                 "prefix_cache_enabled": self.cache_prefix_cache_enabled,
                 "hot_cache_enabled": self.cache_hot_cache_enabled,
                 "max_prefix_entries": self.cache_max_prefix_entries,
                 "max_hot_entries": self.cache_max_hot_entries,
+                "hot_cache_mib": self.cache_hot_cache_mib,
+                "ssd_cache_enabled": self.cache_ssd_cache_enabled,
+                "ssd_cache_gib": self.cache_ssd_cache_gib,
+                "ngram_in_ram": self.cache_ngram_in_ram,
             },
             "diagnostics": {
                 "max_duration_minutes": self.diagnostics_max_duration_minutes,
@@ -126,7 +138,7 @@ DEFAULT_CONFIG = RuntimeConfig()
 # they take effect on the next worker start. The remaining sections are not
 # structurally restart-bound (see EngineManager._generate_chat, which reads
 # context_max_total_tokens per call).
-RESTART_REQUIRED_SECTIONS = ("api", "logging")
+RESTART_REQUIRED_SECTIONS = ("api", "cache", "logging")
 
 
 @dataclass
@@ -191,6 +203,22 @@ class ConfigAdapter:
         self._config_revision = 0
         return self._current_config
 
+    def load_startup_overrides(self, encoded: str) -> RuntimeConfig:
+        """Validate the non-secret native setup draft without persisting it."""
+        patch = json.loads(encoded)
+        if not isinstance(patch, dict) or not patch.keys() <= {"generation", "context", "cache", "admission"}:
+            raise ValueError("Invalid setup overrides")
+        merged = _deep_merge(self.current_config.to_dict(), patch)
+        try:
+            jsonschema.validate(instance=merged, schema=self._schema)
+        except jsonschema.ValidationError as exc:
+            raise ValueError("Invalid setup overrides") from exc
+        cfg = self._apply_to_settings(merged)
+        if cfg.generation_max_tokens >= cfg.context_max_total_tokens:
+            raise ValueError("Output limit must leave room for prompt tokens")
+        self._current_config = cfg
+        return cfg
+
     def _apply_to_settings(self, config_data: Dict[str, Any]) -> RuntimeConfig:
         cfg = RuntimeConfig()
 
@@ -213,12 +241,17 @@ class ConfigAdapter:
         ctx = config_data.get("context", {})
         cfg.context_max_total_tokens = ctx.get("max_total_tokens", cfg.context_max_total_tokens)
         cfg.context_system_prompt_reserved = ctx.get("system_prompt_reserved", cfg.context_system_prompt_reserved)
+        cfg.context_prefill_step_size = ctx.get("prefill_step_size", cfg.context_prefill_step_size)
 
         cache = config_data.get("cache", {})
         cfg.cache_prefix_cache_enabled = cache.get("prefix_cache_enabled", cfg.cache_prefix_cache_enabled)
         cfg.cache_hot_cache_enabled = cache.get("hot_cache_enabled", cfg.cache_hot_cache_enabled)
         cfg.cache_max_prefix_entries = cache.get("max_prefix_entries", cfg.cache_max_prefix_entries)
         cfg.cache_max_hot_entries = cache.get("max_hot_entries", cfg.cache_max_hot_entries)
+        cfg.cache_hot_cache_mib = cache.get("hot_cache_mib", cfg.cache_hot_cache_mib)
+        cfg.cache_ssd_cache_enabled = cache.get("ssd_cache_enabled", cfg.cache_ssd_cache_enabled)
+        cfg.cache_ssd_cache_gib = cache.get("ssd_cache_gib", cfg.cache_ssd_cache_gib)
+        cfg.cache_ngram_in_ram = cache.get("ngram_in_ram", cfg.cache_ngram_in_ram)
 
         diag = config_data.get("diagnostics", {})
         cfg.diagnostics_max_duration_minutes = diag.get("max_duration_minutes", cfg.diagnostics_max_duration_minutes)
@@ -235,6 +268,11 @@ class ConfigAdapter:
         cfg.logging_bounded_queue_size = log.get("bounded_queue_size", cfg.logging_bounded_queue_size)
         cfg.logging_bounded_queue_bytes = log.get("bounded_queue_bytes", cfg.logging_bounded_queue_bytes)
 
+        if not all(math.isfinite(n) for n in (cfg.generation_temperature, cfg.generation_top_p,
+                                               cfg.generation_repetition_penalty)):
+            raise ValueError("Non-finite sampling parameters")
+        if cfg.cache_ngram_in_ram and not supports_ngram_ram():
+            cfg.cache_ngram_in_ram = False
         self._validate_mtp(cfg)
         return cfg
 
@@ -338,6 +376,17 @@ class ConfigAdapter:
         if any(k in patch for k in RESTART_REQUIRED_SECTIONS):
             return "reload"
         return "immediate"
+
+
+def physical_memory_bytes() -> int:
+    try:
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    except (ValueError, OSError):
+        return 0
+
+
+def supports_ngram_ram(memory_bytes: int | None = None) -> bool:
+    return (physical_memory_bytes() if memory_bytes is None else memory_bytes) >= 96 * (1 << 30)
 
 
 def create_error_response(code: str, message_key: str, params: Dict[str, Any]) -> Dict[str, Any]:

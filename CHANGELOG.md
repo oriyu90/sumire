@@ -2,6 +2,12 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.6 (unpublished)
+
+- Check the selected folder for a compatible model before downloading, including model collections and managed download layouts. Keep downloading while editing later setup steps.
+- Set the generation defaults, admission and queue limits, prefill chunk and context, N-gram residency (96 GiB+), and bounded Hot/SSD prompt snapshots (MTP OFF). With MTP OFF, up to four configured generations share the model and interleave on one inference thread.
+- Configure the API port and optional IPv4 LAN access, keep or generate a key, or enter your own key. The setup checks authenticated inference before saving preferences; key values are stored separately in Keychain.
+
 ## v0.1.0-alpha.5 (unpublished)
 
 - Download and Continue opens separate Generation and Startup, Local API Connection, and Review screens without blocking on model acquisition. Progress remains visible; a failed download can be retried without losing choices.

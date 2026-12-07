@@ -300,9 +300,35 @@ class TestConfigAdapter(unittest.TestCase):
         self.assertEqual(applied2["restart_required"], [])
 
     def test_restart_required_sections_match_contract(self):
-        # The restart-bound sections are exactly api and logging; the remaining
-        # contract sections have no startup-only binding in sumire/runtime.
-        self.assertEqual(RESTART_REQUIRED_SECTIONS, ("api", "logging"))
+        self.assertEqual(RESTART_REQUIRED_SECTIONS, ("api", "cache", "logging"))
+        prepared = self._adapter().prepare({"cache": {"ssd_cache_enabled": True}}, expected_revision=0)
+        self.assertEqual(prepared["restart_required"], ["cache"])
+
+    def test_startup_setup_overrides_are_validated_and_not_persisted(self):
+        adapter = self._adapter()
+        config = adapter.load_startup_overrides(json.dumps({
+            "generation": {"temperature": 0.25, "top_k": 20},
+            "context": {"prefill_step_size": 512},
+            "cache": {"hot_cache_mib": 512, "ssd_cache_enabled": True},
+            "admission": {"max_active_requests": 2, "max_waiting_requests": 0},
+        }))
+        self.assertEqual((config.generation_temperature, config.generation_top_k), (0.25, 20))
+        self.assertEqual(config.context_prefill_step_size, 512)
+        self.assertEqual(config.cache_hot_cache_mib, 512)
+        self.assertTrue(config.cache_ssd_cache_enabled)
+        self.assertEqual((config.admission_max_active_requests, config.admission_max_waiting_requests), (2, 0))
+        with self.assertRaises(ValueError):
+            adapter.load_startup_overrides('{"context":{"prefill_step_size":1}}')
+        with self.assertRaises(ValueError):
+            adapter.load_startup_overrides('{"generation":{"max_tokens":32768}}')
+        with self.assertRaises(ValueError):
+            adapter.load_startup_overrides('{"api":{"bind":"0.0.0.0"}}')
+        self.assertIs(adapter.current_config, config)
+
+    def test_ngram_threshold(self):
+        from sumire.runtime.config_adapter import supports_ngram_ram
+        self.assertFalse(supports_ngram_ram((96 << 30) - 1))
+        self.assertTrue(supports_ngram_ram(96 << 30))
 
     # R5: empty patches and existing call shapes stay harmless.
 

@@ -1,7 +1,7 @@
 """
 Engine management for Sumire runtime.
 
-Serializes Qwen4 text-model operations on a single inference thread.
+Interleaves Qwen4 text requests on a single owner thread (MTP remains serial).
 The control socket is not blocked by the model load.
 """
 
@@ -82,7 +82,7 @@ class EngineManager:
         self._loading = False
         self._stopping = False
         self._stop_generation = threading.Event()
-        self._active_generation = False
+        self._active_generation = 0
         self._operations: Dict[str, EngineOperation] = {}
         self._lock = threading.Lock()
         self._current_variant: Optional[str] = None
@@ -211,7 +211,10 @@ class EngineManager:
             self._update_operation(op.operation_id, phase="loading_model", progress=0.1)
             # Explicitly isolated fixture mode; the distribution parent does not pass it.
             if os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1":
-                self._model = Qwen4TextModel(path, mtp=(mode == "on"))
+                self._model = Qwen4TextModel(
+                    path, mtp=(mode == "on"), config=self.runtime_config,
+                    cache_dir=self.paths.cache_dir / "Qwen4Prefill", cache_namespace=f"{op.variant}:{path.name}",
+                )
         except Exception:
             with self._lock:
                 self._loading = False
@@ -242,14 +245,29 @@ class EngineManager:
                     pieces.append(event)
         return "".join(pieces), input_tokens, output_tokens
 
-    async def stream_text(self, variant, prompt, max_tokens, temperature):
+    @property
+    def max_active_requests(self) -> int:
+        if self._state["mtp_effective"] == "on":
+            return 1
+        return self.runtime_config.admission_max_active_requests
+
+    async def stream_text(self, variant, prompt, max_tokens, temperature, *,
+                          top_p=None, top_k=None, repetition_penalty=None):
         cancel = threading.Event()
         with self._lock:
-            if (self._stopping or self._active_generation or not self._state["engine_loaded"]
+            if (self._stopping or self._active_generation >= self.max_active_requests or not self._state["engine_loaded"]
                     or variant != self._current_variant):
                 raise EngineUnavailable()
-            self._active_generation = True
-        generator = self._text_events(prompt, max_tokens, temperature, cancel)
+            self._active_generation += 1
+        cfg = self.runtime_config
+        sampling = {
+            "temperature": temperature,
+            "top_p": cfg.generation_top_p if top_p is None else top_p,
+            "top_k": cfg.generation_top_k if top_k is None else top_k,
+            "repetition_penalty": cfg.generation_repetition_penalty if repetition_penalty is None else repetition_penalty,
+            "prefill_step_size": cfg.context_prefill_step_size,
+        }
+        generator = self._text_events(prompt, max_tokens, sampling, cfg.context_max_total_tokens, cancel)
         try:
             while True:
                 future = asyncio.wrap_future(self._executor.submit(next, generator, None))
@@ -272,14 +290,14 @@ class EngineManager:
                 await asyncio.shield(asyncio.wrap_future(self._executor.submit(generator.close)))
             finally:
                 with self._lock:
-                    self._active_generation = False
+                    self._active_generation -= 1
 
-    def _text_events(self, prompt, max_tokens, temperature, cancel):
+    def _text_events(self, prompt, max_tokens, sampling, context_limit, cancel):
         model = self._model
         if model is None or cancel.is_set() or self._stop_generation.is_set():
             raise EngineUnavailable()
         ids = model.tokenizer.encode_text(prompt) if isinstance(prompt, str) else model.tokenizer.encode_chat(prompt)
-        if not ids or len(ids) + max_tokens > self.runtime_config.context_max_total_tokens:
+        if not ids or len(ids) + max_tokens > context_limit:
             raise ValueError("Prompt and output exceed the context budget or prompt is empty")
         yield TextStart(len(ids))
         output_tokens = 0
@@ -288,7 +306,7 @@ class EngineManager:
             nonlocal output_tokens
             output_tokens += 1
 
-        generator = model.generate(ids, max_tokens=max_tokens, temperature=temperature, on_token=count_token)
+        generator = model.generate(ids, max_tokens=max_tokens, on_token=count_token, **sampling)
         try:
             while not cancel.is_set() and not self._stop_generation.is_set():
                 part = next(generator, None)
@@ -344,10 +362,18 @@ class EngineManager:
                 "variant": self._current_variant,
                 "mtp": self._state["mtp_effective"],
                 "mtp_draft_calls": getattr(self._model, "draft_calls", 0),
+                "ngram_storage": getattr(self._model, "ple_mode", "mmap"),
+                "active_requests": self._active_generation,
+                "max_active_requests": self.max_active_requests,
+                "hot_cache_hits": getattr(getattr(self._model, "prompt_cache", None), "hot_hits", 0),
+                "ssd_cache_hits": getattr(getattr(self._model, "prompt_cache", None), "ssd_hits", 0),
             }
 
     def _release_model(self) -> None:
         if self._model is not None:
+            close = getattr(self._model.model, "close", None)
+            if close is not None:
+                close()
             self._model = None
             import mlx.core as mx
             mx.clear_cache()

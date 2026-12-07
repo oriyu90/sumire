@@ -35,6 +35,9 @@ struct AppConfig: Sendable, Equatable, Codable {
     /// MTP setting per variant.
     var mtpByVariant: [String: String] = ["oq4e": "off", "oq2_5e": "off"]
 
+    /// Optional until the user completes the detailed setup wizard.
+    var setupTuning: SetupTuning?
+
     // MARK: - Computed
 
     var modelsRoot: URL { Self.modelsRoot(from: modelDirs) }
@@ -179,6 +182,7 @@ struct AppConfig: Sendable, Equatable, Codable {
             if let hf = slice.hfEndpoint { c.hfEndpoint = hf }
             if let variant = slice.selectedVariant, !variant.isEmpty { c.selectedVariant = variant }
             if let mtp = slice.mtpByVariant { c.mtpByVariant = mtp }
+            c.setupTuning = slice.setupTuning
         }
 
         // Env overrides (non-path fields only; basePath is env-driven via currentBasePath)
@@ -193,7 +197,7 @@ struct AppConfig: Sendable, Equatable, Codable {
     // MARK: - Save
 
     /// Write our slice into `<basePath>/Config/settings.json`, preserving all other keys.
-    func save() throws {
+    func save(removeLegacyKey: Bool = false) throws {
         let url = SumirePaths.settingsURL(forBasePath: basePath)
 
         try FileManager.default.createDirectory(
@@ -202,9 +206,11 @@ struct AppConfig: Sendable, Equatable, Codable {
         )
 
         var json: [String: Any] = [:]
-        if FileManager.default.fileExists(atPath: url.path),
-           let data = try? Data(contentsOf: url),
-           let existing = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        if FileManager.default.fileExists(atPath: url.path) {
+            let data = try Data(contentsOf: url)
+            guard let existing = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             json = existing
         }
 
@@ -214,8 +220,12 @@ struct AppConfig: Sendable, Equatable, Codable {
         server["auto_start_on_launch"] = autoStartOnLaunch
         json["server"] = server
 
-        // Keep existing legacy auth fields unchanged. Never serialize a key
-        // read from the environment or Keychain while saving preferences.
+        // Setup can retire a migrated key after Keychain storage succeeds.
+        // Never serialize a key read from the environment or Keychain.
+        if removeLegacyKey, var auth = json["auth"] as? [String: Any] {
+            auth.removeValue(forKey: "api_key")
+            json["auth"] = auth
+        }
 
         var model = (json["model"] as? [String: Any]) ?? [:]
         model["model_dirs"] = modelDirs
@@ -227,6 +237,10 @@ struct AppConfig: Sendable, Equatable, Codable {
         var hf = (json["huggingface"] as? [String: Any]) ?? [:]
         hf["endpoint"] = hfEndpoint
         json["huggingface"] = hf
+
+        if let setupTuning {
+            json["setup_runtime"] = try JSONSerialization.jsonObject(with: setupTuning.encoded())
+        }
 
         if json["version"] == nil { json["version"] = "1.0" }
 
@@ -265,6 +279,7 @@ struct AppConfig: Sendable, Equatable, Codable {
         var hfEndpoint: String?
         var selectedVariant: String?
         var mtpByVariant: [String: String]?
+        var setupTuning: SetupTuning?
     }
 
     static func readSettings(basePath: String) throws -> ServerSettingsSlice {
@@ -298,7 +313,8 @@ struct AppConfig: Sendable, Equatable, Codable {
             modelDirs: model.flatMap { $0["model_dirs"] as? [String] },
             hfEndpoint: hf.flatMap { $0["endpoint"] as? String },
             selectedVariant: model.flatMap { $0["selected_variant"] as? String },
-            mtpByVariant: mtpDict
+            mtpByVariant: mtpDict,
+            setupTuning: SetupTuning.decode(json["setup_runtime"])
         )
     }
 

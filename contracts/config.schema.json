@@ -93,6 +93,11 @@
           "minimum": 2048,
           "maximum": 131072
         },
+        "prefill_step_size": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 4096
+        },
         "system_prompt_reserved": {
           "type": "integer",
           "minimum": 0,
@@ -110,6 +115,22 @@
         },
         "hot_cache_enabled": {
           "type": "boolean"
+        },
+        "ngram_in_ram": {
+          "type": "boolean"
+        },
+        "hot_cache_mib": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 4096
+        },
+        "ssd_cache_enabled": {
+          "type": "boolean"
+        },
+        "ssd_cache_gib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
         },
         "max_prefix_entries": {
           "type": "integer",

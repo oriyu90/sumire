@@ -124,5 +124,54 @@
 "menubar.item.start_server" = "サーバーを開始";
 "menubar.item.stop_server" = "サーバーを停止";
 
+// MARK: セットアップ詳細
+"setup.tuning.reconfigure" = "モデル・保存先・セットアップ設定を変更…";
+"setup.tuning.sampling" = "生成時の既定値";
+"setup.tuning.temperature" = "温度";
+"setup.tuning.top_p" = "Top P";
+"setup.tuning.top_k" = "Top K";
+"setup.tuning.repetition" = "繰り返しペナルティ";
+"setup.tuning.output" = "出力トークン上限";
+"setup.tuning.sampling_detail" = "温度 0 は最も確率の高いトークンを選びます。Top P は 0 または 1、Top K は 0、繰り返しペナルティは 0 または 1 で無効になります。API の生成リクエストで既定値を上書きできます。";
+"setup.tuning.cache" = "メモリとキャッシュ";
+"setup.tuning.ngram" = "Qwen4 の N-gram を RAM に常駐させる";
+"setup.tuning.ngram_detail" = "ユニファイドメモリが 96 GB 以上の Mac でのみ選択できます。オフの場合、N-gram テーブルをストレージからメモリマップします。";
+"setup.tuning.hot" = "Hot キャッシュ（RAM）を使う";
+"setup.tuning.hot_size" = "Hot キャッシュ上限（MiB）";
+"setup.tuning.ssd" = "SSD キャッシュを使う";
+"setup.tuning.ssd_size" = "SSD キャッシュ上限（GiB）";
+"setup.tuning.ssd_detail" = "SSD キャッシュには入力に由来するデータが残ることがあります。オフにすると使用を停止しますが、保存済みファイルは消去されません。";
+"setup.tuning.mtp_cache" = "Hot・SSD キャッシュは MTP をオフにしたときに使用できます。MTP がオンの間は使いません。";
+"setup.tuning.mtp_concurrency" = "MTP がオンのときは一度に 1 件ずつ生成します。キューの設定は適用されます。";
+"setup.tuning.concurrency_detail" = "複数のリクエストは同じモデルを共有し、順番に GPU を使います。同時数を増やすとメモリ消費も増えます。";
+"setup.tuning.prefill" = "プレフィルとコンテキスト";
+"setup.tuning.chunk" = "プレフィルの分割サイズ（トークン）";
+"setup.tuning.context" = "総コンテキスト上限（トークン）";
+"setup.tuning.prefill_detail" = "分割を小さくするとピークメモリが抑えられます。総コンテキストには入出力の両方が含まれ、出力上限より大きくする必要があります。";
+"setup.tuning.queue" = "同時生成とキュー";
+"setup.tuning.active" = "同時生成数";
+"setup.tuning.waiting" = "キューの待機件数上限";
+"setup.tuning.wait_seconds" = "最大待ち時間（秒）";
+"setup.tuning.wait_tokens" = "待機中の推定入力トークン上限";
+"setup.tuning.wait_bytes" = "待機中のリクエスト容量上限（バイト）";
+"setup.tuning.queue_detail" = "待機件数を 0 にすると、処理中は新規リクエストを拒否します。それ以外は到着順に空きを待ち、最大待ち時間を超えると終了します。";
+"setup.tuning.invalid" = "入力範囲を確認し、コンテキストに入力トークンの余裕を確保してください。";
+"setup.tuning.defaults" = "詳細設定を初期値に戻す";
+"setup.tuning.folder_error" = "指定フォルダを確認できませんでした。アクセス権を確認するか、別のフォルダを選択してください。";
+"setup.tuning.found" = "対応モデルが見つかりました。ダウンロードは不要です。";
+"setup.tuning.lan" = "LAN 内の別の機器から API に接続できるようにする";
+"setup.tuning.lan_warning" = "すべての IPv4 インターフェースで待ち受けます。通信や API キーは暗号化されません。信頼できる LAN 内でのみ使い、インターネットにはポートを公開しないでください。";
+"setup.tuning.host_override" = "起動環境の設定が待ち受けアドレスに優先します。";
+"setup.tuning.key_override" = "起動環境で指定された API キーを使います。";
+"setup.tuning.lan_endpoint" = "別の機器からは 127.0.0.1 をこの Mac の LAN IP アドレスに置き換えて接続します。";
+"setup.tuning.key_override_short" = "起動環境で指定";
+"setup.tuning.key" = "API キー";
+"import.folder.unavailable" = "指定したモデルフォルダが存在しないか、読み取れません。";
+"setup.tuning.key_keep" = "既存キーを維持（なければ自動生成）";
+"setup.tuning.key_new" = "新しいキーを生成する";
+"setup.tuning.key_custom" = "自分でキーを指定する";
+"setup.tuning.key_requirements" = "空白を含まない半角 ASCII 32〜256 文字で、推測されにくいランダムなキーを指定してください。";
+"setup.tuning.key_detail" = "API にはキーが必要です。キーはキーチェーンに保存され、設定後に「設定 → 接続」からコピーできます。";
+
 // MARK: Settings — language
 "settings.language.menu_restart" = "メニューバーの項目は、次回 sumire を開いたときからこの言語になります。";

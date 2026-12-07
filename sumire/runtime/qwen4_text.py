@@ -13,6 +13,9 @@ from weakref import ref
 from pathlib import Path
 from typing import Callable, Iterator
 
+from .config_adapter import RuntimeConfig, supports_ngram_ram
+from .prompt_cache import PromptCache
+
 
 _QWEN4_PATTERN = (
     r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+"
@@ -84,18 +87,30 @@ class Qwen4Tokenizer:
 class Qwen4TextModel:
     """One model, owned and used on one inference thread at a time."""
 
-    def __init__(self, path: Path, *, mtp: bool = False):
+    def __init__(self, path: Path, *, mtp: bool = False, config: RuntimeConfig | None = None,
+                 cache_dir: Path | None = None, cache_namespace: str = ""):
         from ..patches.mlx_vlm_qwen4_exp_compat import configure_qwen4_exp_runtime
         from mlx_vlm.utils import load_model
 
-        config = json.loads((path / "config.json").read_text(encoding="utf-8"))
-        if config.get("model_type") != "qwen4_moe" or config.get("model_file"):
+        model_config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+        if model_config.get("model_type") != "qwen4_moe" or model_config.get("model_file"):
             raise ValueError("Unsupported Qwen4 model configuration")
         self.tokenizer = Qwen4Tokenizer(path)
-        configure_qwen4_exp_runtime(path, "mmap", mtp_enabled=mtp)
+        config = config or RuntimeConfig()
+        resident = config.cache_ngram_in_ram and supports_ngram_ram()
+        self.ple_mode = configure_qwen4_exp_runtime(path, "resident" if resident else "mmap", mtp_enabled=mtp)
         self.model = load_model(path, strict=True, trust_remote_code=False)
         self.draft_calls = 0
         self._batched_model = None
+        self.prompt_cache = None
+        if cache_namespace and not mtp and (config.cache_hot_cache_enabled or config.cache_ssd_cache_enabled):
+            self.prompt_cache = PromptCache(
+                self.model.language_model.make_cache, cache_namespace + ":" + self.ple_mode,
+                hot_bytes=(config.cache_hot_cache_mib << 20) if config.cache_hot_cache_enabled else 0,
+                hot_entries=config.cache_max_hot_entries,
+                directory=cache_dir,
+                disk_bytes=(config.cache_ssd_cache_gib << 30) if config.cache_ssd_cache_enabled else 0,
+            )
         if mtp:
             from ..models.vlm import VLMModelAdapter
             from ..patches.mlx_lm_mtp import batch_generator
@@ -121,15 +136,20 @@ class Qwen4TextModel:
     def mtp_enabled(self) -> bool:
         return self._batched_model is not None
 
-    def _tokens(self, ids: list[int], max_tokens: int, temperature: float) -> Iterator[int]:
+    def _tokens(self, ids: list[int], max_tokens: int, temperature: float, *,
+                top_p: float, top_k: int, repetition_penalty: float, prefill_step_size: int) -> Iterator[int]:
+        from mlx_lm.sample_utils import make_sampler, make_logits_processors
+
+        sampler = make_sampler(temp=temperature, top_p=top_p, top_k=top_k)
+        processors = make_logits_processors(repetition_penalty=repetition_penalty or None)
         if self._batched_model is not None:
             from mlx_lm.generate import BatchGenerator
-            from mlx_lm.sample_utils import make_sampler
 
             batch = BatchGenerator(
                 self._batched_model, max_tokens=max_tokens,
                 stop_tokens=[[token] for token in sorted(_STOP_IDS)],
-                sampler=make_sampler(temp=temperature), completion_batch_size=1, prefill_batch_size=1,
+                sampler=sampler, logits_processors=processors, completion_batch_size=1, prefill_batch_size=1,
+                prefill_step_size=prefill_step_size,
             )
             try:
                 batch.insert([ids])
@@ -147,20 +167,55 @@ class Qwen4TextModel:
             import mlx.core as mx
             from mlx_vlm.generate import generate_step
 
-            tokens = generate_step(mx.array([ids]), self.model, pixel_values=None, mask=None,
-                                   max_tokens=max_tokens, temperature=temperature)
+            opts = {}
+            cached = 0
+            cache = self.prompt_cache
+            lm = self.model.language_model
+            if cache is not None:
+                cached, state = cache.lookup(ids, prefill_step_size)
+                opts["prompt_cache"] = state
+                if cached:
+                    position_ids, rope_deltas = lm.get_rope_index(mx.array([ids]), attention_mask=None)
+                    opts.update(position_ids=position_ids, rope_deltas=rope_deltas)
+                    # The backend only sees the uncached suffix. Keep the same
+                    # repetition history as a cold request (last 20 tokens).
+                    prefix = mx.array(ids[max(0, cached - 20):cached])
+                    processors = [lambda tokens, logits, p=p: p(mx.concatenate((prefix, tokens)), logits)
+                                  for p in processors]
+                boundary = cache.longest_boundary(ids)
+                if boundary > cached:
+                    opts["prompt_cache_checkpoint_len"] = boundary - cached
+                    opts["prompt_cache_checkpoint"] = lambda n, c: cache.store(ids, prefill_step_size, cached + n, c)
+            tokens = generate_step(mx.array([ids[cached:]]), self.model, pixel_values=None, mask=None,
+                                   max_tokens=max_tokens, sampler=sampler, logits_processors=processors,
+                                   prefill_step_size=prefill_step_size, **opts)
+            # qwen3_5's language wrapper stores RoPE metadata on the model.
+            # The text iterators share one owner thread, so scope that metadata
+            # to each step before yielding control to another request.
+            state = (None, None)
             try:
-                for token, _ in tokens:
+                while True:
+                    previous = lm._position_ids, lm._rope_deltas
+                    lm._position_ids, lm._rope_deltas = state
+                    try:
+                        token, _ = next(tokens)
+                    except StopIteration:
+                        return
+                    finally:
+                        state = lm._position_ids, lm._rope_deltas
+                        lm._position_ids, lm._rope_deltas = previous
                     yield int(token)
             finally:
                 tokens.close()
 
     def generate(
         self, ids: list[int], *, max_tokens: int, temperature: float,
-        on_token: Callable[[], None] | None = None,
+        top_p: float = 0.95, top_k: int = 50, repetition_penalty: float = 1.1,
+        prefill_step_size: int = 2048, on_token: Callable[[], None] | None = None,
     ) -> Iterator[str]:
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        tokens = self._tokens(ids, max_tokens, temperature)
+        tokens = self._tokens(ids, max_tokens, temperature, top_p=top_p, top_k=top_k,
+                              repetition_penalty=repetition_penalty, prefill_step_size=prefill_step_size)
         try:
             for token_id in tokens:
                 if token_id in _STOP_IDS:

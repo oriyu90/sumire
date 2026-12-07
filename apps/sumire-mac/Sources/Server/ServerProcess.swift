@@ -212,7 +212,8 @@ final class ServerProcess: @unchecked Sendable {
 
     @discardableResult
     func start(setupVariant: String? = nil, setupMTP: String? = nil,
-               setupModelsRoot: URL? = nil, setupAPIKey: String? = nil, setupPort: Int? = nil) throws -> StartResult {
+               setupModelsRoot: URL? = nil, setupAPIKey: String? = nil, setupPort: Int? = nil,
+               setupBind: String? = nil, setupTuning: SetupTuning? = nil) throws -> StartResult {
         if process?.isRunning == true || (setupTransition && setupVariant == nil) { return .alreadyRunning }
         switch state {
         case .running, .starting, .stopping, .unresponsive:
@@ -228,7 +229,7 @@ final class ServerProcess: @unchecked Sendable {
 
         let saved = try AppConfig.readSettings(basePath: basePath.path)
         let env = ProcessInfo.processInfo.environment
-        let nextHost = savedBindAddress(saved)
+        let nextHost = savedBindAddress(saved, setupBind: setupBind)
         let nextPort = env["SUMIRE_PORT"].flatMap(Int.init) ?? setupPort ?? saved.port ?? port
         guard (1024...65535).contains(nextPort) else {
             update(.failed(message: StartError.invalidPort.description))
@@ -237,7 +238,7 @@ final class ServerProcess: @unchecked Sendable {
         if setupVariant != nil, case .blocked = state { update(.stopped) }
         try reconfigure(bindAddress: nextHost, port: nextPort)
 
-        if resolver.isPortInUseSync() {
+        if resolver.isPortInUseSync() || (nextHost == "0.0.0.0" && PortConflictResolver.wildcardPortInUse(port)) {
             let conflict = resolver.conflictSync()
             update(.failed(message: "Port \(port) in use" + (conflict.isSumire ? " (sumire server already running)" : "")))
             postPortConflict(conflict)
@@ -251,15 +252,16 @@ final class ServerProcess: @unchecked Sendable {
         modelsRoot = setupModelsRoot ?? AppConfig.modelsRoot(from: saved.modelDirs)
         selectedVariant = setupVariant ?? saved.selectedVariant ?? LocalModelImport.variant
         requestedMTP = setupMTP ?? saved.mtpByVariant?[selectedVariant] ?? "off"
-        try doStart(apiKey: apiKey)
+        let tuning = try (setupTuning ?? saved.setupTuning)?.sanitizedForHardware().encoded()
+        try doStart(apiKey: apiKey, tuning: tuning)
         return .started
     }
 
     func completeSetup() { verifyingSetup = false }
 
-    private func savedBindAddress(_ saved: AppConfig.ServerSettingsSlice) -> String {
+    private func savedBindAddress(_ saved: AppConfig.ServerSettingsSlice, setupBind: String? = nil) -> String {
         ProcessInfo.processInfo.environment["SUMIRE_HOST"].flatMap { $0.isEmpty ? nil : $0 }
-            ?? saved.bindAddress ?? bindAddress
+            ?? setupBind ?? saved.bindAddress ?? "127.0.0.1"
     }
 
     // MARK: - Stop
@@ -339,7 +341,7 @@ final class ServerProcess: @unchecked Sendable {
 
     // MARK: - Internal — spawn
 
-    private func doStart(apiKey: String?) throws {
+    private func doStart(apiKey: String?, tuning: Data?) throws {
         try ensureDir(basePath)
         try SumirePaths.createStandardDirectories()
         try ensureDir(logURL.deletingLastPathComponent())
@@ -378,6 +380,7 @@ final class ServerProcess: @unchecked Sendable {
         environment["SUMIRE_HOST"] = bindAddress
         environment["SUMIRE_PORT"] = String(port)
         environment["SUMIRE_MODELS_DIR"] = modelsRoot.path
+        if let tuning { environment["SUMIRE_SETUP_TUNING"] = String(decoding: tuning, as: UTF8.self) }
         if let apiKey, !apiKey.isEmpty {
             // Pass a verifier, not the Keychain secret or a plaintext file.
             environment["SUMIRE_API_KEY_SHA256"] = SHA256.hash(data: Data(apiKey.utf8))
