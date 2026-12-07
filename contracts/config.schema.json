@@ -5,13 +5,18 @@
   "additionalProperties": false,
   "required": ["generation", "admission", "context", "cache", "diagnostics", "api", "logging"],
   "properties": {
+    "limits_version": {
+      "description": "Included on new persisted runtime configs so intentional output limits are not treated as legacy defaults.",
+      "type": "integer",
+      "const": 2
+    },
     "generation": {
       "type": "object",
       "additionalProperties": false,
       "required": ["max_tokens", "temperature", "top_p", "top_k", "repetition_penalty", "mtp_by_variant", "stop_sequences"],
       "properties": {
         "max_tokens": {
-          "description": "Default output budget used when a request omits max_tokens; implicit budgets clamp to the remaining total frame. Explicit request limits are validated against this value and the effective total frame (prompt plus output).",
+          "description": "Optional operator output cap represented as an integer; the default 1,048,575 leaves the effective model context as the only budget. If the request omits a limit, use the remaining context up to this value. Explicit requests must fit both limits.",
           "type": "integer",
           "minimum": 1,
           "maximum": 1048575
@@ -92,7 +97,7 @@
         "max_total_tokens": {
           "description": "Combined prompt (including chat formatting) and output budget. The effective limit may be lower for a loaded checkpoint.",
           "type": "integer",
-          "minimum": 2048,
+          "minimum": 262144,
           "maximum": 1048576
         },
         "prefill_step_size": {

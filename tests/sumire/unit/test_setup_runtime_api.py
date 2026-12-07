@@ -203,12 +203,20 @@ class TestImplicitOutputBudget(unittest.TestCase):
         self.addCleanup(teardown)
         return client, captured
 
-    def test_omitted_limit_uses_the_configured_cap(self):
-        client, captured = self._setup(RuntimeConfig(context_max_total_tokens=262_144))
-        reply = client.post("/v1/completions", json={"prompt": "1000"})
+    def test_default_uses_the_entire_context_left_after_tokenizing(self):
+        for total in (262_144, 1_048_576):
+            with self.subTest(total=total):
+                client, captured = self._setup(RuntimeConfig(context_max_total_tokens=total))
+                reply = client.post("/v1/completions", json={"prompt": "1000"})
+                self.assertEqual(reply.status_code, 200)
+                self.assertEqual(captured, [total - 1000])
+                self.assertEqual(reply.json()["usage"]["completion_tokens"], 1)
+
+    def test_explicit_262144_is_allowed_when_the_context_can_fit_it(self):
+        client, captured = self._setup(RuntimeConfig(context_max_total_tokens=524_288))
+        reply = client.post("/v1/completions", json={"prompt": "1000", "max_tokens": 262_144})
         self.assertEqual(reply.status_code, 200)
-        self.assertEqual(captured, [131_072])  # the new unset default
-        self.assertEqual(reply.json()["usage"]["completion_tokens"], 1)
+        self.assertEqual(captured, [262_144])
 
     def test_omitted_limit_clamps_to_the_remaining_frame_for_a_saved_cap(self):
         # A previously saved 4096 cap survives; a long prompt shrinks the

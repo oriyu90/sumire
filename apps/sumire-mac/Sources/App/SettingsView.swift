@@ -286,15 +286,13 @@ struct SettingsView: View {
                        footer: Text(tuningCopy(strings, "settings.output.apply", "Applies the next time the server starts. To apply now, choose Restart Server in the menu bar."))) {
             TextField(tuningCopy(strings, "setup.tuning.output", "Output token limit"), text: $outputLimitText)
                 .monospacedDigit()
-            Text(tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
-                range: range, suggestion: recommended, chooseKey: "setup.tuning.output_guide",
-                chooseFallback: "This is a maximum, not a target. Fewer tokens may fit after the input; long answers take more time."))
+            Text(outputLimitCaption(strings))
                 .font(.callout).foregroundStyle(.secondary)
             if !valid {
                 Label(tuningCopy(strings, "settings.output.invalid", "Enter a whole number within the range above."), systemImage: "exclamationmark.triangle")
             }
             HStack {
-                Button(tuningCopy(strings, "settings.output.recommended", "Use 128K Default")) { outputLimitText = String(recommended) }
+                Button(tuningCopy(strings, "settings.output.recommended", "Use Remaining Context")) { outputLimitText = String(recommended) }
                 Button(tuningCopy(strings, "settings.output.save", "Save Output Limit")) {
                     guard valid, let draft else { return }
                     var next = services.config
@@ -319,10 +317,10 @@ struct SettingsView: View {
             TextField(String(localized: "setup.tuning.context", defaultValue: "Total context (tokens)", bundle: strings), text: $contextText)
                 .monospacedDigit()
             ContextPresetButtons { contextText = String($0) }
-            Text(tuningCopy(strings, "setup.tuning.context_memory_saving", "Choose 64K if you want to limit very long requests to keep their memory use down."))
+            Text(tuningCopy(strings, "setup.tuning.context_memory_saving", "Start with 262,144. A larger window can increase memory use and processing time."))
                 .font(.callout).foregroundStyle(.secondary)
             if !valid {
-                Label(tuningCopy(strings, "settings.context.range", "Enter 2,048 to 1,048,576 tokens."), systemImage: "exclamationmark.triangle")
+                Label(tuningCopy(strings, "settings.context.range", "Enter 262,144 to 1,048,576 tokens."), systemImage: "exclamationmark.triangle")
             }
             Button(String(localized: "settings.context.save", defaultValue: "Save Context Limit", bundle: strings)) {
                 guard valid, let draft else { return }

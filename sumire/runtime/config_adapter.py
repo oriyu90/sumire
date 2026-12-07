@@ -36,9 +36,18 @@ import jsonschema
 from .profiles import ProfileRegistry, ProfileStatus
 
 
+MIN_CONTEXT_TOKENS = 262_144
+QWEN4_MAX_CONTEXT_TOKENS = 1_048_576
+# A non-empty prompt always consumes at least one position. This value
+# therefore imposes no separate output cap within either pinned checkpoint.
+DEFAULT_OUTPUT_CEILING = QWEN4_MAX_CONTEXT_TOKENS - 1
+LIMITS_VERSION = 2
+_LEGACY_OUTPUT_DEFAULTS = (4_096, 131_072)
+
+
 @dataclass
 class RuntimeConfig:
-    generation_max_tokens: int = 131_072
+    generation_max_tokens: int = DEFAULT_OUTPUT_CEILING
     generation_temperature: float = 0.7
     generation_top_p: float = 0.95
     generation_top_k: int = 50
@@ -52,7 +61,7 @@ class RuntimeConfig:
     admission_max_waiting_input_tokens: int = 131072
     admission_queue_timeout_seconds: int = 300
 
-    context_max_total_tokens: int = 262_144
+    context_max_total_tokens: int = MIN_CONTEXT_TOKENS
     context_system_prompt_reserved: int = 4096
     context_prefill_step_size: int = 2048
 
@@ -130,6 +139,27 @@ class RuntimeConfig:
         }
 
 
+    def to_persisted_dict(self) -> Dict[str, Any]:
+        return {**self.to_dict(), "limits_version": LIMITS_VERSION}
+
+
+def _migrate_legacy_limits(data: Any) -> None:
+    # Only unmarked on-disk data has ambiguous historic defaults. Do not
+    # normalize live patches or a newly and intentionally saved output cap.
+    if not isinstance(data, dict) or "limits_version" in data:
+        return
+    generation = data.get("generation")
+    if isinstance(generation, dict):
+        cap = generation.get("max_tokens")
+        if type(cap) is int and cap in _LEGACY_OUTPUT_DEFAULTS:
+            generation["max_tokens"] = DEFAULT_OUTPUT_CEILING
+    context = data.get("context")
+    if isinstance(context, dict):
+        total = context.get("max_total_tokens")
+        if type(total) is int and 2_048 <= total < MIN_CONTEXT_TOKENS:
+            context["max_total_tokens"] = MIN_CONTEXT_TOKENS
+
+
 DEFAULT_CONFIG = RuntimeConfig()
 
 # Sections whose consumers are bound at worker startup and cannot be updated
@@ -191,6 +221,7 @@ class ConfigAdapter:
         else:
             with open(config_path, "r", encoding="utf-8") as f:
                 config_data = json.load(f)
+            _migrate_legacy_limits(config_data)
 
             try:
                 jsonschema.validate(instance=config_data, schema=self._schema)
@@ -321,8 +352,8 @@ class ConfigAdapter:
             if profile and profile.status == ProfileStatus.PENDING_VERIFICATION and mtp == "on":
                 warnings.append(f"MTP 'on' for unverified variant {variant} downgraded to 'request_fallback'")
 
-        if (candidate.get("generation", {}).get("max_tokens", 0)
-                >= candidate.get("context", {}).get("max_total_tokens", 0)):
+        cap = candidate["generation"]["max_tokens"]
+        if candidate["context"]["max_total_tokens"] <= cap < DEFAULT_OUTPUT_CEILING:
             warnings.append(
                 "generation.max_tokens is at or above context.max_total_tokens; requests without "
                 "an explicit limit clamp to the remaining frame and explicit limits are validated "

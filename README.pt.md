@@ -20,9 +20,9 @@ URL base padrão: `http://127.0.0.1:8124/v1`. ID do modelo: `oq4e` ou `oq2_5e`, 
 
 O sumire permanece na barra de menus após fechar a janela, sem ícone no Dock. Nas configurações, é possível controlar a inicialização, a exibição da pasta do modelo, o MTP, a porta da API e consultar a conexão e o estado do serviço. Alterações na porta ou no MTP valem na próxima inicialização do serviço. O aplicativo não guarda transcrições. O cache SSD opcional retém estado de prefill derivado dos prompts; desativá-lo não apaga os arquivos existentes. Os caches Hot/SSD e várias gerações simultâneas estão disponíveis com o MTP desligado. Manter N-gram na RAM exige 96 GB de memória unificada. O acesso pela rede local vem desativado e usa HTTP autenticado sem TLS; habilite-o apenas em redes de confiança.
 
-O contexto total inclui a entrada formatada e a saída solicitada. Ambos os modelos Qwen4 35B declaram um limite de **1.048.576 tokens**. Novas configurações usam **262.144** por padrão; os valores salvos são mantidos. Altere o limite no assistente ou em **Configurações → Geração → Contexto** e reinicie o processo de inferência. O limite declarado não garante que todo Mac consiga processar essa extensão.
+O contexto total inclui a entrada formatada e a saída solicitada. Ambos os modelos Qwen4 35B declaram um limite de **1.048.576 tokens**. O intervalo configurável é **262.144 a 1.048.576**, com padrão de 262.144. Valores antigos abaixo do mínimo sobem para 262.144 ao carregar. Altere o limite no assistente ou em **Configurações → Geração → Contexto** e reinicie o processo de inferência. O limite declarado não garante que todo Mac consiga processar essa extensão.
 
-O limite padrão de resposta é **131.072 tokens (128K)** para configurações novas ou sem valor definido. Os limites já salvos são mantidos. Se a solicitação omitir o limite, a resposta cabe no contexto restante. Um limite explícito que não caiba é recusado, sem truncar a entrada.
+Por padrão, a resposta pode usar todo o espaço restante após formatar a entrada. Os limites não migrados de 4.096 ou 131.072 são tratados como padrões antigos; outros limites personalizados são mantidos. Um limite explícito que não caiba é recusado, sem truncar a entrada.
 
 ## Escopo e suporte
 

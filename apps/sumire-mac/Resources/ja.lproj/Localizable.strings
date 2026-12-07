@@ -265,7 +265,7 @@
 "setup.tuning.hint.hot_size" = "大きいほど多くのプロンプト状態を再利用できます。";
 "setup.tuning.hint.hot_entries" = "キャッシュに保存できるエントリ数の上限です。";
 "setup.tuning.hint.ssd_size" = "ディスク上に確保するキャッシュ容量です。";
-"setup.tuning.context_memory_saving" = "長い入力や回答によるメモリ消費を抑えたい場合は、64Kを選べます。";
+"setup.tuning.context_memory_saving" = "まずは262,144を目安にしてください。枠を広げると、メモリ使用量や処理時間が増えることがあります。";
 
 /* alpha.12 menu bar and guided settings */
 "settings.diagnostics.worker_bind" = "このポート番号は使用中です。「接続」で別の番号を選んでください。";
@@ -289,11 +289,12 @@
 "settings.output.title" = "回答の長さ";
 "settings.output.apply" = "次のサーバー起動時に反映されます。すぐ反映するには、メニューバーから「サーバーを再起動」を選びます。";
 "settings.output.invalid" = "上記の範囲で整数を入力してください。";
-"settings.output.recommended" = "既定値の128Kを入力";
+"settings.output.recommended" = "残りのコンテキスト枠を使う";
+"settings.output.remaining" = "残りのコンテキスト枠";
 "settings.output.save" = "出力上限を保存";
-"settings.context.range" = "2,048〜1,048,576 トークンを入力してください。";
-"setup.tuning.output_guide" = "回答を打ち切る目安で、毎回この長さになるわけではありません。入力と枠を分け合い、長い回答ほど時間がかかります。";
-"setup.tuning.prefill_context_guide" = "入力と回答がこの枠を分け合います。リクエストで出力上限を指定しなければ、設定した既定値を残りの枠まで使えます。";
+"settings.context.range" = "262,144〜1,048,576 トークンを入力してください。";
+"setup.tuning.output_guide" = "標準では入力後に残った枠を回答に使えます。早めに回答を打ち切りたい場合は、小さい数値を入力します。";
+"setup.tuning.prefill_context_guide" = "入力と回答はこの枠を分け合います。回答の長さが標準設定なら、入力後に残った枠を回答に使えます。";
 "settings.connection.guide" = "接続先のアプリで OpenAI 互換の提供元を選び、以下の API URL・モデル ID・API キーを入力します。先にメニューバーから sumire のサーバーを起動してください。";
 "settings.connection.model_id" = "モデル ID";
 "settings.diagnostics.restart_budget" = "繰り返し異常終了したため、自動再起動を中止しました。";

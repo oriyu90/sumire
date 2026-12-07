@@ -87,7 +87,7 @@ class TestConfigAdapter(unittest.TestCase):
             raise OSError("simulated write error")
 
         self.assertEqual(adapter.apply(revision, persist=fail)["error"]["code"], "CONFIG_APPLY_FAILED")
-        self.assertEqual(adapter.current_config.generation_max_tokens, 131_072)
+        self.assertEqual(adapter.current_config.generation_max_tokens, 1_048_575)
         self.assertEqual(adapter.apply(revision)["effective"]["generation"]["max_tokens"], 8)
 
     def test_prepare_stores_candidate_and_apply_reflects_values(self):
@@ -122,7 +122,7 @@ class TestConfigAdapter(unittest.TestCase):
         self.assertEqual(stale["error"]["code"], "CONFIG_INVALID")
         self.assertEqual(stale["error"]["message_key"], "candidate_revision_mismatch")
         # Fail keeps the current config.
-        self.assertEqual(adapter.current_config.generation_max_tokens, 131_072)
+        self.assertEqual(adapter.current_config.generation_max_tokens, 1_048_575)
 
         latest = adapter.apply(2)
         self.assertEqual(latest["applied_revision"], 2)
@@ -325,7 +325,7 @@ class TestConfigAdapter(unittest.TestCase):
         # A cap at or above the total frame is accepted now; the implicit
         # budget clamps per request (see TestImplicitOutputBudget).
         with self.assertRaises(ValueError):
-            adapter.load_startup_overrides('{"context":{"max_total_tokens":2047}}')
+            adapter.load_startup_overrides('{"context":{"max_total_tokens":262143}}')
         with self.assertRaises(ValueError):
             adapter.load_startup_overrides('{"api":{"bind":"0.0.0.0"}}')
         with self.assertRaises(ValueError):
@@ -340,7 +340,7 @@ class TestConfigAdapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             adapter.load_startup_overrides('{"context":{"max_total_tokens":1048577}}')
         with self.assertRaises(ValueError):
-            adapter.load_startup_overrides('{"context":{"max_total_tokens":2047}}')
+            adapter.load_startup_overrides('{"context":{"max_total_tokens":262143}}')
         # Apply-time conversion still fails (non-finite sampling); the former
         # cap-vs-frame rejection became a prepare warning instead.
         revision = adapter.prepare({"generation": {"temperature": float("nan")}}, 0)["candidate_revision"]
@@ -350,20 +350,29 @@ class TestConfigAdapter(unittest.TestCase):
         old["context"]["max_total_tokens"] = 131_072
         config_file = self.tmp_dir / "old.json"
         config_file.write_text(json.dumps(old), encoding="utf-8")
-        self.assertEqual(adapter.load_and_validate(config_file).context_max_total_tokens, 131_072)
+        self.assertEqual(adapter.load_and_validate(config_file).context_max_total_tokens, 262_144)
+        self.assertEqual(json.loads(config_file.read_text())["context"]["max_total_tokens"], 131_072)
+        invalid = adapter.prepare({"context": {"max_total_tokens": 262_143}}, 0)
+        self.assertEqual(invalid["error"]["code"], "CONFIG_INVALID")
 
-    def test_default_output_budget_is_131072_and_saved_values_are_preserved(self):
+    def test_legacy_output_defaults_are_migrated_but_new_custom_limits_persist(self):
         adapter = self._adapter()
-        self.assertEqual(DEFAULT_CONFIG.generation_max_tokens, 131_072)
-        self.assertEqual(adapter.current_config.generation_max_tokens, 131_072)
+        self.assertEqual(DEFAULT_CONFIG.generation_max_tokens, 1_048_575)
+        self.assertEqual(adapter.current_config.generation_max_tokens, 1_048_575)
 
         saved = adapter.current_config.to_dict()
-        saved["generation"]["max_tokens"] = 4096
         config_file = self.tmp_dir / "saved.json"
-        config_file.write_text(json.dumps(saved), encoding="utf-8")
-        loaded = adapter.load_and_validate(config_file)
-        # A previously saved 4096 is kept: no forced migration to the new default.
-        self.assertEqual(loaded.generation_max_tokens, 4096)
+        for old in (4_096, 131_072, 8_192):
+            saved["generation"]["max_tokens"] = old
+            config_file.write_text(json.dumps(saved), encoding="utf-8")
+            expected = old if old == 8_192 else 1_048_575
+            self.assertEqual(adapter.load_and_validate(config_file).generation_max_tokens, expected)
+            self.assertEqual(json.loads(config_file.read_text())["generation"]["max_tokens"], old)
+
+        prepared = adapter.prepare({"generation": {"max_tokens": 4_096}}, 0)
+        adapter.apply(prepared["candidate_revision"], persist=lambda cfg: config_file.write_text(
+            json.dumps(cfg.to_persisted_dict()), encoding="utf-8"))
+        self.assertEqual(adapter.load_and_validate(config_file).generation_max_tokens, 4_096)
 
     def test_output_cap_schema_accepts_up_to_1048575(self):
         adapter = self._adapter()
@@ -381,25 +390,25 @@ class TestConfigAdapter(unittest.TestCase):
     def test_cap_at_or_above_total_frame_warns_but_applies(self):
         adapter = self._adapter()
         prepared = adapter.prepare(
-            {"generation": {"max_tokens": 131_072}, "context": {"max_total_tokens": 65_536}},
+            {"generation": {"max_tokens": 524_288}, "context": {"max_total_tokens": 262_144}},
             expected_revision=0,
         )
         self.assertEqual(len(prepared["warnings"]), 1)
         self.assertIn("clamp", prepared["warnings"][0])
 
         applied = adapter.apply(prepared["candidate_revision"])
-        self.assertEqual(applied["effective"]["generation"]["max_tokens"], 131_072)
-        self.assertEqual(applied["effective"]["context"]["max_total_tokens"], 65_536)
+        self.assertEqual(applied["effective"]["generation"]["max_tokens"], 524_288)
+        self.assertEqual(applied["effective"]["context"]["max_total_tokens"], 262_144)
 
         # Equality warns as well and still applies; the effective budget is
         # resolved per request against the remaining frame.
         prepared2 = adapter.prepare(
-            {"generation": {"max_tokens": 65_536}, "context": {"max_total_tokens": 65_536}},
+            {"generation": {"max_tokens": 262_144}, "context": {"max_total_tokens": 262_144}},
             expected_revision=1,
         )
         self.assertEqual(len(prepared2["warnings"]), 1)
         applied2 = adapter.apply(2)
-        self.assertEqual(applied2["effective"]["generation"]["max_tokens"], 65_536)
+        self.assertEqual(applied2["effective"]["generation"]["max_tokens"], 262_144)
 
     def test_ngram_threshold(self):
         from sumire.runtime.config_adapter import supports_ngram_ram
@@ -434,7 +443,7 @@ class TestConfigAdapter(unittest.TestCase):
         adapter.apply(prepared["candidate_revision"])
 
         # The module-level shared default stays pristine...
-        self.assertEqual(DEFAULT_CONFIG.generation_max_tokens, 131_072)
+        self.assertEqual(DEFAULT_CONFIG.generation_max_tokens, 1_048_575)
         self.assertEqual(DEFAULT_CONFIG.api_port, 8124)
         # ...so a second adapter starts from clean defaults.
         other = self._adapter()

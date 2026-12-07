@@ -112,9 +112,9 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertFalse(session.canAdvance)
         session.next()
         XCTAssertEqual(session.step, .context)
-        // A smaller valid window can coexist with the 128K default output cap.
+        // The smallest supported window can use the shared-frame answer default.
         session.tuning.generation.max_tokens = SetupTuning.Generation.recommendedOutput
-        session.useContextPreset(SetupTuning.Context.memorySaving)
+        session.useContextPreset(SetupTuning.Context.minimum)
         XCTAssertTrue(session.canAdvance)
         // An empty or unparseable draft blocks even when the stored value is valid.
         session.useContextPreset(SetupTuning.Context.recommended)
@@ -153,7 +153,7 @@ final class SetupSessionTests: XCTestCase {
     @MainActor
     func testContextPresetsAndResetKeepDraftConsistent() throws {
         let session = SetupSession(configured: false)
-        XCTAssertEqual(SetupTuning.Context.minimum, 2_048)
+        XCTAssertEqual(SetupTuning.Context.minimum, 262_144)
         XCTAssertEqual(SetupTuning.Context.recommended, 262_144)
         XCTAssertEqual(SetupTuning.Context.modelMaximum, 1_048_576)
         XCTAssertEqual(session.contextInput, String(SetupTuning.Context.recommended))
@@ -162,7 +162,7 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertEqual(session.tuning.context.max_total_tokens, SetupTuning.Context.modelMaximum)
         XCTAssertEqual(session.contextInput, String(SetupTuning.Context.modelMaximum))
         XCTAssertTrue(session.validContext)
-        session.tuning.context.max_total_tokens = 512
+        session.tuning.context.max_total_tokens = 262_143
         XCTAssertFalse(session.validContext)
         session.resetTuning()
         XCTAssertEqual(session.tuning, SetupTuning())
@@ -436,8 +436,8 @@ final class SetupSessionTests: XCTestCase {
         tuning.cache.ngram_in_ram = true
         XCTAssertFalse(tuning.sanitizedForHardware(threshold - 1).cache.ngram_in_ram)
         XCTAssertTrue(tuning.sanitizedForHardware(threshold).cache.ngram_in_ram)
-        tuning.context.max_total_tokens = SetupTuning.Context.memorySaving
-        XCTAssertEqual(tuning.generation.max_tokens, 131_072)
+        tuning.context.max_total_tokens = SetupTuning.Context.minimum
+        XCTAssertEqual(tuning.generation.max_tokens, 1_048_575)
         XCTAssertTrue(tuning.isValid)
         tuning.generation.max_tokens = SetupTuning.Generation.outputRange.upperBound + 1
         XCTAssertFalse(tuning.isValid)
@@ -446,13 +446,33 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertFalse(tuning.isValid)
     }
 
-    func testSaved4096OutputIsNotMigratedButFreshDefaultIs128K() throws {
+    func testLegacyLimitsMigrateWithoutRewritingAndAnExplicitNewCapPersists() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let file = SumirePaths.settingsURL(forBasePath: root.path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
         var older = SetupTuning()
-        older.generation.max_tokens = 4096
-        let restored = try JSONDecoder().decode(SetupTuning.self, from: older.encoded())
-        XCTAssertEqual(restored.generation.max_tokens, 4096)
-        XCTAssertEqual(SetupTuning().generation.max_tokens, 131_072)
-        XCTAssertTrue(restored.isValid)
+        older.context.max_total_tokens = 131_072
+        older.generation.temperature = 0.25
+        for cap in [4_096, 131_072, 8_192] {
+            older.generation.max_tokens = cap
+            let draft = try JSONSerialization.jsonObject(with: older.encoded())
+            let contents = try JSONSerialization.data(withJSONObject: ["setup_runtime": draft])
+            try contents.write(to: file)
+            let restored = try XCTUnwrap(AppConfig.readSettings(basePath: root.path).setupTuning)
+            XCTAssertEqual(restored.context.max_total_tokens, 262_144)
+            XCTAssertEqual(restored.generation.max_tokens, cap == 8_192 ? 8_192 : 1_048_575)
+            XCTAssertEqual(restored.generation.temperature, 0.25)
+            XCTAssertTrue(restored.isValid)
+            XCTAssertEqual(try Data(contentsOf: file), contents)
+        }
+
+        var config = AppConfig(basePath: root.path)
+        var tuning = SetupTuning()
+        tuning.generation.max_tokens = 4_096
+        config.setupTuning = tuning
+        try config.save()
+        XCTAssertEqual(try AppConfig.readSettings(basePath: root.path).setupTuning, tuning)
     }
 
     private actor AttemptCounter {

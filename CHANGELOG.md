@@ -4,7 +4,7 @@ Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
 ## v0.1.0-alpha.12 (unpublished)
 
-- New setups and unset defaults allow up to 131,072 answer tokens. Existing saved limits are unchanged. Edit the limit in Settings → Generation. If the client omits it, the server uses at most the space left in the shared input/output window. If the client explicitly asks for more than fits, the request is rejected without trimming the prompt.
+- Use the space left in the Qwen4 input/output window by default, with no separate fixed answer cap. The configurable window starts at 262,144 tokens and goes up to the checkpoints' 1,048,576-token limit. Unversioned 4,096/131,072 answer defaults and smaller context windows are upgraded on load; other custom answer caps are retained. An explicit request that cannot fit is rejected without trimming the prompt.
 - Release the inference slot when a client disconnects during a non-streaming request or before its first streaming frame. The wait-queue timeout is not a generation deadline.
 - Keep sumire in the menu bar, not the Dock. The menu can reopen setup, start/stop/restart the service, show connection instructions, copy each connection value and open troubleshooting. Closing Settings does not quit sumire.
 - Supervise worker recovery with a bounded backoff. Manual stop cancels a pending restart; worker replacement waits for the original process to exit. Startup failures show a next step rather than repeated alerts.

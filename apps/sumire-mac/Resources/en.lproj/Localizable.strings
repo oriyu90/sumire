@@ -192,7 +192,7 @@
 "setup.tuning.hint.hot_size" = "Larger values reuse more prompt state.";
 "setup.tuning.hint.hot_entries" = "Limits how many entries the cache keeps.";
 "setup.tuning.hint.ssd_size" = "Disk space reserved for the cache.";
-"setup.tuning.context_memory_saving" = "Choose 64K if you want to limit very long requests to keep their memory use down.";
+"setup.tuning.context_memory_saving" = "Start with 262,144. A larger window can increase memory use and processing time.";
 
 /* alpha.12 menu bar and guided settings */
 "menubar.action.setup" = "Continue Setup…";
@@ -213,11 +213,12 @@
 "settings.output.title" = "Answer Length";
 "settings.output.apply" = "Applies the next time the server starts. To apply now, choose Restart Server in the menu bar.";
 "settings.output.invalid" = "Enter a whole number within the range above.";
-"settings.output.recommended" = "Use 128K Default";
+"settings.output.recommended" = "Use Remaining Context";
+"settings.output.remaining" = "remaining context";
 "settings.output.save" = "Save Output Limit";
-"settings.context.range" = "Enter 2,048 to 1,048,576 tokens.";
-"setup.tuning.output_guide" = "This is a maximum, not a target. Fewer tokens may fit after the input; long answers take more time.";
-"setup.tuning.prefill_context_guide" = "The input and answer share this space. With no output limit in the request, sumire uses the remaining space up to the configured default.";
+"settings.context.range" = "Enter 262,144 to 1,048,576 tokens.";
+"setup.tuning.output_guide" = "By default the answer can use the space left after the input. Enter a smaller number to cap answers sooner.";
+"setup.tuning.prefill_context_guide" = "The input and answer share this space. With the default answer setting, the answer can use the space left after the input.";
 "settings.connection.guide" = "In your other app, choose an OpenAI-compatible provider and enter the API URL, model ID and API key below. Start the sumire server from the menu bar before connecting.";
 "settings.connection.model_id" = "Model ID";
 "settings.diagnostics.restart_budget" = "The server stopped retrying after repeated worker exits.";

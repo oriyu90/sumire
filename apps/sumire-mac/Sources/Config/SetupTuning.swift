@@ -4,9 +4,13 @@ import Foundation
 /// intentionally match the worker's config schema; configuration is validated
 /// again by the worker before it can open its inference listener.
 struct SetupTuning: Codable, Equatable, Sendable {
+    static let limitsVersion = 2
+
     struct Generation: Codable, Equatable, Sendable {
-        static let recommendedOutput = 131_072
         static let outputRange = 1...(Context.modelMaximum - 1)
+        // A non-empty prompt consumes at least one position. Default to the
+        // remaining context, not a separate app-wide answer-length limit.
+        static let recommendedOutput = outputRange.upperBound
 
         var max_tokens = Self.recommendedOutput
         var temperature = 0.7
@@ -16,10 +20,9 @@ struct SetupTuning: Codable, Equatable, Sendable {
     }
 
     struct Context: Codable, Equatable, Sendable {
-        static let minimum = 2_048
-        static let memorySaving = 65_536
-        static let medium = 131_072
-        static let recommended = 262_144
+        static let minimum = 262_144
+        static let recommended = minimum
+        static let extended = 524_288
         // Both pinned Qwen4-35B-A3B checkpoints declare this text window.
         static let modelMaximum = 1_048_576
 
@@ -106,9 +109,18 @@ struct SetupTuning: Codable, Equatable, Sendable {
 
     func encoded() throws -> Data { try JSONEncoder().encode(self) }
 
-    static func decode(_ json: Any?) -> Self? {
+    static func decode(_ json: Any?, migrateLegacyLimits: Bool = false) -> Self? {
         guard let object = json as? [String: Any],
-              let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
-        return try? JSONDecoder().decode(Self.self, from: data)
+              let data = try? JSONSerialization.data(withJSONObject: object),
+              var tuning = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
+        if migrateLegacyLimits {
+            if [4_096, 131_072].contains(tuning.generation.max_tokens) {
+                tuning.generation.max_tokens = Generation.recommendedOutput
+            }
+            if (2_048..<Context.minimum).contains(tuning.context.max_total_tokens) {
+                tuning.context.max_total_tokens = Context.minimum
+            }
+        }
+        return tuning
     }
 }

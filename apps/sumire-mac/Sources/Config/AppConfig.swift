@@ -254,6 +254,7 @@ struct AppConfig: Sendable, Equatable, Codable {
 
         if let setupTuning {
             json["setup_runtime"] = try JSONSerialization.jsonObject(with: setupTuning.encoded())
+            json["setup_runtime_limits_version"] = SetupTuning.limitsVersion
         }
 
         if json["version"] == nil { json["version"] = "1.0" }
@@ -333,7 +334,8 @@ struct AppConfig: Sendable, Equatable, Codable {
             hfEndpoint: hf.flatMap { $0["endpoint"] as? String },
             selectedVariant: model.flatMap { $0["selected_variant"] as? String },
             mtpByVariant: mtpDict,
-            setupTuning: SetupTuning.decode(json["setup_runtime"]),
+            setupTuning: SetupTuning.decode(json["setup_runtime"],
+                migrateLegacyLimits: json["setup_runtime_limits_version"] == nil),
             modelIdleMinutes: parsedIdleMinutes
         )
     }

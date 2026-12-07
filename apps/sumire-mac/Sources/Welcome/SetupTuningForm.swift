@@ -241,10 +241,10 @@ struct GenerationTuningPage: View {
                                        chooseFallback: "Above 1 discourages repetition. 0 and 1 leave it unchanged."))
                 TuningIntegerField(title: tuningCopy(strings, "setup.tuning.output", "Output token limit"),
                                    range: SetupTuning.Generation.outputRange, value: $session.tuning.generation.max_tokens,
-                                   caption: tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
-                                       range: SetupTuning.Generation.outputRange, suggestion: defaults.max_tokens,
-                                       chooseKey: "setup.tuning.output_guide",
-                                       chooseFallback: "This is a maximum, not a target. Fewer tokens may fit after the input; long answers take more time."))
+                                   caption: outputLimitCaption(strings))
+                Button(tuningCopy(strings, "settings.output.recommended", "Use Remaining Context")) {
+                    session.tuning.generation.max_tokens = SetupTuning.Generation.recommendedOutput
+                }
                 Text(tuningCopy(strings, "setup.tuning.sampling_detail",
                     "Temperature 0 selects the most likely token. Top P 0 or 1, Top K 0, and repetition penalty 0 or 1 disable the respective filter. API requests can override sampling within these ranges."))
                     .font(.callout).foregroundStyle(.secondary)
@@ -311,7 +311,7 @@ struct ContextTuningPage: View {
         let strings = session.strings
         return TuningPage(session: session,
                    detailKey: "setup.tuning.prefill_context_guide",
-                   detailFallback: "The input and answer share this space. With no output limit in the request, sumire uses the remaining space up to the configured default.",
+                   detailFallback: "The input and answer share this space. With the default answer setting, the answer can use the space left after the input.",
                    problems: problems) {
             VStack(alignment: .leading, spacing: 12) {
                 TuningIntegerField(title: tuningCopy(strings, "setup.tuning.chunk", "Prefill chunk (tokens)"),
@@ -340,7 +340,7 @@ struct ContextTuningPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                 ContextPresetButtons(apply: session.useContextPreset)
                 Text(tuningCopy(strings, "setup.tuning.context_memory_saving",
-                    "Choose 64K if you want to limit very long requests to keep their memory use down."))
+                    "Start with 262,144. A larger window can increase memory use and processing time."))
                     .font(.callout).foregroundStyle(.secondary)
                 Text(tuningCopy(strings, "setup.tuning.context_note",
                     "Total context covers the prompt and the generated output together. Larger contexts and more concurrent requests use more memory and can be slower."))
@@ -350,6 +350,16 @@ struct ContextTuningPage: View {
     }
 }
 
+func outputLimitCaption(_ strings: Bundle) -> String {
+    let range = SetupTuning.Generation.outputRange
+    return tuningFieldCaption(strings,
+        unit: tuningCopy(strings, "setup.tuning.unit.tokens", "tokens"),
+        rangeText: "\(range.lowerBound.formatted())–\(range.upperBound.formatted())",
+        suggestionText: tuningCopy(strings, "settings.output.remaining", "remaining context"),
+        choose: tuningCopy(strings, "setup.tuning.output_guide",
+            "By default the answer can use the space left after the input. Enter a smaller number to cap answers sooner."))
+}
+
 /// Shared presets for setup and the Settings window. Long labels adapt
 /// to the available width and retain the exact count for VoiceOver.
 struct ContextPresetButtons: View {
@@ -357,9 +367,8 @@ struct ContextPresetButtons: View {
 
     private var buttons: some View {
         Group {
-            Button("64K (65,536)") { apply(SetupTuning.Context.memorySaving) }
-            Button("128K (131,072)") { apply(SetupTuning.Context.medium) }
-            Button("256K (262,144)") { apply(SetupTuning.Context.recommended) }
+            Button("262,144") { apply(SetupTuning.Context.recommended) }
+            Button("524,288") { apply(SetupTuning.Context.extended) }
             Button("1M (1,048,576)") { apply(SetupTuning.Context.modelMaximum) }
         }
     }

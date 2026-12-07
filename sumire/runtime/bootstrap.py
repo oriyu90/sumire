@@ -95,7 +95,7 @@ def _make_handlers(
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=destination.parent,
                                              prefix=".sumire-config-", delete=False) as file:
                 temporary = Path(file.name)
-                json.dump(candidate.to_dict(), file, allow_nan=False, indent=2)
+                json.dump(candidate.to_persisted_dict(), file, allow_nan=False, indent=2)
                 file.flush()
                 os.fsync(file.fileno())
             os.replace(temporary, destination)
