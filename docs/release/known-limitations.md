@@ -1,4 +1,4 @@
-# Known limitations — v0.1.0-alpha.8
+# Known limitations — v0.1.0-alpha.11 (local candidate)
 
 State of the alpha as recorded from the repository, not from intentions.
 Each item is a gap between the product description and what is verified to
@@ -24,6 +24,9 @@ the real model.
   automatically; check the project's GitHub Releases manually.
 
 ## Unverified
+
+- **Login and icon rendering across OS versions.** Login launch is optional and may require approval from macOS; actual logout/login has not been exercised. The macOS 26+ icon contains both light and dark assets, and macOS 15 uses the static light fallback. The alpha.11 assets were rendered and verified in the bundle, but live Dock/Finder appearance switching and macOS 15 hardware testing were not performed.
+- **End-to-end coverage.** Clean first launch on a separate user, a full download from an empty model folder and long-duration stability are not qualified by the alpha.11 packaging and automated suites.
 
 - **Long context throughput and memory.** Both pinned checkpoints declare
   1,048,576 text positions. The configurable ceiling is not a guarantee that

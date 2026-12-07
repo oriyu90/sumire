@@ -6,7 +6,7 @@ Apple Silicon MacでQwen4のテキスト推論をローカル実行する独立�
 
 ## alphaのインストール
 
-1. Apple Silicon用の確認版DMGとSHA-256ファイルを同じフォルダに置きます。alpha.10 の場合、そのフォルダで `shasum -a 256 -c sumire-0.1.0-alpha.10-arm64.dmg.sha256` を実行します。
+1. Apple Silicon用の確認版DMGとSHA-256ファイルを同じフォルダに置きます。alpha.11 の場合、そのフォルダで `shasum -a 256 -c sumire-0.1.0-alpha.11-arm64.dmg.sha256` を実行します。
 2. DMGを開いて **sumire** を **アプリケーション** に移し、起動します。アプリは **ad-hoc署名・Developer ID署名なし・未公証** です。macOSが初回起動を止める場合があります。入手元を信頼できる場合に限り、**システム設定 → プライバシーとセキュリティ → そのまま開く** が表示されれば使用してください。Gatekeeperの無効化は不要です。
 3. 最初に表示言語を選びます。選択はセットアップ完了時に保存されます。
 4. セットアップで [oQ4e-mtp（35.2 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) または [oQ2.5e-mtp（27.8 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp) を選びます。**モデルフォルダを選択…** から、空のフォルダをダウンロード先に指定できます。ファイルは指定先の `sumire-models` 以下に保存されます。対応モデルがすでに入っている場合は、コピーや再取得なしで元の場所から読み込みます。
@@ -16,6 +16,8 @@ Apple Silicon MacでQwen4のテキスト推論をローカル実行する独立�
 対象はApple Silicon搭載のmacOS 15以降です。実推論とDMGの検証機はMacBook Pro（M1 Max・64 GB・macOS 27.0.1）です。これらの試験で旧OSや他の機種まで認定したわけではありません。
 
 セットアップでは、左側に現在のステップと残りの項目が表示されます。完了後は、sumireのメニューバーアイコンから **設定…** を選ぶか、sumireが前面のときに **⌘,** を押すと設定が開きます。
+
+alpha.11ではアプリアイコンにスミレのドット絵を採用しました。macOS 26以降のアイコン外観にはライト（薄い水色）とダーク（黒）があり、macOS 15ではライトの固定アイコンを使用します。
 
 ## 起動とメモリ
 
@@ -42,6 +44,10 @@ Apple Silicon MacでQwen4のテキスト推論をローカル実行する独立�
 **Qwen4のテキスト限定alpha**です。同時に使うモデルは1つです。ツール呼び出し、マルチモーダル、KVキャッシュ量子化、N-gram別置き、自動更新、完全削除ヘルパーには未対応です。[既知の制限](docs/release/known-limitations.md) · [ビルド手順](packaging/README.md)
 
 開発者: **Yuki_Orita** · [Discord](https://discord.gg/x7KXhNTD8M) · [X](https://x.com/InovateofRIZI)
+
+## 開発者向け
+
+[保守ランブック](docs/development/maintenance.ja.md) · [現行設計仕様](specs/alpha11-baseline/spec.md) · [最適化の計測計画](specs/alpha11-baseline/plan.md)
 
 ## ライセンス
 

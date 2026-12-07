@@ -1,7 +1,6 @@
 # sumire worker bootstrap — implementation design (W1, lead-authored)
 
-この文書は `sumire/runtime/` の実装契約である。計画書 v2.4 の 4.1, 13, 21, 22, 23.3–23.5, 30.3–30.4 を具体化する。
-コードはこの文書に従って実装し、差分が出た場合は本ファイルも同じ commit で更新する。
+> **初期設計の記録（履歴資料）**。alpha.11 の正本は [現行設計仕様](../../specs/alpha11-baseline/spec.md) と [保守ランブック](maintenance.ja.md)。以下の `-I`、FD、キー受け渡し、モデル import、loopback 専用、待機/文脈既定値、一部の IPC メソッドやログ・削除基盤の設計はそのまま現行ではない。計画書 v2.4 を実装する初期段階の判断として残す。
 
 ## 1. 起動
 

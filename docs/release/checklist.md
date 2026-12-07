@@ -1,7 +1,7 @@
 # Release checklist (alpha)
 
 Used for each sumire release candidate. Check items against real artifacts;
-do not tick from memory.
+do not tick from memory. See the [maintenance runbook](../development/maintenance.ja.md) and [baseline specification](../../specs/alpha11-baseline/spec.md). A local QA DMG is not a release; do not push, tag for release, publish, or deploy without separate explicit approval.
 
 ## Pre-release
 
@@ -26,7 +26,8 @@ do not tick from memory.
 - [ ] Bundle checks: `sumire` namespace only, embedded CPython 3.11,
       contracts and profiles present, `admin/` and `__pycache__` excluded,
       `LSUIElement=true`, bundle identity sumire-specific.
-- [ ] DMG produced (`make-dmg.sh`): `sumire-<version>-arm64.dmg`.
+- [ ] With full Xcode 26+, Icon Composer assets build into `Assets.car` (Aqua/DarkAqua) and `AppIcon.icns`; validate the corresponding Info.plist keys.
+- [ ] DMG produced (`make-dmg.sh`): `sumire-<version>-arm64.dmg`. Mount it read-only, verify the app's strict code signature again, compare payloads, and eject.
 - [ ] SHA-256 recorded for the DMG; manifest/signature step noted as
       pending until release CI and signing keys exist.
 
@@ -46,6 +47,5 @@ do not tick from memory.
 
 ## Record
 
-- [ ] Tag `vX.Y.Z-alpha.N` on the release commit; note candidate SHA, DMG
-      hash, and test Mac (chip/RAM) in the release notes.
+- [ ] Record source SHA, DMG hash, toolchain and test Mac (chip/RAM/OS), test results and unverified cases. Only after approval, tag `vX.Y.Z-alpha.N` on the release commit and write the release notes.
 - [ ] Attach known limitations (or link this document) to the release.

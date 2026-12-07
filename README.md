@@ -6,7 +6,7 @@ A standalone macOS menu bar app for local Qwen4 text inference on Apple Silicon.
 
 ## Install the alpha
 
-1. Place the Apple Silicon test DMG and its SHA-256 file in the same directory. For alpha.10, run `shasum -a 256 -c sumire-0.1.0-alpha.10-arm64.dmg.sha256` in that directory.
+1. Place the Apple Silicon test DMG and its SHA-256 file in the same directory. For alpha.11, run `shasum -a 256 -c sumire-0.1.0-alpha.11-arm64.dmg.sha256` in that directory.
 2. Open the DMG, drag **sumire** to **Applications**, and launch it. The app is **ad-hoc signed, not Developer ID signed or notarized**. macOS may block the first launch. If you trust the download, use **System Settings → Privacy & Security → Open Anyway** if offered. Do not disable Gatekeeper.
 3. On first launch, choose a display language. The choice is saved when setup finishes.
 4. In setup, choose [oQ4e-mtp (35.2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) or [oQ2.5e-mtp (27.8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Use **Choose Model Folder…** to choose an empty download location or to use a supported model in place without copying the weights. Custom downloads are stored under `sumire-models` inside the selected folder. No Hugging Face account is required.
@@ -15,6 +15,8 @@ A standalone macOS menu bar app for local Qwen4 text inference on Apple Silicon.
 The app targets macOS 15 or later on Apple Silicon. Real inference and DMG checks were run on a MacBook Pro with M1 Max, 64 GB, and macOS 27.0.1; older OS versions and other hardware were not qualified by those tests.
 
 The setup sidebar shows your current step and what's left. After setup, open **Settings…** from the sumire menu bar icon or press **⌘,** when sumire is active.
+
+The alpha.11 violet pixel-art app icon has a pale-blue light rendition and a black dark rendition on macOS 26+, with a static light fallback on macOS 15.
 
 ## Startup and memory
 
@@ -40,6 +42,10 @@ The total context limit includes the formatted input and the requested output bu
 This is a **Qwen4 text-only alpha** with one active model at a time. It does not yet support tool calls, multimodal input, KV-cache quantization, separate N-gram storage, automatic updates, or a full removal helper. See [known limitations](docs/release/known-limitations.md) and [build instructions](packaging/README.md).
 
 Maintainer: **Yuki_Orita** · [Discord](https://discord.gg/x7KXhNTD8M) · [X](https://x.com/InovateofRIZI)
+
+## Development
+
+[Maintenance runbook](docs/development/maintenance.ja.md) · [Baseline architecture](specs/alpha11-baseline/spec.md) · [Optimization and QA plan](specs/alpha11-baseline/plan.md) (Japanese)
 
 ## License
 

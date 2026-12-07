@@ -1,4 +1,6 @@
-# sumire macOS Native UI — Development Notes
+# sumire macOS Native UI — Early Development Notes
+
+> Historical notes, not current build or UI instructions. See the [alpha.11 architecture](../../specs/alpha11-baseline/spec.md), [UI design plan](../DESIGN.md), and [maintenance runbook](maintenance.ja.md). The release app does not build from an oMLX donor or use `-I`; settings now have nine destinations and alpha.11 compiles Icon Composer assets with full Xcode 26 or later.
 
 ## Architecture Overview
 
