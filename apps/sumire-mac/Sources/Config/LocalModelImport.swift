@@ -138,6 +138,12 @@ struct LocalModelImport {
                 guard rootEntries.contains(profile.variant) else { continue }
                 let variant = root.appendingPathComponent(profile.variant, isDirectory: true)
                 guard isCandidateDirectory(variant, inside: chosen) else { continue }
+                if let pinned = try? destination(profile: profile, modelsRoot: root),
+                   isCandidateDirectory(pinned, inside: chosen),
+                   (try? validate(pinned, profile: profile, followingLinks: true)) != nil {
+                    claim(pinned, profile)
+                    continue
+                }
                 do {
                     let listing = try childListing(of: variant, inside: chosen)
                     for candidate in listing.candidates {

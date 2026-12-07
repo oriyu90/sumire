@@ -243,7 +243,8 @@ final class SetupSessionTests: XCTestCase {
         }
         let attempts = AttemptCounter()
         let session = SetupSession(configured: false, portOverride: nil,
-            loadProfile: { $0 == profile.variant ? profile : Self.profile }) { _, _, _ in _ = await attempts.next() }
+            loadProfile: { $0 == profile.variant ? profile : Self.profile },
+            install: { _, _, _ in _ = await attempts.next() })
         session.next()
         session.selectFolder(parent)
         XCTAssertEqual(session.variant, "oq2_5e")
