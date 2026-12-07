@@ -2,6 +2,12 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.2 (unpublished)
+
+- Native setup can fetch either official studio-rizi Qwen4 variant without a local model folder or a Hub account. Validates pinned sizes and SHA-256, keeps completed files for retry, and preserves optional local import.
+- oQ2.5e joins oQ4e for text inference, with MTP opt-in. The configured model is selected at worker startup.
+- Stop polling removed upstream stats endpoints. Connection copying uses the actual API base URL; port conflicts no longer try to adopt or terminate an unowned process.
+
 ## v0.1.0-alpha.1
 
 - Standalone Apple Silicon menu bar app derived from [oMLX v0.8.5](https://github.com/jundot/omlx). License: Apache-2.0 with modifications.

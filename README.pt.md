@@ -6,22 +6,22 @@ Aplicativo independente de barra de menus para inferência local de texto com Qw
 
 ## Instalar a versão alpha
 
-1. Baixe o DMG para Apple Silicon e o arquivo SHA-256 no GitHub Releases. No diretório de downloads, execute `shasum -a 256 -c sumire-0.1.0-alpha.1-arm64.dmg.sha256`.
+1. Baixe o DMG para Apple Silicon e o arquivo SHA-256 no GitHub Releases. No diretório de downloads, execute `shasum -a 256 -c sumire-0.1.0-alpha.2-arm64.dmg.sha256`.
 2. Abra o DMG, arraste o **sumire** para **Aplicativos** e inicie-o. O app tem **assinatura ad-hoc, sem assinatura Developer ID e sem notarização**. O macOS pode bloquear a primeira abertura. Se confiar na origem do download, use **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**, caso a opção apareça. Não desative o Gatekeeper.
-3. Na configuração, escolha uma pasta local existente do [Qwen4-35B-A3B-Uncensored-oQ4e-mtp](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp). Reserve cerca de 35 GB adicionais para a importação. O DMG não inclui os pesos; o assistente não baixa o modelo nem altera a pasta original.
-4. O MTP fica **OFF** por padrão, com opção **ON**. Use **Verify and Start** para importar os dados e testar a geração real. Depois, gerencie o serviço pela barra de menus.
+3. No assistente, escolha [oQ4e-mtp (35,2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) ou [oQ2.5e-mtp (27,8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp) e clique em **Download and Start**. Você precisa de internet e espaço livre, mas não de conta nem de baixar o modelo antes. Também é possível importar uma pasta oficial existente.
+4. O MTP fica **OFF** por padrão, com opção **ON**. O assistente verifica os arquivos e testa a geração real. Depois, gerencie o serviço pela barra de menus.
 
 O alvo é Apple Silicon com macOS 15 ou posterior. A inferência e o DMG foram testados num MacBook Pro com M1 Max, 64 GB e macOS 27.0.1. Esses testes não qualificam versões anteriores nem outros equipamentos.
 
 ## Conectar à API
 
-URL base padrão: `http://127.0.0.1:8124/v1`. ID do modelo: `oq4e`. Copie a chave em **Configurações → Conexão**. O subconjunto de texto oferece Chat Completions, Completions, Messages e Responses sem estado, em JSON e SSE, além de `/health` e `/v1/models`. A compatibilidade com as APIs da OpenAI e da Anthropic não é completa.
+URL base padrão: `http://127.0.0.1:8124/v1`. ID do modelo: `oq4e` ou `oq2_5e`, conforme sua escolha. Copie a chave em **Configurações → Conexão**. O subconjunto de texto oferece Chat Completions, Completions, Messages e Responses sem estado, em JSON e SSE, além de `/health` e `/v1/models`. A compatibilidade com as APIs da OpenAI e da Anthropic não é completa.
 
 Nas configurações, é possível controlar a inicialização, o ícone no Dock, a exibição da pasta do modelo, o MTP, a porta da API e consultar a conexão e o estado do serviço. Alterações na porta ou no MTP valem na próxima inicialização do serviço. Prompts e respostas não são salvos; os registros de falhas têm limite de tamanho.
 
 ## Escopo e suporte
 
-Esta versão **alpha oferece apenas texto com o modelo oQ4e**. Não inclui suporte a oQ2.5e, chamadas de ferramentas, entrada multimodal, quantização do cache KV, armazenamento separado de N-gram, atualização automática ou assistente de remoção completa. [Limitações conhecidas](docs/release/known-limitations.md) · [Instruções de compilação](packaging/README.md)
+Esta versão **alpha oferece apenas texto com Qwen4**, usando um modelo por vez. Não inclui suporte a chamadas de ferramentas, entrada multimodal, quantização do cache KV, armazenamento separado de N-gram, atualização automática ou assistente de remoção completa. [Limitações conhecidas](docs/release/known-limitations.md) · [Instruções de compilação](packaging/README.md)
 
 Desenvolvedor: **Yuki_Orita** · [Discord](https://discord.gg/x7KXhNTD8M) · [X](https://x.com/InovateofRIZI)
 

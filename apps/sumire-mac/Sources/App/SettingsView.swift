@@ -124,7 +124,7 @@ struct SettingsView: View {
             Button(String(localized: "settings.connection.save_port", defaultValue: "Save Port")) { savePort() }
                 .disabled(portText == String(services.config.port))
             Button(String(localized: "menubar.item.copy_url", defaultValue: "Copy API URL")) {
-                if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort) { copy(url.absoluteString) }
+                if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") { copy(url.absoluteString) }
             }
             Button(String(localized: "menubar.item.copy_api_key", defaultValue: "Copy API Key")) {
                 // Only resolve a Keychain value after explicit user action.

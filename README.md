@@ -6,16 +6,16 @@ A standalone macOS menu bar app for local Qwen4 text inference on Apple Silicon.
 
 ## Install the alpha
 
-1. Download the Apple Silicon DMG and its SHA-256 file from GitHub Releases. In the download directory, run `shasum -a 256 -c sumire-0.1.0-alpha.1-arm64.dmg.sha256`.
+1. Download the Apple Silicon DMG and its SHA-256 file from GitHub Releases. In the download directory, run `shasum -a 256 -c sumire-0.1.0-alpha.2-arm64.dmg.sha256`.
 2. Open the DMG, drag **sumire** to **Applications**, and launch it. The app is **ad-hoc signed, not Developer ID signed or notarized**. macOS may block the first launch. If you trust the download, use **System Settings → Privacy & Security → Open Anyway** if offered. Do not disable Gatekeeper.
-3. In setup, choose an existing local folder for [Qwen4-35B-A3B-Uncensored-oQ4e-mtp](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp). Allow about 35 GB of additional space for the imported data. Weights are not included; setup does not download the model or change the source folder.
-4. Leave MTP **OFF** for the default path, or opt in to **ON**. **Verify and Start** imports the files and runs a real local generation check. After setup, use the menu bar to manage the worker.
+3. In setup, choose [oQ4e-mtp (35.2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) or [oQ2.5e-mtp (27.8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp) and select **Download and Start**. A network connection and free space are needed; no Hugging Face account or local folder is required. If you already have the official files, you can import them instead.
+4. Leave MTP **OFF** by default, or opt in to **ON**. Setup checks the model files and runs a real local generation test before completing. After that, use the menu bar to manage the worker.
 
 The app targets macOS 15 or later on Apple Silicon. Real inference and DMG checks were run on a MacBook Pro with M1 Max, 64 GB, and macOS 27.0.1; older OS versions and other hardware were not qualified by those tests.
 
 ## Connect
 
-The default base URL is `http://127.0.0.1:8124/v1`, model ID `oq4e`. Copy the local API key from **Settings → Connection**. The text subset includes Chat Completions, Completions, Messages and stateless Responses, in JSON and SSE. `/health` and `/v1/models` are also available. Not all OpenAI or Anthropic options are supported.
+The default base URL is `http://127.0.0.1:8124/v1`, model ID `oq4e` or `oq2_5e`, depending on your choice. Copy the local API key from **Settings → Connection**. The text subset includes Chat Completions, Completions, Messages and stateless Responses, in JSON and SSE. `/health` and `/v1/models` are also available. Not all OpenAI or Anthropic options are supported.
 
 ```bash
 curl http://127.0.0.1:8124/v1/chat/completions \
@@ -28,7 +28,7 @@ Settings cover startup, Dock icon preference, model folder, MTP, API port and co
 
 ## Scope and support
 
-This is an **oQ4e text-only alpha**. It does not yet support oQ2.5e, tool calls, multimodal input, KV-cache quantization, separate N-gram storage, automatic updates, or a full removal helper. See [known limitations](docs/release/known-limitations.md) and [build instructions](packaging/README.md).
+This is a **Qwen4 text-only alpha** with one active model at a time. It does not yet support tool calls, multimodal input, KV-cache quantization, separate N-gram storage, automatic updates, or a full removal helper. See [known limitations](docs/release/known-limitations.md) and [build instructions](packaging/README.md).
 
 Maintainer: **Yuki_Orita** · [Discord](https://discord.gg/x7KXhNTD8M) · [X](https://x.com/InovateofRIZI)
 

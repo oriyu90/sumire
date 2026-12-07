@@ -1,4 +1,4 @@
-# Known limitations — v0.1.0-alpha.1
+# Known limitations — v0.1.0-alpha.2
 
 State of the alpha as recorded from the repository, not from intentions.
 Each item is a gap between the product description and what is verified to
@@ -25,15 +25,10 @@ the real model.
 
 ## Unverified
 
-- **Setup and inference scope.** A local oQ4e checkpoint has been imported
-  through the native debug app's setup window on the M1 Max, and the embedded
-  worker generated a real authenticated text response. The worker in a
-  mounted release candidate also passed the real-model smoke test. Those
-  tests do not certify other macOS accounts, versions, hardware, or models.
-  Automatic model download and Hugging Face hash verification are not part of
-  the current alpha setup.
-- **oQ2.5e-mtp variant.** Profile exists with
-  `status: pending_verification`; revision and size undetermined.
+- **Hardware and setup scope.** Official oQ4e and oQ2.5e text inference
+  were exercised on an M1 Max with 64 GB. Download and import verify the
+  pinned revision's files. These tests do not certify other macOS versions,
+  hardware, or models.
 - **96 GB-class Mac RAM mode.** Profiles/budgets target the 64 GB M1 Max
   development baseline; behavior on 96 GB+ machines is unverified.
 - **External SSD storage flows.** Supported in the design (plan §30.2);
@@ -47,9 +42,9 @@ the real model.
   and SSE modes. This is a text-only subset, not complete OpenAI or Anthropic
   API conformance. Tools, multimodal input, custom stop sequences and
   persisted response state are not supported.
-- **MTP.** oQ4e can run with its embedded draft head when explicitly enabled.
-  OFF is the default. Three deterministic text fixtures finished identically
-  in OFF and ON modes on the M1 Max, with actual draft calls in ON mode. This
+- **MTP.** Both models can run with their embedded draft head when explicitly
+  enabled. OFF is the default. Three deterministic text fixtures matched
+  between OFF and ON for each model on the M1 Max, with actual draft calls in ON mode. This
   does not establish general equivalence, speedups, or compatibility with
   other variants, sampling settings, or future KV codecs.
 - **Source vs. distribution.** The repository retains the legacy development
@@ -60,6 +55,7 @@ the real model.
 
 - Ad-hoc signed, not notarized: first launch needs manual approval
   (System Settings → Privacy & Security).
-- Model weights (~35 GB for oQ4e-mtp) are not in the repo or DMG. Setup
-  takes an existing local checkpoint folder; it copies data files into
-  sumire-owned storage without altering the source.
+- Model weights are not in the repo or DMG. Setup downloads the chosen
+  official model or imports its existing local files without changing the
+  source. Downloads keep completed, verified files for retry; a partly
+  received file may need to be downloaded again. Only one model runs at a time.
