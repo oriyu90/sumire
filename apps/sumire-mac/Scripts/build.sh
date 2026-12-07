@@ -61,7 +61,7 @@ else
     SWIFT_CONFIG="release"
 fi
 APP_VERSION="0.1.0"
-BUILD_NUMBER="9"
+BUILD_NUMBER="10"
 
 # --- Swift build ------------------------------------------------------------
 

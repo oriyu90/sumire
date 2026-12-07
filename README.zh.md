@@ -6,7 +6,7 @@
 
 ## 安装 alpha 版
 
-1. 将 Apple Silicon 版测试 DMG 和 SHA-256 文件放在同一个目录。对于 alpha.9，请在该目录运行 `shasum -a 256 -c sumire-0.1.0-alpha.9-arm64.dmg.sha256`。
+1. 将 Apple Silicon 版测试 DMG 和 SHA-256 文件放在同一个目录。对于 alpha.10，请在该目录运行 `shasum -a 256 -c sumire-0.1.0-alpha.10-arm64.dmg.sha256`。
 2. 打开 DMG，将 **sumire** 拖入 **应用程序** 后启动。应用使用 **ad-hoc 签名，未经 Developer ID 签名或公证**。macOS 可能阻止首次启动。仅当你信任下载来源时，才在 **系统设置 → 隐私与安全性** 中选择“仍要打开”（如果显示该选项）。不要关闭 Gatekeeper。
 3. 首次启动时，请选择显示语言。完成设置后会保存此选择。
 4. 在设置向导中选择 [oQ4e-mtp（35.2 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) 或 [oQ2.5e-mtp（27.8 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp)。点击 **选择模型文件夹…** 可选空文件夹用于下载，或直接使用原位置的受支持模型，无需复制。自定义下载保存在所选文件夹的 `sumire-models` 目录下。

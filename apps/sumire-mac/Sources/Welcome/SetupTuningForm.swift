@@ -75,10 +75,12 @@ struct TuningPage<Content: View>: View {
                 .foregroundStyle(.secondary)
             // First-run reassurance: every field already holds a recommended
             // value, so the page never blocks a novice user by itself.
-            Text(tuningCopy(session.strings, "setup.tuning.beginner_note",
-                "New setups start with recommended values. If you are unsure, leave the current values as they are."))
-                .font(.caption)
+            Label(tuningCopy(session.strings, "setup.tuning.beginner_note",
+                "New setups start with recommended values. If you are unsure, leave the current values as they are."),
+                  systemImage: "info.circle")
+                .font(.callout)
                 .foregroundStyle(.secondary)
+            Divider()
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
             ForEach(problems, id: \.self) { problem in
@@ -86,6 +88,7 @@ struct TuningPage<Content: View>: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Divider()
             Button(tuningCopy(session.strings, "setup.tuning.defaults", "Reset Detailed Settings")) {
                 session.resetTuning()
             }
@@ -208,7 +211,7 @@ struct GenerationTuningPage: View {
                    detailKey: "setup.wizard.generation_detail",
                    detailFallback: "Choose the generation mode and default sampling values. API requests can override sampling within these ranges.",
                    problems: problems) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Picker(setupMTPTitle(strings), selection: $session.mtp) {
                     Text(setupMTPModeLabel(strings, "off")).tag("off")
                     Text(setupMTPModeLabel(strings, "on")).tag("on")
@@ -267,7 +270,7 @@ struct MemoryTuningPage: View {
                    detailKey: "setup.wizard.memory_detail",
                    detailFallback: "Control the RAM and disk caches that reuse prompt state across requests.",
                    problems: problems) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Toggle(tuningCopy(session.strings, "setup.tuning.ngram", "Keep Qwen4 N-gram in RAM"),
                        isOn: $session.tuning.cache.ngram_in_ram)
                     .disabled(!session.supportsNgramRAM)
@@ -314,7 +317,7 @@ struct ContextTuningPage: View {
                    detailKey: "setup.tuning.prefill_detail",
                    detailFallback: "Smaller chunks reduce peak memory. Total context includes the prompt and requested output and must exceed the output limit.",
                    problems: problems) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 TuningIntegerField(title: tuningCopy(strings, "setup.tuning.chunk", "Prefill chunk (tokens)"),
                                    range: 128...4096, value: $session.tuning.context.prefill_step_size,
                                    caption: tuningIntFieldCaption(strings, unitKey: "setup.tuning.unit.tokens", unitFallback: "tokens",
@@ -368,7 +371,7 @@ struct QueueTuningPage: View {
                    detailKey: "setup.tuning.queue_detail",
                    detailFallback: "Zero waiting requests means reject when busy. Other requests wait in arrival order until space is available or the timeout expires. By default, long text may not be able to wait while generation runs and is retried later.",
                    problems: session.validQueue ? [] : [tuningCopy(strings, "setup.tuning.range_invalid", "Enter values within the indicated ranges.")]) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 if session.mtp == "on" {
                     Text(tuningCopy(strings, "setup.tuning.mtp_concurrency",
                         "MTP processes one generation at a time. Queue options still apply."))

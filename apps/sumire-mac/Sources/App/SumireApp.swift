@@ -24,8 +24,7 @@ struct SumireApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        // Empty title string keeps the toolbar zone free of "sumire" text
-        Window("", id: "main") {
+        Window(String(localized: "app.settings.open", defaultValue: "Settings", bundle: AppLanguage.current.bundle), id: "main") {
             if appDelegate.services.setupComplete {
                 SettingsView().environment(appDelegate.services)
             } else {
@@ -41,12 +40,20 @@ struct SumireApp: App {
         }
         .defaultLaunchBehavior(.suppressed)
         .handlesExternalEvents(matching: ["main"])
-        .windowResizability(.contentSize)
+        .defaultSize(width: 880, height: 620)
+        .windowResizability(.contentMinSize)
         // Replace the system "Quit sumire" command (Cmd-Q from the in-app menu).
         // Cmd-Q hides every visible window AND drops the Dock icon — same path
         // as Dock → Quit (`applicationShouldTerminate`). The menubar status
         // item's "Quit sumire" remains the only in-app path to fully terminate.
         .commands {
+            SidebarCommands()
+            CommandGroup(replacing: .appSettings) {
+                Button(String(localized: "app.settings.command", defaultValue: "Settings…", bundle: AppLanguage.current.bundle)) {
+                    appDelegate.presentAppView()
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
             CommandGroup(replacing: .appTermination) {
                 Button(String(localized: "app.command.close_window",
                               defaultValue: "Close Window",

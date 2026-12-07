@@ -2,6 +2,11 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.10 (unpublished)
+
+- Rebuilt the macOS interface using [BAMA mac-design](docs/DESIGN.md): the setup assistant shows every step alongside the current page, Settings organizes existing controls by topic, and the status menu groups service, connection, and monitoring commands.
+- Setup continues to validate before saving; the API, model configuration and supported macOS versions are unchanged. Open Settings with Command-comma while sumire is active.
+
 ## v0.1.0-alpha.9 (unpublished)
 
 - Optionally open sumire at macOS login, independently of starting the local service when sumire opens. The OS login item can require approval in System Settings.

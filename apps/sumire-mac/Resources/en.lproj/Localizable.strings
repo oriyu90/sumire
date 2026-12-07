@@ -3,6 +3,31 @@
    Values containing %@ expect the argument to be interpolated into the KEY
    at the call site, e.g. String(localized: "import.file.invalid \(name)"). */
 
+// MARK: Native UI
+"app.settings.open" = "Settings";
+"app.settings.command" = "Settings…";
+"settings.section.group.basics" = "Basics";
+"settings.section.group.model" = "Model and Generation";
+"settings.section.group.service" = "Service";
+"settings.startup.worker" = "Inference Service";
+"settings.subtitle.general" = "Choose the display language and how the app behaves.";
+"settings.subtitle.startup" = "Choose when sumire starts and how long the model stays in memory.";
+"settings.subtitle.appearance" = "Choose whether the Dock icon stays visible with no window open.";
+"settings.subtitle.model" = "View or change the model used for inference.";
+"settings.subtitle.storage" = "See where model files are stored on this Mac.";
+"settings.subtitle.generation" = "Changes take effect the next time the inference service starts.";
+"settings.subtitle.connection" = "Connect other apps to the local API.";
+"settings.subtitle.diagnostics" = "Check the inference service status and logs.";
+"settings.subtitle.maintenance" = "Check the version and update settings.";
+"setup.design.title" = "Set Up sumire";
+"setup.design.reconfigure" = "Model Setup";
+"setup.design.position" = "Step %1$lld of %2$lld";
+"setup.design.current" = "Current step";
+"setup.design.done" = "Completed";
+"setup.design.review" = "Review";
+"setup.design.runtime" = "Generation and Memory";
+"setup.design.endpoint" = "API address";
+
 // MARK: First-run language step
 "setup.language.picker" = "Language";
 "setup.language.title" = "Choose a Language";

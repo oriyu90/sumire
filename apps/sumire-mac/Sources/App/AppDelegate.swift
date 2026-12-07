@@ -64,7 +64,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         if let main = mainAppViewWindow() {
-            main.titleVisibility = .hidden
             main.makeKeyAndOrderFront(nil)
             return
         }
@@ -255,10 +254,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func windowDidBecomeMainNotification(_ notif: Notification) {
         guard let win = notif.object as? NSWindow, isAppOwnedWindow(win) else { return }
-        if win.identifier?.rawValue.contains("main") == true,
-           win.titleVisibility != .hidden {
-            win.titleVisibility = .hidden
-        }
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
         }

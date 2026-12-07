@@ -2,6 +2,31 @@
    %@ を含む値は、呼び出し側でキーに引数を補間すること:
    String(localized: "import.file.invalid \(name)") */
 
+// MARK: ネイティブ UI
+"app.settings.open" = "設定";
+"app.settings.command" = "設定…";
+"settings.section.group.basics" = "基本";
+"settings.section.group.model" = "モデルと生成";
+"settings.section.group.service" = "サービス";
+"settings.startup.worker" = "推論サービス";
+"settings.subtitle.general" = "表示言語とアプリの基本動作を設定します。";
+"settings.subtitle.startup" = "自動起動と、モデルをメモリに置く時間を設定します。";
+"settings.subtitle.appearance" = "アプリを閉じたあとのDockでの表示を設定します。";
+"settings.subtitle.model" = "推論に使うモデルを確認・変更できます。";
+"settings.subtitle.storage" = "このMacでモデルファイルを保存する場所です。";
+"settings.subtitle.generation" = "変更は次回の推論サービス起動時に反映されます。";
+"settings.subtitle.connection" = "ほかのアプリをsumireのAPIに接続するための設定です。";
+"settings.subtitle.diagnostics" = "推論サービスの状態やログを確認できます。";
+"settings.subtitle.maintenance" = "バージョンとアップデートの設定を確認できます。";
+"setup.design.title" = "セットアップ";
+"setup.design.reconfigure" = "モデルの再設定";
+"setup.design.position" = "ステップ %1$lld / %2$lld";
+"setup.design.current" = "現在のステップ";
+"setup.design.done" = "完了";
+"setup.design.review" = "確認";
+"setup.design.runtime" = "生成とメモリ";
+"setup.design.endpoint" = "APIアドレス";
+
 // MARK: セットアップ — 言語ステップ
 "setup.language.picker" = "言語";
 "setup.language.title" = "言語を選択";

@@ -6,7 +6,7 @@ Aplicativo independente de barra de menus para inferência local de texto com Qw
 
 ## Instalar a versão alpha
 
-1. Coloque o DMG de teste para Apple Silicon e o arquivo SHA-256 na mesma pasta. Para a versão alpha.9, execute `shasum -a 256 -c sumire-0.1.0-alpha.9-arm64.dmg.sha256` nessa pasta.
+1. Coloque o DMG de teste para Apple Silicon e o arquivo SHA-256 na mesma pasta. Para a versão alpha.10, execute `shasum -a 256 -c sumire-0.1.0-alpha.10-arm64.dmg.sha256` nessa pasta.
 2. Abra o DMG, arraste o **sumire** para **Aplicativos** e inicie-o. O app tem **assinatura ad-hoc, sem assinatura Developer ID e sem notarização**. O macOS pode bloquear a primeira abertura. Se confiar na origem do download, use **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**, caso a opção apareça. Não desative o Gatekeeper.
 3. Na primeira inicialização, escolha o idioma da interface. A escolha é salva ao concluir a configuração.
 4. No assistente, escolha [oQ4e-mtp (35,2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) ou [oQ2.5e-mtp (27,8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Em **Escolher pasta do modelo…**, selecione uma pasta vazia para o download ou use um modelo compatível no local original, sem copiar. Os downloads com local personalizado ficam na subpasta `sumire-models`.

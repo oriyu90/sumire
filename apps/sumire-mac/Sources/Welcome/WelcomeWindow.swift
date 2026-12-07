@@ -51,13 +51,18 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         }
         session.onClose = { [weak self] in self?.window?.close() }
         self.session = session
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 464),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let visibleFrame = NSScreen.main?.visibleFrame.size ?? NSSize(width: 864, height: 688)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0,
+                                                  width: min(864, visibleFrame.width - 32),
+                                                  height: min(624, visibleFrame.height - 64)),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.contentMinSize = NSSize(width: 704, height: 464)
         window.contentView = NSHostingView(rootView: StartupSetupFlow(session: session, chooseFolder: { [weak self] in
             self?.chooseFolder()
         }))
         window.delegate = self
         window.title = ProductIdentity.displayName
+        window.titlebarSeparatorStyle = .line
         window.isReleasedWhenClosed = false
         window.center()
         self.window = window
@@ -104,31 +109,35 @@ private struct StartupSetupFlow: View {
     private var strings: Bundle { session.strings }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    switch session.step {
-                    case .language: languageStep
-                    case .model: modelStep
-                    case .generation: GenerationTuningPage(session: session)
-                    case .memory: MemoryTuningPage(session: session)
-                    case .context: ContextTuningPage(session: session)
-                    case .queue: QueueTuningPage(session: session)
-                    case .startup: startupStep
-                    case .connection: connectionStep
-                    case .review: reviewStep
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 0) {
+            if !session.configured {
+                stepRail
+                Divider()
             }
-            .id(session.step)
-            Divider()
-            status
-            footer
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        pageHeading
+                        page
+                    }
+                    .frame(maxWidth: 640, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: .infinity)
+                }
+                .id(session.step)
+                Divider()
+                VStack(alignment: .leading, spacing: 12) {
+                    status
+                    footer
+                }
+                .frame(maxWidth: 640)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(24)
-        .frame(width: 600, height: 464)
+        .frame(minWidth: 704, minHeight: 464)
     }
 
     /// Pages the user actually walks through. Reconfiguration starts at the
@@ -139,50 +148,107 @@ private struct StartupSetupFlow: View {
 
     private var stepPosition: Int { visibleSteps.firstIndex(of: session.step) ?? 0 }
 
-    private var header: some View {
-        let title: String
-        let icon: String
-        switch session.step {
-        case .language:
-            title = String(localized: "setup.language.title", defaultValue: "Choose a Language", bundle: strings)
-            icon = "globe"
-        case .model:
-            title = String(localized: "setup.local.title", defaultValue: "Set up sumire", bundle: strings)
-            icon = "shippingbox"
-        case .generation:
-            title = text("setup.wizard.generation", "Generation")
-            icon = "slider.horizontal.3"
-        case .memory:
-            title = text("setup.tuning.cache", "Memory and caches")
-            icon = "memorychip"
-        case .context:
-            title = text("setup.tuning.prefill", "Prefill and context")
-            icon = "brain"
-        case .queue:
-            title = text("setup.tuning.queue", "Concurrency and queue")
-            icon = "hourglass"
-        case .startup:
-            title = text("setup.wizard.startup", "Startup")
-            icon = "power"
-        case .connection:
-            title = text("setup.wizard.connection", "Local API Connection")
-            icon = "network"
-        case .review:
-            title = text("setup.wizard.review", "Review Your Setup")
-            icon = "checklist"
+    private func stepLabel(_ step: SetupSession.Step) -> (title: String, icon: String) {
+        switch step {
+        case .language: (text("setup.language.picker", "Language"), "globe")
+        case .model: (text("setup.wizard.model", "Model"), "shippingbox")
+        case .generation: (text("setup.wizard.generation", "Generation"), "slider.horizontal.3")
+        case .memory: (text("setup.tuning.cache", "Memory and caches"), "memorychip")
+        case .context: (text("setup.tuning.prefill", "Prefill and context"), "text.alignleft")
+        case .queue: (text("setup.tuning.queue", "Concurrency and queue"), "hourglass")
+        case .startup: (text("setup.wizard.startup", "Startup"), "power")
+        case .connection: (text("setup.wizard.connection", "Local API connection"), "network")
+        case .review: (text("setup.design.review", "Review"), "checklist")
         }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Label(title, systemImage: icon).font(.title2.bold())
-                Spacer()
-                if !session.configured {
-                    Text("\(stepPosition + 1) / \(visibleSteps.count)")
-                        .monospacedDigit().foregroundStyle(.secondary)
+    }
+
+    // A read-only map, not a second navigation system. Back and Continue are
+    // the only ways to move, so page validation cannot be skipped.
+    private var stepRail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(session.reconfiguring ? text("setup.design.reconfigure", "Model setup")
+                         : text("setup.design.title", "Set Up sumire"))
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(String(format: text("setup.design.position", "Step %1$lld of %2$lld"),
+                                Int64(stepPosition + 1), Int64(visibleSteps.count)))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 8)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(visibleSteps, id: \.self) { step in
+                        stepRow(step)
+                    }
                 }
             }
-            if !session.configured {
-                ProgressView(value: Double(stepPosition + 1), total: Double(visibleSteps.count))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 20)
+        }
+        .frame(width: 196)
+        .background(.regularMaterial)
+    }
+
+    private func stepRow(_ step: SetupSession.Step) -> some View {
+        let item = stepLabel(step)
+        let current = step == session.step
+        let complete = step.rawValue < session.step.rawValue
+        return HStack(spacing: 8) {
+            Image(systemName: item.icon)
+                .foregroundStyle(current ? Color.accentColor : Color.secondary)
+                .frame(width: 16)
+            Text(item.title)
+                .fontWeight(current ? .semibold : .regular)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if complete {
+                Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
+        }
+        .padding(8)
+        .background {
+            if current {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(current ? text("setup.design.current", "Current step")
+                            : complete ? text("setup.design.done", "Completed") : "")
+    }
+
+    private var pageHeading: some View {
+        let item = stepLabel(session.step)
+        let title = switch session.step {
+        case .language: text("setup.language.title", "Choose a Language")
+        case .model: text("setup.local.title", "Choose a Model")
+        case .review: text("setup.wizard.review", "Review Your Setup")
+        default: item.title
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: item.icon)
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.title.bold())
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        switch session.step {
+        case .language: languageStep
+        case .model: modelStep
+        case .generation: GenerationTuningPage(session: session)
+        case .memory: MemoryTuningPage(session: session)
+        case .context: ContextTuningPage(session: session)
+        case .queue: QueueTuningPage(session: session)
+        case .startup: startupStep
+        case .connection: connectionStep
+        case .review: reviewStep
         }
     }
 
@@ -227,7 +293,8 @@ private struct StartupSetupFlow: View {
                 Label(text("setup.tuning.folder_error", "The selected folder could not be checked. Select another folder or check its permissions."), systemImage: "exclamationmark.circle")
                     .foregroundStyle(.red)
             } else if session.source != nil || session.installed {
-                Text(text("setup.tuning.found", "A compatible model was found. No download is needed.")).foregroundStyle(.secondary)
+                Label(text("setup.tuning.found", "A compatible model was found. No download is needed."), systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
             } else if session.phase == .downloading {
                 Text(text("setup.wizard.model_locked", "The model and location are fixed while this download is running. You can still move between other steps."))
                     .foregroundStyle(.secondary)
@@ -241,15 +308,20 @@ private struct StartupSetupFlow: View {
 
     private var startupStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Toggle(startupText(strings, "login.title", "Open sumire at Mac login"), isOn: $session.launchAtLogin)
-                .disabled(!LoginLaunch.available)
-            Text(LoginLaunch.available
-                 ? startupText(strings, "login.guide", "Optional. This opens the menu bar app when you sign in to the Mac. macOS may ask you to approve it.")
-                 : LoginLaunch.notice(.unavailable, in: strings))
-                .foregroundStyle(.secondary)
-            Toggle(startupTitle, isOn: $session.autoStart)
-            Text(startupText(strings, "worker.guide", "Keep this on if you want the API to be ready automatically whenever sumire opens. Turn it off to start the service from the menu bar yourself. Setup will test the service once either way."))
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(startupText(strings, "login.title", "Open sumire at Mac login"), isOn: $session.launchAtLogin)
+                    .disabled(!LoginLaunch.available)
+                Text(LoginLaunch.available
+                     ? startupText(strings, "login.guide", "Optional. This opens the menu bar app when you sign in to the Mac. macOS may ask you to approve it.")
+                     : LoginLaunch.notice(.unavailable, in: strings))
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(startupTitle, isOn: $session.autoStart)
+                Text(startupText(strings, "worker.guide", "Keep this on if you want the API to be ready automatically whenever sumire opens. Turn it off to start the service from the menu bar yourself. Setup will test the service once either way."))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 4)
             Divider()
             ModelIdleControls(text: $session.idleMinutesText, strings: strings)
         }
@@ -283,13 +355,17 @@ private struct StartupSetupFlow: View {
                 Text(text("setup.tuning.key_detail", "The API always requires a key. It is stored in Keychain and can be copied in Settings → Connection after setup."))
                     .foregroundStyle(.secondary)
             }
-            HStack {
-                TextField(text("setup.wizard.port", "API port"), text: $session.portText)
-                    .textFieldStyle(.roundedBorder).monospacedDigit()
-                    .disabled(session.portOverride != nil)
-                    .frame(maxWidth: 245)
-                if session.portOverride == nil {
-                    Button(text("setup.wizard.default_port", "Use Default Port"), action: session.resetPort)
+            Divider()
+            LabeledContent(text("setup.wizard.port", "API port")) {
+                HStack(spacing: 8) {
+                    TextField(text("setup.wizard.port", "API port"), text: $session.portText)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder).monospacedDigit()
+                        .disabled(session.portOverride != nil)
+                        .frame(width: 104)
+                    if session.portOverride == nil {
+                        Button(text("setup.wizard.default_port", "Use Default Port"), action: session.resetPort)
+                    }
                 }
             }
             Text(startupText(strings, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))
@@ -335,31 +411,47 @@ private struct StartupSetupFlow: View {
                 Label(text("setup.tuning.invalid", "Check the ranges and leave room for the prompt in the context limit."), systemImage: "exclamationmark.circle")
                     .foregroundStyle(.red)
             }
-            LabeledContent(text("setup.wizard.model", "Model"), value: session.modelLabel)
-            LabeledContent(locationLabel) { Text(modelPath).lineLimit(2).truncationMode(.middle).help(modelPath) }
-            // Summary rows follow the page order: generation, memory, context,
-            // queue, startup, then connection.
-            LabeledContent(setupMTPTitle(strings), value: setupMTPModeLabel(strings, session.mtp))
-            LabeledContent(text("setup.tuning.sampling", "Generated text defaults")) {
-                Text("T \(options.generation.temperature.formatted()) · P \(options.generation.top_p.formatted()) · K \(options.generation.top_k) · RP \(options.generation.repetition_penalty.formatted()) · \(options.generation.max_tokens) tok")
+            reviewGroup(text("setup.wizard.model", "Model")) {
+                Text(session.modelLabel).font(.headline)
+                LabeledContent(locationLabel) { Text(modelPath).lineLimit(2).truncationMode(.middle).help(modelPath) }
             }
-            LabeledContent(text("setup.tuning.ngram", "Keep Qwen4 N-gram in RAM"), value: options.cache.ngram_in_ram ? "RAM" : "mmap")
-            LabeledContent(text("setup.tuning.cache", "Memory and caches"), value: "Hot: \(session.mtp == "off" && options.cache.hot_cache_enabled ? "\(options.cache.hot_cache_mib) MiB" : "OFF") · SSD: \(session.mtp == "off" && options.cache.ssd_cache_enabled ? "\(options.cache.ssd_cache_gib) GiB" : "OFF")")
-            LabeledContent(text("setup.tuning.context", "Total context (tokens)"), value: options.context.max_total_tokens.formatted())
-            LabeledContent(text("setup.tuning.chunk", "Prefill chunk (tokens)"), value: options.context.prefill_step_size.formatted())
-            LabeledContent(text("setup.tuning.queue", "Concurrency and queue"), value: "\(session.mtp == "on" ? 1 : options.admission.max_active_requests) + \(options.admission.max_waiting_requests) · \(options.admission.queue_timeout_seconds) s")
-            LabeledContent(startupText(strings, "login.title", "Open sumire at Mac login"), value: session.launchAtLogin ? "ON" : "OFF")
-            LabeledContent(startupTitle, value: session.autoStart ? "ON" : "OFF")
-            if let minutes = session.idleMinutes {
-                LabeledContent(startupText(strings, "idle.label", "Unload after (minutes)"),
-                               value: minutes == 0 ? startupText(strings, "idle.always", "Keep in memory") : minutes.formatted())
+            reviewGroup(text("setup.design.runtime", "Generation and Memory")) {
+                LabeledContent(setupMTPTitle(strings), value: setupMTPModeLabel(strings, session.mtp))
+                LabeledContent(text("setup.tuning.sampling", "Generated text defaults")) {
+                    Text("T \(options.generation.temperature.formatted()) · P \(options.generation.top_p.formatted()) · K \(options.generation.top_k) · RP \(options.generation.repetition_penalty.formatted()) · \(options.generation.max_tokens) tok")
+                }
+                LabeledContent(text("setup.tuning.ngram", "Keep Qwen4 N-gram in RAM"), value: options.cache.ngram_in_ram ? "RAM" : "mmap")
+                LabeledContent(text("setup.tuning.cache", "Memory and caches"), value: "Hot: \(session.mtp == "off" && options.cache.hot_cache_enabled ? "\(options.cache.hot_cache_mib) MiB" : "OFF") · SSD: \(session.mtp == "off" && options.cache.ssd_cache_enabled ? "\(options.cache.ssd_cache_gib) GiB" : "OFF")")
+                LabeledContent(text("setup.tuning.context", "Total context (tokens)"), value: options.context.max_total_tokens.formatted())
+                LabeledContent(text("setup.tuning.chunk", "Prefill chunk (tokens)"), value: options.context.prefill_step_size.formatted())
+                LabeledContent(text("setup.tuning.queue", "Concurrency and queue"), value: "\(session.mtp == "on" ? 1 : options.admission.max_active_requests) + \(options.admission.max_waiting_requests) · \(options.admission.queue_timeout_seconds) s")
             }
-            LabeledContent(text("setup.tuning.lan", "Allow API access from the local network"), value: session.lan ? "ON" : "OFF")
-            LabeledContent(text("setup.tuning.key", "API key"), value: session.keyIsOverridden
-                ? text("setup.tuning.key_override_short", "Provided by launch environment") : keyChoiceLabel(session.keyChoice))
-            if let url = session.apiURL {
-                LabeledContent(text("setup.wizard.connection", "Local API Connection"), value: url.absoluteString)
+            reviewGroup(text("setup.wizard.startup", "Startup")) {
+                LabeledContent(startupText(strings, "login.title", "Open sumire at Mac login"), value: session.launchAtLogin ? "ON" : "OFF")
+                LabeledContent(startupTitle, value: session.autoStart ? "ON" : "OFF")
+                if let minutes = session.idleMinutes {
+                    LabeledContent(startupText(strings, "idle.label", "Unload after (minutes)"),
+                                   value: minutes == 0 ? startupText(strings, "idle.always", "Keep in memory") : minutes.formatted())
+                }
             }
+            reviewGroup(text("setup.wizard.connection", "Local API Connection")) {
+                LabeledContent(text("setup.tuning.lan", "Allow API access from the local network"), value: session.lan ? "ON" : "OFF")
+                LabeledContent(text("setup.tuning.key", "API key"), value: session.keyIsOverridden
+                    ? text("setup.tuning.key_override_short", "Provided by launch environment") : keyChoiceLabel(session.keyChoice))
+                if let url = session.apiURL {
+                    LabeledContent(text("setup.design.endpoint", "API address"), value: url.absoluteString)
+                }
+            }
+        }
+    }
+
+    private func reviewGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+        } label: {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -374,9 +466,9 @@ private struct StartupSetupFlow: View {
         HStack {
             if session.step != .language && !(session.reconfiguring && session.step == .model) {
                 Button(String(localized: "setup.language.back", defaultValue: "Back", bundle: strings), action: session.back)
-                    .disabled(!session.canNavigate)
+                    .disabled(!session.canGoBack)
             }
-            Spacer()
+            Spacer(minLength: 8)
             Button(String(localized: "welcome.cancel", defaultValue: "Cancel", bundle: strings), role: .cancel) {
                 session.cancel(close: session.reconfiguring || (session.step == .language && session.phase == .idle && !session.downloadFailed))
             }
