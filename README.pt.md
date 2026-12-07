@@ -6,11 +6,11 @@ Aplicativo independente de barra de menus para inferência local de texto com Qw
 
 ## Instalar a versão alpha
 
-1. Baixe o DMG para Apple Silicon e o arquivo SHA-256 no GitHub Releases. No diretório de downloads, execute `shasum -a 256 -c sumire-0.1.0-alpha.5-arm64.dmg.sha256`.
+1. Coloque o DMG de teste para Apple Silicon e o arquivo SHA-256 na mesma pasta. Para a versão alpha.6, execute `shasum -a 256 -c sumire-0.1.0-alpha.6-arm64.dmg.sha256` nessa pasta.
 2. Abra o DMG, arraste o **sumire** para **Aplicativos** e inicie-o. O app tem **assinatura ad-hoc, sem assinatura Developer ID e sem notarização**. O macOS pode bloquear a primeira abertura. Se confiar na origem do download, use **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**, caso a opção apareça. Não desative o Gatekeeper.
 3. Na primeira inicialização, escolha o idioma da interface. A escolha é salva ao concluir a configuração.
 4. No assistente, escolha [oQ4e-mtp (35,2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) ou [oQ2.5e-mtp (27,8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Em **Escolher pasta do modelo…**, selecione uma pasta vazia para o download ou use um modelo compatível no local original, sem copiar. Os downloads com local personalizado ficam na subpasta `sumire-models`.
-5. Clique em **Iniciar download e continuar**. Durante o download, avance por **Geração e inicialização → Conexão à API local → Revisar configurações**. Escolha MTP (padrão **OFF**), a inicialização automática futura e a porta da API. Em caso de falha no download, você pode tentar novamente sem perder as opções. Depois de clicar em **Confirmar configuração**, o app testa a geração quando o modelo estiver pronto. **Cancelar** descarta as opções ainda não salvas e volta à escolha de idioma, sem apagar modelos existentes ou já baixados.
+5. Clique em **Iniciar download e continuar**. Durante o download, avance por **Geração e inicialização → Conexão à API local → Revisar configurações**. Configure os parâmetros de geração, o prefill, os caches, a concorrência e a fila, o endereço, a porta e a chave de API, além do MTP (padrão **OFF**) e da inicialização automática. Em caso de falha no download, você pode tentar novamente sem perder as opções. Depois de clicar em **Confirmar configuração**, o app testa a geração quando o modelo estiver pronto. **Cancelar** descarta as opções ainda não salvas e volta à escolha de idioma, sem apagar modelos existentes ou já baixados.
 
 O alvo é Apple Silicon com macOS 15 ou posterior. A inferência e o DMG foram testados num MacBook Pro com M1 Max, 64 GB e macOS 27.0.1. Esses testes não qualificam versões anteriores nem outros equipamentos.
 
@@ -18,7 +18,7 @@ O alvo é Apple Silicon com macOS 15 ou posterior. A inferência e o DMG foram t
 
 URL base padrão: `http://127.0.0.1:8124/v1`. ID do modelo: `oq4e` ou `oq2_5e`, conforme sua escolha. Copie a chave em **Configurações → Conexão**. O subconjunto de texto oferece Chat Completions, Completions, Messages e Responses sem estado, em JSON e SSE, além de `/health` e `/v1/models`. A compatibilidade com as APIs da OpenAI e da Anthropic não é completa.
 
-Nas configurações, é possível controlar a inicialização, o ícone no Dock, a exibição da pasta do modelo, o MTP, a porta da API e consultar a conexão e o estado do serviço. Alterações na porta ou no MTP valem na próxima inicialização do serviço. Prompts e respostas não são salvos; os registros de falhas têm limite de tamanho.
+Nas configurações, é possível controlar a inicialização, o ícone no Dock, a exibição da pasta do modelo, o MTP, a porta da API e consultar a conexão e o estado do serviço. Alterações na porta ou no MTP valem na próxima inicialização do serviço. O aplicativo não guarda transcrições. O cache SSD opcional retém estado de prefill derivado dos prompts; desativá-lo não apaga os arquivos existentes. Os caches Hot/SSD e várias gerações simultâneas estão disponíveis com o MTP desligado. Manter N-gram na RAM exige 96 GB de memória unificada. O acesso pela rede local vem desativado e usa HTTP autenticado sem TLS; habilite-o apenas em redes de confiança.
 
 ## Escopo e suporte
 

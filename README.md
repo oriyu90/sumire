@@ -6,11 +6,11 @@ A standalone macOS menu bar app for local Qwen4 text inference on Apple Silicon.
 
 ## Install the alpha
 
-1. Download the Apple Silicon DMG and its SHA-256 file from GitHub Releases. In the download directory, run `shasum -a 256 -c sumire-0.1.0-alpha.5-arm64.dmg.sha256`.
+1. Place the Apple Silicon test DMG and its SHA-256 file in the same directory. For alpha.6, run `shasum -a 256 -c sumire-0.1.0-alpha.6-arm64.dmg.sha256` in that directory.
 2. Open the DMG, drag **sumire** to **Applications**, and launch it. The app is **ad-hoc signed, not Developer ID signed or notarized**. macOS may block the first launch. If you trust the download, use **System Settings → Privacy & Security → Open Anyway** if offered. Do not disable Gatekeeper.
 3. On first launch, choose a display language. The choice is saved when setup finishes.
 4. In setup, choose [oQ4e-mtp (35.2 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) or [oQ2.5e-mtp (27.8 GB)](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp). Use **Choose Model Folder…** to choose an empty download location or to use a supported model in place without copying the weights. Custom downloads are stored under `sumire-models` inside the selected folder. No Hugging Face account is required.
-5. Select **Download and Continue**. While the model downloads, proceed through **Generation and Startup**, **Local API Connection**, and **Review Your Setup**. Choose MTP (default **OFF**), auto-start on future launches, and the local API port. You can retry a failed download without losing your choices. Select **Finish Setup** to run the local generation test and save your settings once the download is ready. **Cancel** discards the draft and returns to language selection without deleting an existing or fully downloaded model.
+5. Select **Download and Continue**. While the model downloads, proceed through **Generation and Startup**, **Local API Connection**, and **Review Your Setup**. Choose generation defaults, prefill limits, caching, concurrency and queue limits, API binding, port and key, as well as MTP (default **OFF**) and auto-start. You can retry a failed download without losing your choices. Select **Finish Setup** to run the local generation test and save your settings once the download is ready. **Cancel** discards the draft and returns to language selection without deleting an existing or fully downloaded model.
 
 The app targets macOS 15 or later on Apple Silicon. Real inference and DMG checks were run on a MacBook Pro with M1 Max, 64 GB, and macOS 27.0.1; older OS versions and other hardware were not qualified by those tests.
 
@@ -25,7 +25,7 @@ curl http://127.0.0.1:8124/v1/chat/completions \
   -d '{"model":"oq4e","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
-Settings cover startup, Dock icon preference, model folder, MTP, API port and connection details, and worker status. Port and MTP changes take effect at the next worker start. Prompts and replies are not persisted; the supervisor stores only bounded fault records.
+Settings cover startup, Dock icon preference, model folder, MTP, API port and connection details, and worker status. Port and MTP changes take effect at the next worker start. The app does not keep a text transcript. Optional SSD caching retains prompt-derived prefill state on disk; disabling it does not erase existing files. Hot/SSD caching and more than one concurrent generation are available with MTP off. N-gram residency requires at least 96 GB of unified memory. LAN access is off by default; it uses authenticated HTTP without TLS and should be limited to trusted networks.
 
 ## Scope and support
 
