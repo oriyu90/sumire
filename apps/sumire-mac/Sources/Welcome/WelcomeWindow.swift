@@ -8,15 +8,19 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var session: SetupSession?
     private let services: AppServices
+    private let reconfiguring: Bool
     private let didFinish: (AppConfig, ServerProcess?) -> Void
 
-    init(services: AppServices, didFinish: @escaping (AppConfig, ServerProcess?) -> Void) {
+    init(services: AppServices, reconfiguring: Bool, didFinish: @escaping (AppConfig, ServerProcess?) -> Void) {
         self.services = services
+        self.reconfiguring = reconfiguring
         self.didFinish = didFinish
     }
 
     func show() {
-        let session = SetupSession(configured: AppConfig.hasExistingConfig)
+        let session = SetupSession(configured: !reconfiguring && AppConfig.hasExistingConfig,
+                                   priorConfig: reconfiguring ? services.config : nil,
+                                   priorWorker: reconfiguring ? services.server : nil)
         session.onResume = { [weak self] in
             guard let self else { return }
             self.didFinish(self.services.config, nil)
@@ -131,7 +135,7 @@ private struct StartupSetupFlow: View {
             Label(title, systemImage: icon).font(.title2.bold())
             Spacer()
             if !session.configured {
-                Text("\(session.step.rawValue + 1) / \(SetupSession.Step.allCases.count)")
+                Text("\(session.step.rawValue + (session.reconfiguring ? 0 : 1)) / \(SetupSession.Step.allCases.count - (session.reconfiguring ? 1 : 0))")
                     .monospacedDigit().foregroundStyle(.secondary)
             }
         }
@@ -241,6 +245,10 @@ private struct StartupSetupFlow: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(text("setup.wizard.review_detail", "Your choices are saved only after the model passes a local generation test."))
                 .foregroundStyle(.secondary)
+            if session.reconfiguring {
+                Text(text("setup.wizard.switch_detail", "The current model stays available during download. It stops briefly when sumire tests the new settings."))
+                    .foregroundStyle(.secondary)
+            }
             LabeledContent(text("setup.wizard.model", "Model"), value: session.modelLabel)
             LabeledContent(locationLabel) { Text(modelPath).lineLimit(2).truncationMode(.middle).help(modelPath) }
             LabeledContent(mtpTitle, value: session.mtp == "on" ? mtpOn : mtpOff)
@@ -260,13 +268,13 @@ private struct StartupSetupFlow: View {
 
     private var footer: some View {
         HStack {
-            if session.step != .language {
+            if session.step != .language && !(session.reconfiguring && session.step == .model) {
                 Button(String(localized: "setup.language.back", defaultValue: "Back", bundle: strings), action: session.back)
                     .disabled(!session.canNavigate)
             }
             Spacer()
             Button(String(localized: "welcome.cancel", defaultValue: "Cancel", bundle: strings), role: .cancel) {
-                session.cancel(close: session.step == .language && session.phase == .idle && !session.downloadFailed)
+                session.cancel(close: session.reconfiguring || (session.step == .language && session.phase == .idle && !session.downloadFailed))
             }
             .keyboardShortcut(.cancelAction)
             .disabled(session.cancelling)

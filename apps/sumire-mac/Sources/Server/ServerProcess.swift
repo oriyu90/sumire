@@ -110,7 +110,7 @@ final class ServerProcess: @unchecked Sendable {
         var description: String {
             switch self {
             case .spawnFailed(let m): return "Spawn failed: \(m)"
-            case .invalidPort: return "Port must be between 1 and 65535."
+            case .invalidPort: return String(localized: "settings.connection.invalid_port", defaultValue: "Enter a port from 1024 to 65535.", bundle: AppLanguage.current.bundle)
             case .ipcSetupFailed(let m): return "IPC setup failed: \(m)"
             }
         }
@@ -148,6 +148,11 @@ final class ServerProcess: @unchecked Sendable {
     private var selectedVariant = LocalModelImport.variant
     private var modelsRoot = SumirePaths.modelsDir
     private var verifyingSetup = false
+    var setupTransition = false {
+        didSet { NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self) }
+    }
+    private var statusRequestID: String?
+    private(set) var sampledDraftCalls: Int?
     private var requestedMTP = "off"
     private(set) var effectiveMTP: String?
     private var prepareRequestID: String?
@@ -207,7 +212,7 @@ final class ServerProcess: @unchecked Sendable {
 
     @discardableResult
     func start(setupVariant: String? = nil, setupMTP: String? = nil,
-               setupModelsRoot: URL? = nil, setupAPIKey: String? = nil) throws -> StartResult {
+               setupModelsRoot: URL? = nil, setupAPIKey: String? = nil, setupPort: Int? = nil) throws -> StartResult {
         switch state {
         case .running, .starting, .unresponsive:
             return .alreadyRunning
@@ -223,10 +228,12 @@ final class ServerProcess: @unchecked Sendable {
         let saved = try AppConfig.readSettings(basePath: basePath.path)
         let env = ProcessInfo.processInfo.environment
         let nextHost = savedBindAddress(saved)
-        let nextPort = env["SUMIRE_PORT"].flatMap(Int.init) ?? saved.port ?? port
+        let nextPort = env["SUMIRE_PORT"].flatMap(Int.init) ?? setupPort ?? saved.port ?? port
         guard (1024...65535).contains(nextPort) else {
+            update(.failed(message: StartError.invalidPort.description))
             throw StartError.invalidPort
         }
+        if setupVariant != nil, case .blocked = state { update(.stopped) }
         try reconfigure(bindAddress: nextHost, port: nextPort)
 
         if resolver.isPortInUseSync() {
@@ -282,7 +289,10 @@ final class ServerProcess: @unchecked Sendable {
                     try? await Task.sleep(for: .milliseconds(100))
                 }
             }
-            if proc.isRunning { kill(proc.processIdentifier, SIGKILL) }
+            if proc.isRunning {
+                kill(proc.processIdentifier, SIGKILL)
+                proc.waitUntilExit()
+            }
         }
         closeIPC()
 
@@ -459,6 +469,13 @@ final class ServerProcess: @unchecked Sendable {
     private func handleIPCMessage(_ data: Data) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               json["protocol_version"] as? Int == 1 else { return }
+        if json["kind"] as? String == "response", let statusRequestID, json["id"] as? String == statusRequestID {
+            self.statusRequestID = nil
+            if json["ok"] as? Bool == true, let result = json["result"] as? [String: Any] {
+                sampledDraftCalls = result["mtp_draft_calls"] as? Int
+            }
+            return
+        }
         if json["kind"] as? String == "response", let requestID = prepareRequestID,
            json["id"] as? String == requestID {
             prepareRequestID = nil
@@ -507,6 +524,13 @@ final class ServerProcess: @unchecked Sendable {
         ])
     }
 
+    func sampleDraftCalls() {
+        let id = UUID().uuidString
+        statusRequestID = id
+        sampledDraftCalls = nil
+        sendIPCMessage(["protocol_version": 1, "kind": "request", "id": id, "method": "runtime.status", "params": [:]])
+    }
+
     func sendIPCMessage(_ dict: [String: Any]) {
         guard ipcSocket >= 0 else { return }
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
@@ -527,6 +551,8 @@ final class ServerProcess: @unchecked Sendable {
         effectiveMTP = nil
         workerReady = false
         prepareRequestID = nil
+        statusRequestID = nil
+        sampledDraftCalls = nil
         if ipcSocket >= 0 {
             close(ipcSocket)
             ipcSocket = -1

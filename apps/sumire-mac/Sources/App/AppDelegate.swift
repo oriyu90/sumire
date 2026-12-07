@@ -107,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: UserDefaults.standard
         )
         services.relaunchApp = { [weak self] in self?.relaunch() }
+        services.showModelSetup = { [weak self] in self?.showModelSetup() }
         services.updates.setTerminateForUpdate { [weak self] in
             self?.requestQuit()
         }
@@ -289,9 +290,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         welcomeController?.bringToFront()
     }
 
-    private func presentWelcome() {
+    private func showModelSetup() {
+        guard services.setupComplete else { return }
+        if let welcomeController { welcomeController.bringToFront(); return }
+        services.changingModel = true
+        presentWelcome(reconfiguring: true)
+    }
+
+    private func presentWelcome(reconfiguring: Bool = false) {
         let controller = WelcomeWindowController(
-            services: services,
+            services: services, reconfiguring: reconfiguring,
             didFinish: { [weak self] config, finishedServer in
                 guard let self else { return }
                 self.services.setupComplete = true
@@ -299,6 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.bootstrapServer(config: config)
                     return
                 }
+                if self.server === finishedServer { return }
                 self.server = finishedServer
                 SignalHandlers.shared.install { [weak finishedServer] in
                     finishedServer?.reapSync()
@@ -330,6 +339,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             welcomeCloseObserver = nil
         }
         welcomeController = nil
+        if services.changingModel {
+            services.changingModel = false
+            return
+        }
 
         guard server != nil else {
             explicitQuitRequested = true
@@ -412,6 +425,10 @@ extension AppDelegate: AppControlHandling {
             )
         }
 
+        if server.setupTransition && command != .status {
+            return AppControlServer.Response(status: "unavailable", state: server.state, server: server,
+                                             message: "Model setup is testing the new configuration.")
+        }
         switch command {
         case .status:
             return AppControlServer.Response(status: "ok", state: server.state, server: server, message: nil)

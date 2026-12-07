@@ -6,7 +6,8 @@ Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
 - Download and Continue opens separate Generation and Startup, Local API Connection, and Review screens without blocking on model acquisition. Progress remains visible; a failed download can be retried without losing choices.
 - Choose MTP, worker auto-start on future launches, and the local API port. Invalid or occupied ports are caught before review. The main Settings window cannot save around the first-run wizard.
-- Distinguish model loading/failure from API process status after setup, and show the actual API base URL in Connection settings.
+- Distinguish model loading/failure from API process status after setup, and show the actual API base URL in Connection settings. Invalid saved ports are reported rather than failing silently.
+- Open model setup again from Settings to change the installed model or its storage location. Keep the old configuration during acquisition; save the new one only after the probe passes. MTP ON setup verifies actual draft calls.
 
 ## v0.1.0-alpha.4 (unpublished)
 

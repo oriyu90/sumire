@@ -8,6 +8,8 @@ import SwiftUI
 final class AppServices {
     var config = AppConfig.load()
     var setupComplete = false
+    var changingModel = false
+    var showModelSetup: (() -> Void)?
     var server: ServerProcess?
     var client: SumireClient?
     var updates = UpdateController()

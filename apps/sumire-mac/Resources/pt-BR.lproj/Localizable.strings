@@ -31,6 +31,8 @@
 "setup.wizard.model_unavailable" = "Modelo indisponível";
 "setup.wizard.incomplete" = "Conclua a configuração inicial primeiro.";
 "setup.wizard.show_setup" = "Mostrar configuração";
+"setup.wizard.change_model" = "Alterar modelo ou local…";
+"setup.wizard.switch_detail" = "O modelo atual continua disponível durante o download e é pausado no teste das novas configurações.";
 "settings.connection.invalid_port" = "Digite uma porta de 1024 a 65535.";
 "setup.folder.detail" = "Escolha uma pasta com um modelo existente ou uma pasta vazia para o download. Você pode continuar a configuração durante o download.";
 "setup.folder.choose" = "Escolher pasta do modelo…";

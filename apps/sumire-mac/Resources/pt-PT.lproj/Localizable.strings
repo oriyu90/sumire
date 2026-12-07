@@ -31,6 +31,8 @@
 "setup.wizard.model_unavailable" = "Modelo indisponível";
 "setup.wizard.incomplete" = "Conclua primeiro a configuração inicial.";
 "setup.wizard.show_setup" = "Mostrar configuração";
+"setup.wizard.change_model" = "Alterar modelo ou localização…";
+"setup.wizard.switch_detail" = "O modelo atual permanece disponível durante a transferência e é suspenso no teste das novas definições.";
 "settings.connection.invalid_port" = "Introduza uma porta de 1024 a 65535.";
 "setup.folder.detail" = "Escolha uma pasta com um modelo existente ou uma pasta vazia para a transferência. Pode continuar a configuração durante a transferência.";
 "setup.folder.choose" = "Escolher pasta do modelo…";

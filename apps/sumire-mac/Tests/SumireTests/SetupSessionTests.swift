@@ -139,6 +139,36 @@ final class SetupSessionTests: XCTestCase {
         XCTAssertNil(saved.apiKey)
     }
 
+    @MainActor
+    func testReconfigurationKeepsPriorSettingsUntilAProbeCommits() async throws {
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: target) }
+        let stored = AppConfig(port: 18161, autoStartOnLaunch: false, basePath: target.path, modelDirs: [target.path],
+                               selectedVariant: "oq2_5e", mtpByVariant: ["oq4e": "off", "oq2_5e": "on"])
+        try stored.save()
+        let session = SetupSession(configured: false, priorConfig: stored, portOverride: nil)
+        XCTAssertEqual(session.step, .model)
+        XCTAssertFalse(session.canGoBack)
+        XCTAssertEqual(session.mtp, "on")
+        XCTAssertEqual(session.port, 18161)
+        XCTAssertFalse(session.autoStart)
+        XCTAssertEqual(session.downloadRoot.path, target.path)
+        session.selectVariant("oq4e")
+        session.portText = "18162"
+        let draft = try session.draftConfig(for: Self.profile, modelsRoot: target)
+        XCTAssertEqual(draft.selectedVariant, "oq4e")
+        XCTAssertEqual(draft.mtpByVariant["oq2_5e"], "on")
+        XCTAssertEqual(draft.port, 18162)
+        var closed = false
+        session.onClose = { closed = true }
+        session.cancel(close: true)
+        XCTAssertTrue(closed)
+        let original = try AppConfig.readSettings(basePath: target.path)
+        XCTAssertEqual(original.selectedVariant, "oq2_5e")
+        XCTAssertEqual(original.port, 18161)
+    }
+
     private actor AttemptCounter {
         var value = 0
         func next() -> Int { value += 1; return value }

@@ -42,6 +42,7 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
+            .disabled(services.changingModel)
             .navigationTitle((selection ?? .general).title)
         }
         .onAppear {
@@ -107,6 +108,9 @@ struct SettingsView: View {
                 NSWorkspace.shared.open(services.config.modelsRoot)
             }
             .disabled(!FileManager.default.fileExists(atPath: services.config.modelsRoot.path))
+            Button(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.change_model", value: "Change Model or Location…", table: nil)) {
+                services.showModelSetup?()
+            }
         }
     }
 

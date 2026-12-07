@@ -350,11 +350,13 @@ final class MenubarController: NSObject {
         stopItem.isHidden = !liveLike
         restartItem.isHidden = !(isFailed || isUnresponsive || isBlocked)
 
-        startItem.isEnabled = (server != nil) && !liveLike && !isBlocked
-        stopItem.isEnabled = liveLike && !isStopping
+        let canControl = server?.setupTransition == false
+        startItem.isEnabled = canControl && !liveLike && !isBlocked
+        stopItem.isEnabled = canControl && liveLike && !isStopping
+        restartItem.isEnabled = canControl
 
         overviewItem.isEnabled = isRunning
-        copyConnectionItem.isEnabled = isRunning && server?.effectiveMTP != nil
+        copyConnectionItem.isEnabled = canControl && isRunning && server?.effectiveMTP != nil
 
         // Settings always available
         settingsItem.isEnabled = true
@@ -495,13 +497,14 @@ final class MenubarController: NSObject {
         metricsStore.applyTick(live: nil, average: nil, alltime: nil, serverRunning: ready)
         metricItemsController.sync()
 
-        if case .failed(let message) = server.state,
+        if !server.setupTransition, case .failed(let message) = server.state,
            MenubarController.shouldShowGenericFailureAlert(message: message) {
             presentServerFailureAlert(message: message, logURL: server.serverLogURL)
         }
     }
 
     @objc private func serverPortConflict(_ note: Notification) {
+        guard server?.setupTransition != true else { return }
         guard let conflict = note.userInfo?["conflict"] as? PortConflict else { return }
         let key = "\(conflict.pid.map { String($0) } ?? "unknown"):\(conflict.isSumire)"
         guard lastPresentedPortConflictKey != key else { return }
@@ -538,7 +541,7 @@ final class MenubarController: NSObject {
     // MARK: - Actions
 
     @objc private func startServer() {
-        guard let server else { return }
+        guard let server, !server.setupTransition else { return }
         do {
             switch try server.start() {
             case .started, .alreadyRunning:
@@ -552,14 +555,14 @@ final class MenubarController: NSObject {
     }
 
     @objc private func stopServer() {
-        guard let server else { return }
+        guard let server, !server.setupTransition else { return }
         Task { @MainActor in
             await server.stop()
         }
     }
 
     @objc private func forceRestartServer() {
-        guard let server else { return }
+        guard let server, !server.setupTransition else { return }
         Task { @MainActor in
             do {
                 _ = try await server.forceRestart()
@@ -579,7 +582,7 @@ final class MenubarController: NSObject {
 
     @objc private func copyModelID() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(config.selectedVariant, forType: .string)
+        NSPasteboard.general.setString(AppConfig.load().selectedVariant, forType: .string)
     }
 
     @objc private func copyAPIKey() {
@@ -709,7 +712,7 @@ final class MenubarController: NSObject {
 
     static func shouldShowGenericFailureAlert(message: String) -> Bool {
         let lower = message.lowercased()
-        return !lower.contains("port") && !lower.contains("address already in use")
+        return !lower.contains("in use")
     }
 
     static func recentLogTail(from url: URL, maxLines: Int = 20) -> String? {

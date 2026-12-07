@@ -31,6 +31,8 @@
 "setup.wizard.model_unavailable" = "モデルを利用できません";
 "setup.wizard.incomplete" = "先に初回セットアップを完了してください。";
 "setup.wizard.show_setup" = "セットアップを表示";
+"setup.wizard.change_model" = "モデル・保存先を変更…";
+"setup.wizard.switch_detail" = "ダウンロード中は現在のモデルを使えます。新しい設定の動作確認中だけ利用を一時停止します。";
 "settings.connection.invalid_port" = "1024〜65535のポート番号を入力してください。";
 "setup.folder.detail" = "既存のモデルが入ったフォルダや、ダウンロード先にする空のフォルダを選べます。ダウンロード中もセットアップを進められます。";
 "setup.folder.choose" = "モデルフォルダを選択…";

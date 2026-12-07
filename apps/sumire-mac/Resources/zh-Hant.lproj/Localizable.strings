@@ -31,6 +31,8 @@
 "setup.wizard.model_unavailable" = "模型無法使用";
 "setup.wizard.incomplete" = "請先完成初始設定。";
 "setup.wizard.show_setup" = "顯示設定輔助程式";
+"setup.wizard.change_model" = "變更模型或位置…";
+"setup.wizard.switch_detail" = "下載期間仍可使用目前的模型，測試新設定時才會暫停。";
 "settings.connection.invalid_port" = "請輸入 1024 至 65535 的連接埠號碼。";
 "setup.folder.detail" = "選擇含有既有模型的資料夾，或選一個空資料夾作為下載位置。下載期間可以繼續設定。";
 "setup.folder.choose" = "選擇模型資料夾…";

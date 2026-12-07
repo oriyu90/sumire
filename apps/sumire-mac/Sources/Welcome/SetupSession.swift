@@ -10,6 +10,10 @@ final class SetupSession {
     typealias Installer = @Sendable (LocalModelImport.Profile, URL, @escaping ModelDownload.Progress) async throws -> Void
 
     let configured: Bool
+    private let priorConfig: AppConfig?
+    private let priorWorker: ServerProcess?
+    var reconfiguring: Bool { priorConfig != nil }
+    var canGoBack: Bool { canNavigate && step != .language && !(reconfiguring && step == .model) }
     let portOverride: Int?
     var language: AppLanguage
     private(set) var step = Step.language
@@ -41,7 +45,8 @@ final class SetupSession {
     private let defaultRoot: URL
     private let portIsInUse: (Int) -> Bool
 
-    init(configured: Bool, defaultRoot: URL = SumirePaths.modelsDir,
+    init(configured: Bool, priorConfig: AppConfig? = nil, priorWorker: ServerProcess? = nil,
+         defaultRoot: URL = SumirePaths.modelsDir,
          portOverride: Int? = ProcessInfo.processInfo.environment["SUMIRE_PORT"].flatMap(Int.init),
          loadProfile: @escaping (String) -> LocalModelImport.Profile? = { try? LocalModelImport.bundledProfile(variant: $0) },
          portIsInUse: @escaping (Int) -> Bool = { PortConflictResolver(host: "127.0.0.1", port: $0).isPortInUseSync() },
@@ -49,13 +54,21 @@ final class SetupSession {
              try await ModelDownload.install(profile, in: root, discardOnCancel: true, progress: report)
          }) {
         self.configured = configured
-        self.defaultRoot = defaultRoot
+        self.defaultRoot = priorConfig?.modelsRoot ?? defaultRoot
+        self.priorConfig = priorConfig
+        self.priorWorker = priorWorker
         self.portOverride = portOverride
         self.loadProfile = loadProfile
         self.install = install
         self.portIsInUse = portIsInUse
-        portText = String(portOverride ?? ProductIdentity.effectiveDefaultPort)
-        language = configured ? (AppLanguage.stored ?? .preferred) : .preferred
+        portText = String(portOverride ?? priorConfig?.port ?? ProductIdentity.effectiveDefaultPort)
+        language = configured || priorConfig != nil ? (AppLanguage.stored ?? .preferred) : .preferred
+        if let priorConfig {
+            step = .model
+            variant = priorConfig.selectedVariant
+            mtp = priorConfig.mtpByVariant[variant] ?? "off"
+            autoStart = priorConfig.autoStartOnLaunch
+        }
     }
 
     var strings: Bundle { language.bundle }
@@ -72,7 +85,7 @@ final class SetupSession {
     var canNavigate: Bool { !cancelling && !finishing && (canChangeModel || phase == .downloading) }
     var canFinish: Bool { step == .review && port != nil && profile != nil && canNavigate && !downloadFailed }
     var modelLabel: String { LocalModelImport.modelName(variant) }
-    var apiURL: URL? { port.flatMap { AppConfig.httpURL(host: "127.0.0.1", port: $0, path: "/v1") } }
+    var apiURL: URL? { port.flatMap { AppConfig.httpURL(host: priorConfig?.host ?? "127.0.0.1", port: $0, path: "/v1") } }
 
     func continueFromLanguage() {
         if configured {
@@ -95,14 +108,14 @@ final class SetupSession {
         case .connection:
             guard let port else { return }
             // Find an occupied local endpoint while there is still time to change it.
-            portInUse = portIsInUse(port)
+            portInUse = portConflicts(port)
             if !portInUse { step = .review }
         case .review: break
         }
     }
 
     func back() {
-        guard canNavigate, let previous = Step(rawValue: step.rawValue - 1) else { return }
+        guard canGoBack, let previous = Step(rawValue: step.rawValue - 1) else { return }
         step = previous
     }
 
@@ -118,6 +131,7 @@ final class SetupSession {
     func selectVariant(_ choice: String) {
         guard canChangeModel, choice != variant else { return }
         variant = choice
+        if let priorConfig { mtp = priorConfig.mtpByVariant[choice] ?? "off" }
         source = nil
         resetStatus()
     }
@@ -130,6 +144,7 @@ final class SetupSession {
         let profiles = LocalModelImport.supportedVariants.compactMap(loadProfile)
         if let match = try? LocalModelImport.identify(folder, profiles: profiles) {
             variant = match.variant
+            if let priorConfig { mtp = priorConfig.mtpByVariant[variant] ?? "off" }
             source = folder
             downloadFolder = nil
         } else {
@@ -263,7 +278,7 @@ final class SetupSession {
 
     func draftConfig(for profile: LocalModelImport.Profile, modelsRoot: URL) throws -> AppConfig {
         guard let port else { throw ServerProcess.StartError.invalidPort }
-        var config = AppConfig.default
+        var config = priorConfig ?? AppConfig.default
         config.selectedVariant = profile.variant
         config.modelDirs = [modelsRoot.path]
         config.mtpByVariant[profile.variant] = mtp
@@ -272,17 +287,23 @@ final class SetupSession {
         return config
     }
 
+    private func portConflicts(_ port: Int) -> Bool {
+        if let priorWorker, priorWorker.isRunning && priorWorker.port == port { return false }
+        return portIsInUse(port)
+    }
+
     private func finalize(profile: LocalModelImport.Profile, modelsRoot: URL, source: URL?) async throws {
         var importRoot: URL?
         var process: ServerProcess?
         var committed = false
+        var resumePrior = false
         let fm = FileManager.default
         defer {
             if !committed, let importRoot { try? fm.removeItem(at: importRoot) }
         }
         do {
             phase = .checking
-            if let port, portIsInUse(port) { throw SetupProblem.portConflict }
+            if let port, portConflicts(port) { throw SetupProblem.portConflict }
             var root = modelsRoot
             if let source {
                 // Keep each import isolated and roll back only its app-owned links on failure/cancel.
@@ -315,10 +336,20 @@ final class SetupSession {
                 catch APIKeyGenerator.KeychainError.itemNotFound { storedKey = nil }
             }
             let key = try storedKey ?? APIKeyGenerator.generateKey()
-            let worker = ServerProcess(runtime: try PythonRuntime.resolve(), port: config.port)
+            let worker: ServerProcess
+            if let priorWorker {
+                guard priorWorker.state != .stopping else { throw verificationError }
+                worker = priorWorker
+                worker.setupTransition = true
+                resumePrior = worker.isRunning || worker.state == .starting
+                await Task { @MainActor in await worker.stop(timeout: 8) }.value
+            } else {
+                worker = ServerProcess(runtime: try PythonRuntime.resolve(), port: config.port)
+            }
             process = worker
+            try Task.checkCancellation()
             guard case .started = try worker.start(setupVariant: profile.variant, setupMTP: requestedMTP,
-                                                   setupModelsRoot: root, setupAPIKey: key) else {
+                                                   setupModelsRoot: root, setupAPIKey: key, setupPort: config.port) else {
                 throw SetupProblem.portConflict
             }
             phase = .probing
@@ -328,12 +359,18 @@ final class SetupSession {
             try config.save()
             AppLanguage.select(language)
             worker.completeSetup()
+            worker.setupTransition = false
             committed = true
             onFinish?(config, worker)
         } catch {
             if let process {
                 // Wait for worker shutdown even when the calling setup task is cancelled.
                 await Task { @MainActor in await process.stop(timeout: 4) }.value
+                process.completeSetup()
+                if process === priorWorker {
+                    process.setupTransition = false
+                    if resumePrior { _ = try? process.start() }
+                }
             }
             throw error
         }
@@ -379,6 +416,20 @@ final class SetupSession {
                       let message = choices.first?["message"] as? [String: Any],
                       let content = (message["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                       ["2", "2."].contains(content) else { throw verificationError }
+                if mtp == "on" {
+                    chat.httpBody = try JSONSerialization.data(withJSONObject: [
+                        "model": variant, "max_tokens": 24, "temperature": 0,
+                        "messages": [["role": "user", "content": "Write the numbers 1 to 20 separated by spaces."]],
+                    ])
+                    let (_, draftProbe) = try await session.data(for: chat)
+                    guard (draftProbe as? HTTPURLResponse)?.statusCode == 200 else { throw verificationError }
+                    process.sampleDraftCalls()
+                    let sampleDeadline = ContinuousClock.now + .seconds(3)
+                    while process.sampledDraftCalls == nil && ContinuousClock.now < sampleDeadline {
+                        try await Task.sleep(for: .milliseconds(80))
+                    }
+                    guard (process.sampledDraftCalls ?? 0) > 0 else { throw verificationError }
+                }
                 return
             }
             try await Task.sleep(for: .milliseconds(400))

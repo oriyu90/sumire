@@ -32,6 +32,8 @@
 "setup.wizard.model_unavailable" = "Model unavailable";
 "setup.wizard.incomplete" = "Finish the initial setup first.";
 "setup.wizard.show_setup" = "Show Setup";
+"setup.wizard.change_model" = "Change Model or Location…";
+"setup.wizard.switch_detail" = "The current model stays available during download, then stops while sumire tests the new settings.";
 "settings.connection.invalid_port" = "Enter a port from 1024 to 65535.";
 "setup.folder.detail" = "Choose a folder to use an existing model or to download the selected studio-rizi model. You can continue setup during the download.";
 "setup.folder.choose" = "Choose Model Folder…";
