@@ -10,7 +10,28 @@
 "setup.language.back" = "返回";
 
 // MARK: 首次运行 — 模型步骤
-"setup.local.title" = "设置 sumire";
+"setup.local.title" = "选择模型";
+"setup.wizard.usage" = "生成与启动";
+"setup.wizard.connection" = "本地 API 连接";
+"setup.wizard.review" = "检查设置";
+"setup.wizard.model_locked" = "下载期间无法更改模型和位置，但可以切换设置步骤。";
+"setup.wizard.startup_detail" = "此选项在以后启动时生效。本次设置会启动服务以测试模型。";
+"setup.wizard.local_only" = "默认只能从这台 Mac 访问 API。完成设置后，可在“设置 → 连接”中复制自动生成的密钥。";
+"setup.wizard.port" = "API 端口";
+"setup.wizard.default_port" = "使用默认端口";
+"setup.wizard.port_override" = "启动环境指定了端口。";
+"setup.wizard.review_detail" = "通过本地文本生成测试后才保存设置。";
+"setup.wizard.model" = "模型";
+"setup.wizard.edit" = "修改选项";
+"setup.wizard.download_next" = "开始下载并继续";
+"setup.wizard.retry" = "重试下载";
+"setup.wizard.checking" = "正在检查模型文件…";
+"setup.wizard.model_ready" = "模型文件已就绪。";
+"setup.wizard.model_loading" = "正在加载模型…";
+"setup.wizard.model_unavailable" = "模型不可用";
+"setup.wizard.incomplete" = "请先完成初始设置。";
+"setup.wizard.show_setup" = "显示设置向导";
+"settings.connection.invalid_port" = "请输入 1024 至 65535 的端口号。";
 "setup.folder.detail" = "选择包含现有模型的文件夹，或选一个空文件夹作为下载位置。下载期间可以继续设置。";
 "setup.folder.choose" = "选择模型文件夹…";
 "setup.folder.choose_prompt" = "选择";

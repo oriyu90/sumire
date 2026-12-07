@@ -10,7 +10,28 @@
 "setup.language.back" = "戻る";
 
 // MARK: セットアップ — モデルステップ
-"setup.local.title" = "sumire をセットアップ";
+"setup.local.title" = "モデルを選ぶ";
+"setup.wizard.usage" = "生成と起動";
+"setup.wizard.connection" = "ローカルAPI接続";
+"setup.wizard.review" = "設定内容の確認";
+"setup.wizard.model_locked" = "ダウンロード中はモデルと保存先を変更できません。他の画面には移動できます。";
+"setup.wizard.startup_detail" = "次回以降の起動時に適用されます。今回はモデルをテストするためにワーカーを起動します。";
+"setup.wizard.local_only" = "既定では、このMacからのみAPIに接続できます。セットアップ後に「設定 → 接続」から自動生成されたキーをコピーできます。";
+"setup.wizard.port" = "APIのポート番号";
+"setup.wizard.default_port" = "既定のポートを使う";
+"setup.wizard.port_override" = "起動時の環境変数でポートが指定されています。";
+"setup.wizard.review_detail" = "ローカルでのテキスト生成を確認してから、選んだ設定を保存します。";
+"setup.wizard.model" = "モデル";
+"setup.wizard.edit" = "設定内容を編集";
+"setup.wizard.download_next" = "ダウンロードを始めて次へ";
+"setup.wizard.retry" = "再試行";
+"setup.wizard.checking" = "モデルファイルを確認しています…";
+"setup.wizard.model_ready" = "モデルファイルの準備ができました。";
+"setup.wizard.model_loading" = "モデルを読み込み中…";
+"setup.wizard.model_unavailable" = "モデルを利用できません";
+"setup.wizard.incomplete" = "先に初回セットアップを完了してください。";
+"setup.wizard.show_setup" = "セットアップを表示";
+"settings.connection.invalid_port" = "1024〜65535のポート番号を入力してください。";
 "setup.folder.detail" = "既存のモデルが入ったフォルダや、ダウンロード先にする空のフォルダを選べます。ダウンロード中もセットアップを進められます。";
 "setup.folder.choose" = "モデルフォルダを選択…";
 "setup.folder.choose_prompt" = "選択";

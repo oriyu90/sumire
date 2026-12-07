@@ -46,6 +46,13 @@ struct AppConfig: Sendable, Equatable, Codable {
         return URL(fileURLWithPath: path, isDirectory: true)
     }
 
+    static func validatedPort(_ text: String) -> Int? {
+        let digits = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard digits.utf8.allSatisfy({ (48...57).contains($0) }),
+              let port = Int(digits), (1024...65535).contains(port) else { return nil }
+        return port
+    }
+
     /// Connectable host (normalizes 0.0.0.0/:: to 127.0.0.1).
     var host: String {
         Self.connectableHost(for: bindAddress)

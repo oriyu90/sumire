@@ -132,11 +132,20 @@ struct SettingsView: View {
     private var connection: some View {
         Section(String(localized: "settings.connection.api", defaultValue: "API")) {
             LabeledContent(String(localized: "settings.connection.host", defaultValue: "Host"), value: endpointHost)
-            LabeledContent(String(localized: "settings.connection.active_port", defaultValue: "Current port"), value: String(endpointPort))
+            if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") {
+                LabeledContent(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.connection", value: "Local API Connection", table: nil)) {
+                    Text(url.absoluteString).textSelection(.enabled)
+                }
+            }
             TextField(String(localized: "settings.connection.next_port", defaultValue: "Port on next worker start"), text: $portText)
                 .monospacedDigit()
+                .disabled(portOverridden)
             Button(String(localized: "settings.connection.save_port", defaultValue: "Save Port")) { savePort() }
-                .disabled(portText == String(services.config.port))
+                .disabled(portOverridden || portText == String(services.config.port))
+            if portOverridden {
+                Text(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.port_override", value: "The launch environment overrides the port.", table: nil))
+                    .foregroundStyle(.secondary)
+            }
             Button(String(localized: "menubar.item.copy_url", defaultValue: "Copy API URL")) {
                 if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") { copy(url.absoluteString) }
             }
@@ -176,6 +185,7 @@ struct SettingsView: View {
         }
     }
 
+    private var portOverridden: Bool { ProcessInfo.processInfo.environment["SUMIRE_PORT"].flatMap(Int.init) != nil }
     private var useRunningEndpoint: Bool {
         if case .stopped = currentServerState { return false }
         return services.server?.isRunning == true
@@ -186,7 +196,15 @@ struct SettingsView: View {
         switch currentServerState {
         case .stopped: return String(localized: "settings.worker.stopped", defaultValue: "Stopped")
         case .starting: return String(localized: "settings.worker.starting", defaultValue: "Starting")
-        case .running: return String(localized: "settings.worker.running", defaultValue: "Running")
+        case .running:
+            let strings = AppLanguage.current.bundle
+            if services.server?.modelLoadError != nil {
+                return strings.localizedString(forKey: "setup.wizard.model_unavailable", value: "Model unavailable", table: nil)
+            }
+            if effectiveMTP == nil {
+                return strings.localizedString(forKey: "setup.wizard.model_loading", value: "Loading model…", table: nil)
+            }
+            return String(localized: "settings.worker.running", defaultValue: "Running")
         case .stopping: return String(localized: "settings.worker.stopping", defaultValue: "Stopping")
         case .unresponsive: return String(localized: "settings.worker.unresponsive", defaultValue: "Unresponsive")
         case .failed, .blocked: return String(localized: "settings.worker.failed", defaultValue: "Needs attention")
@@ -194,7 +212,7 @@ struct SettingsView: View {
     }
 
     private func savePort() {
-        guard let port = Int(portText), (1024...65535).contains(port) else {
+        guard !portOverridden, let port = AppConfig.validatedPort(portText) else {
             failed = true
             feedback = String(localized: "settings.connection.invalid_port", defaultValue: "Enter a port from 1024 to 65535.")
             return
@@ -202,6 +220,7 @@ struct SettingsView: View {
         var next = services.config
         next.port = port
         if save(next) {
+            portText = String(port)
             feedback = String(localized: "settings.connection.port_saved", defaultValue: "Port saved. It will apply at the next worker start.")
         }
     }

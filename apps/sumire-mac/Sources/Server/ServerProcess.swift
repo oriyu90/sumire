@@ -463,7 +463,10 @@ final class ServerProcess: @unchecked Sendable {
            json["id"] as? String == requestID {
             prepareRequestID = nil
             if json["ok"] as? Bool != true {
-                modelLoadError = String(localized: "model.load.rejected", defaultValue: "The worker could not prepare the installed model.", bundle: AppLanguage.current.bundle)
+                if modelLoadError == nil {
+                    modelLoadError = String(localized: "model.load.rejected", defaultValue: "The worker could not prepare the installed model.", bundle: AppLanguage.current.bundle)
+                }
+                NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
             }
             return
         }
@@ -479,6 +482,7 @@ final class ServerProcess: @unchecked Sendable {
         case "operation.progress" where json["phase"] as? String == "failed":
             modelLoadError = String(localized: "model.load.failed", defaultValue: "The local model could not be loaded.", bundle: AppLanguage.current.bundle)
             try? WorkerFaultLog.record(.model_load_failed, at: logURL)
+            NotificationCenter.default.post(name: Self.stateDidChangeNotification, object: self)
         default:
             break
         }

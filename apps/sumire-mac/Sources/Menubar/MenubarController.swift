@@ -354,7 +354,7 @@ final class MenubarController: NSObject {
         stopItem.isEnabled = liveLike && !isStopping
 
         overviewItem.isEnabled = isRunning
-        copyConnectionItem.isEnabled = isRunning
+        copyConnectionItem.isEnabled = isRunning && server?.effectiveMTP != nil
 
         // Settings always available
         settingsItem.isEnabled = true
@@ -422,6 +422,10 @@ final class MenubarController: NSObject {
                 .systemBlue
             )
         case .running:
+            if let error = server?.modelLoadError { return (error, .systemRed) }
+            guard server?.effectiveMTP != nil else {
+                return (String(localized: "setup.wizard.model_loading", defaultValue: "Loading model…", bundle: AppLanguage.current.bundle), .systemBlue)
+            }
             let port = MenubarController.displayPort(server: server, fallback: config.port)
             return (
                 String(localized: "menubar.header.running",

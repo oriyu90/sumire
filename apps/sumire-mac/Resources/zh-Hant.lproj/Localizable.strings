@@ -10,7 +10,28 @@
 "setup.language.back" = "返回";
 
 // MARK: 首次執行 — 模型步驟
-"setup.local.title" = "設定 sumire";
+"setup.local.title" = "選擇模型";
+"setup.wizard.usage" = "生成與啟動";
+"setup.wizard.connection" = "本機 API 連線";
+"setup.wizard.review" = "檢查設定";
+"setup.wizard.model_locked" = "下載期間無法更改模型和位置，但可以切換設定步驟。";
+"setup.wizard.startup_detail" = "此選項在日後啟動時生效。本次設定會啟動服務以測試模型。";
+"setup.wizard.local_only" = "預設只能從這台 Mac 存取 API。完成設定後，可在「設定 → 連線」複製自動產生的金鑰。";
+"setup.wizard.port" = "API 連接埠";
+"setup.wizard.default_port" = "使用預設連接埠";
+"setup.wizard.port_override" = "啟動環境指定了連接埠。";
+"setup.wizard.review_detail" = "通過本機文字生成測試後才儲存設定。";
+"setup.wizard.model" = "模型";
+"setup.wizard.edit" = "修改選項";
+"setup.wizard.download_next" = "開始下載並繼續";
+"setup.wizard.retry" = "重試下載";
+"setup.wizard.checking" = "正在檢查模型檔案…";
+"setup.wizard.model_ready" = "模型檔案已就緒。";
+"setup.wizard.model_loading" = "正在載入模型…";
+"setup.wizard.model_unavailable" = "模型無法使用";
+"setup.wizard.incomplete" = "請先完成初始設定。";
+"setup.wizard.show_setup" = "顯示設定輔助程式";
+"settings.connection.invalid_port" = "請輸入 1024 至 65535 的連接埠號碼。";
 "setup.folder.detail" = "選擇含有既有模型的資料夾，或選一個空資料夾作為下載位置。下載期間可以繼續設定。";
 "setup.folder.choose" = "選擇模型資料夾…";
 "setup.folder.choose_prompt" = "選擇";

@@ -7,6 +7,7 @@ import SwiftUI
 @Observable
 final class AppServices {
     var config = AppConfig.load()
+    var setupComplete = false
     var server: ServerProcess?
     var client: SumireClient?
     var updates = UpdateController()

@@ -1,4 +1,4 @@
-# Known limitations — v0.1.0-alpha.4
+# Known limitations — v0.1.0-alpha.5
 
 State of the alpha as recorded from the repository, not from intentions.
 Each item is a gap between the product description and what is verified to

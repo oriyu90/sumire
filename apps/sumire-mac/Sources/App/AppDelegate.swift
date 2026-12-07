@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Bring the main Settings window forward. If SwiftUI hasn't materialised
     /// the NSWindow yet, send the `sumireapp://main` URL back to this bundle.
     func presentAppView() {
+        guard services.setupComplete else { showPendingSetup(); return }
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
         }
@@ -120,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.updateConfig(config)
 
         if AppConfig.hasExistingConfig && AppLanguage.stored != nil {
+            services.setupComplete = true
             bootstrapServer(config: config)
             scheduleAccessoryPolicyFlip()
         } else {
@@ -282,11 +284,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Welcome wizard
 
+    func showPendingSetup() {
+        guard !services.setupComplete else { return }
+        welcomeController?.bringToFront()
+    }
+
     private func presentWelcome() {
         let controller = WelcomeWindowController(
             services: services,
             didFinish: { [weak self] config, finishedServer in
                 guard let self else { return }
+                self.services.setupComplete = true
                 guard let finishedServer else {
                     self.bootstrapServer(config: config)
                     return

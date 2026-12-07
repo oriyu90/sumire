@@ -4,13 +4,21 @@ import Observation
 /// The first-run draft. No configuration or language preference is committed until the probe passes.
 @MainActor @Observable
 final class SetupSession {
+    enum Step: Int, CaseIterable { case language, model, usage, connection, review }
     enum Phase: Equatable { case idle, downloading, ready, checking, probing }
+    private enum SetupProblem: Error { case portConflict }
+    typealias Installer = @Sendable (LocalModelImport.Profile, URL, @escaping ModelDownload.Progress) async throws -> Void
 
     let configured: Bool
+    let portOverride: Int?
     var language: AppLanguage
-    private(set) var selectingLanguage = true
+    private(set) var step = Step.language
+    var selectingLanguage: Bool { step == .language }
     private(set) var variant = LocalModelImport.variant
     var mtp = "off"
+    var autoStart = true
+    var portText: String { didSet { portInUse = false } }
+    var port: Int? { AppConfig.validatedPort(portText) }
     private(set) var source: URL?
     private(set) var downloadFolder: URL?
     private(set) var phase = Phase.idle
@@ -18,6 +26,8 @@ final class SetupSession {
     private(set) var finishing = false
     private(set) var cancelling = false
     private(set) var failure: String?
+    private(set) var downloadFailed = false
+    private(set) var portInUse = false
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var attempt: UUID?
@@ -26,15 +36,32 @@ final class SetupSession {
     @ObservationIgnored var onFinish: ((AppConfig, ServerProcess) -> Void)?
     @ObservationIgnored var onClose: (() -> Void)?
 
-    init(configured: Bool) {
+    private let loadProfile: (String) -> LocalModelImport.Profile?
+    private let install: Installer
+    private let defaultRoot: URL
+    private let portIsInUse: (Int) -> Bool
+
+    init(configured: Bool, defaultRoot: URL = SumirePaths.modelsDir,
+         portOverride: Int? = ProcessInfo.processInfo.environment["SUMIRE_PORT"].flatMap(Int.init),
+         loadProfile: @escaping (String) -> LocalModelImport.Profile? = { try? LocalModelImport.bundledProfile(variant: $0) },
+         portIsInUse: @escaping (Int) -> Bool = { PortConflictResolver(host: "127.0.0.1", port: $0).isPortInUseSync() },
+         install: @escaping Installer = { profile, root, report in
+             try await ModelDownload.install(profile, in: root, discardOnCancel: true, progress: report)
+         }) {
         self.configured = configured
+        self.defaultRoot = defaultRoot
+        self.portOverride = portOverride
+        self.loadProfile = loadProfile
+        self.install = install
+        self.portIsInUse = portIsInUse
+        portText = String(portOverride ?? ProductIdentity.effectiveDefaultPort)
         language = configured ? (AppLanguage.stored ?? .preferred) : .preferred
     }
 
     var strings: Bundle { language.bundle }
-    var profile: LocalModelImport.Profile? { try? LocalModelImport.bundledProfile(variant: variant) }
+    var profile: LocalModelImport.Profile? { loadProfile(variant) }
     var downloadRoot: URL {
-        downloadFolder?.appendingPathComponent("sumire-models", isDirectory: true) ?? SumirePaths.modelsDir
+        downloadFolder?.appendingPathComponent("sumire-models", isDirectory: true) ?? defaultRoot
     }
     var installed: Bool {
         guard source == nil, let profile,
@@ -42,20 +69,50 @@ final class SetupSession {
         return FileManager.default.fileExists(atPath: destination.path)
     }
     var canChangeModel: Bool { !cancelling && (phase == .idle || phase == .ready) }
-    var canFinish: Bool { profile != nil && !cancelling && !finishing && (canChangeModel || phase == .downloading) }
+    var canNavigate: Bool { !cancelling && !finishing && (canChangeModel || phase == .downloading) }
+    var canFinish: Bool { step == .review && port != nil && profile != nil && canNavigate && !downloadFailed }
+    var modelLabel: String { LocalModelImport.modelName(variant) }
+    var apiURL: URL? { port.flatMap { AppConfig.httpURL(host: "127.0.0.1", port: $0, path: "/v1") } }
 
     func continueFromLanguage() {
         if configured {
             AppLanguage.select(language)
             onResume?()
         } else {
-            selectingLanguage = false
+            step = .model
+        }
+    }
+
+    func next() {
+        guard canNavigate else { return }
+        switch step {
+        case .language: continueFromLanguage()
+        case .model:
+            guard profile != nil else { return }
+            step = .usage
+            if source == nil && !installed && phase != .downloading { startDownload() }
+        case .usage: step = .connection
+        case .connection:
+            guard let port else { return }
+            // Find an occupied local endpoint while there is still time to change it.
+            portInUse = portIsInUse(port)
+            if !portInUse { step = .review }
+        case .review: break
         }
     }
 
     func back() {
-        guard canChangeModel else { return }
-        selectingLanguage = true
+        guard canNavigate, let previous = Step(rawValue: step.rawValue - 1) else { return }
+        step = previous
+    }
+
+    func resetPort() {
+        portText = String(portOverride ?? ProductIdentity.effectiveDefaultPort)
+        portInUse = false
+    }
+
+    func editWhileWaiting() {
+        if phase == .downloading && !cancelling { finishing = false }
     }
 
     func selectVariant(_ choice: String) {
@@ -66,18 +123,18 @@ final class SetupSession {
     }
 
     func selectFolder(_ url: URL) {
-        guard canChangeModel, !selectingLanguage else { return }
+        guard canChangeModel, step == .model else { return }
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         let folder = url.resolvingSymlinksInPath()
-        let profiles = LocalModelImport.supportedVariants.compactMap { try? LocalModelImport.bundledProfile(variant: $0) }
+        let profiles = LocalModelImport.supportedVariants.compactMap(loadProfile)
         if let match = try? LocalModelImport.identify(folder, profiles: profiles) {
             variant = match.variant
             source = folder
             downloadFolder = nil
         } else {
             source = nil
-            downloadFolder = folder == SumirePaths.modelsDir.resolvingSymlinksInPath() ? nil : folder
+            downloadFolder = folder == defaultRoot.resolvingSymlinksInPath() ? nil : folder
         }
         resetStatus()
     }
@@ -88,6 +145,8 @@ final class SetupSession {
         downloadFolder = nil
         resetStatus()
     }
+
+    func waitForOperation() async { await task?.value }
 
     func cancel(close: Bool = false) {
         closeAfterCancel = closeAfterCancel || close
@@ -105,9 +164,11 @@ final class SetupSession {
             return
         }
         language = configured ? (AppLanguage.stored ?? .preferred) : .preferred
-        selectingLanguage = true
+        step = .language
         variant = LocalModelImport.variant
         mtp = "off"
+        autoStart = true
+        resetPort()
         source = nil
         downloadFolder = nil
         resetStatus()
@@ -117,14 +178,16 @@ final class SetupSession {
         phase = .idle
         downloadBytes = 0
         failure = nil
+        downloadFailed = false
         finishing = false
         cancelling = false
     }
 
     func startDownload() {
-        guard canChangeModel, source == nil, !installed, let profile else { return }
+        guard canChangeModel, step != .language, source == nil, !installed, let profile else { return }
         let root = downloadRoot
         downloadBytes = 0
+        downloadFailed = false
         phase = .downloading
         run { [self] id in
             let report: ModelDownload.Progress = { [weak self] bytes, _ in
@@ -133,10 +196,15 @@ final class SetupSession {
                     self.downloadBytes = max(self.downloadBytes, bytes)
                 }
             }
-            try await Self.background {
-                try await ModelDownload.install(profile, in: root, discardOnCancel: true, progress: report)
+            do {
+                let install = self.install
+                try await Self.background { try await install(profile, root, report) }
+            } catch {
+                if !Task.isCancelled { downloadFailed = true }
+                throw error
             }
             try Task.checkCancellation()
+            downloadBytes = profile.downloadBytes
             phase = .ready
             if finishing { try await finalize(profile: profile, modelsRoot: root, source: nil) }
         }
@@ -175,7 +243,10 @@ final class SetupSession {
                 try await work(id)
             } catch {
                 if !Task.isCancelled {
-                    if let error = error as? ModelDownload.Failure { failure = error.message(in: strings) }
+                    if (error as? SetupProblem) == .portConflict {
+                        step = .connection
+                        portInUse = true
+                    } else if let error = error as? ModelDownload.Failure { failure = error.message(in: strings) }
                     else if let error = error as? LocalModelImport.Failure { failure = error.message(in: strings) }
                     else { failure = error.localizedDescription }
                     phase = .idle
@@ -190,6 +261,17 @@ final class SetupSession {
         return try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
     }
 
+    func draftConfig(for profile: LocalModelImport.Profile, modelsRoot: URL) throws -> AppConfig {
+        guard let port else { throw ServerProcess.StartError.invalidPort }
+        var config = AppConfig.default
+        config.selectedVariant = profile.variant
+        config.modelDirs = [modelsRoot.path]
+        config.mtpByVariant[profile.variant] = mtp
+        config.port = port
+        config.autoStartOnLaunch = autoStart
+        return config
+    }
+
     private func finalize(profile: LocalModelImport.Profile, modelsRoot: URL, source: URL?) async throws {
         var importRoot: URL?
         var process: ServerProcess?
@@ -200,6 +282,7 @@ final class SetupSession {
         }
         do {
             phase = .checking
+            if let port, portIsInUse(port) { throw SetupProblem.portConflict }
             var root = modelsRoot
             if let source {
                 // Keep each import isolated and roll back only its app-owned links on failure/cancel.
@@ -222,12 +305,8 @@ final class SetupSession {
             }
             try Task.checkCancellation()
             let requestedMTP = mtp
-            var config = AppConfig.default
-            config.selectedVariant = profile.variant
-            config.modelDirs = [root.path]
-            config.mtpByVariant[profile.variant] = requestedMTP
+            let config = try draftConfig(for: profile, modelsRoot: root)
             let env = ProcessInfo.processInfo.environment
-            config.port = env["SUMIRE_PORT"].flatMap(Int.init) ?? config.port
             let override = env["SUMIRE_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
             let storedKey: String?
             if let override { storedKey = override }
@@ -240,8 +319,7 @@ final class SetupSession {
             process = worker
             guard case .started = try worker.start(setupVariant: profile.variant, setupMTP: requestedMTP,
                                                    setupModelsRoot: root, setupAPIKey: key) else {
-                throw NSError(domain: "sumire.setup", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                    String(localized: "setup.local.port_conflict", defaultValue: "The local API port is already in use.", bundle: strings)])
+                throw SetupProblem.portConflict
             }
             phase = .probing
             try await verify(process: worker, key: key, variant: profile.variant, mtp: requestedMTP)

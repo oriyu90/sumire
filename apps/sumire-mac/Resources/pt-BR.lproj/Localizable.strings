@@ -10,7 +10,28 @@
 "setup.language.back" = "Voltar";
 
 // MARK: First-run — etapa de modelo
-"setup.local.title" = "Configurar o sumire";
+"setup.local.title" = "Escolher um modelo";
+"setup.wizard.usage" = "Geração e inicialização";
+"setup.wizard.connection" = "Conexão à API local";
+"setup.wizard.review" = "Revisar configurações";
+"setup.wizard.model_locked" = "O modelo e o local ficam fixos durante o download. Você pode navegar entre as outras etapas.";
+"setup.wizard.startup_detail" = "A opção vale nas próximas inicializações. O serviço inicia agora para testar o modelo.";
+"setup.wizard.local_only" = "Por padrão, a API só está disponível neste Mac. Depois da configuração, copie a chave gerada em Configurações → Conexão.";
+"setup.wizard.port" = "Porta da API";
+"setup.wizard.default_port" = "Usar porta padrão";
+"setup.wizard.port_override" = "O ambiente de inicialização define a porta.";
+"setup.wizard.review_detail" = "As opções são salvas após um teste de geração local.";
+"setup.wizard.model" = "Modelo";
+"setup.wizard.edit" = "Editar opções";
+"setup.wizard.download_next" = "Iniciar download e continuar";
+"setup.wizard.retry" = "Tentar novamente";
+"setup.wizard.checking" = "Verificando arquivos do modelo…";
+"setup.wizard.model_ready" = "Os arquivos do modelo estão prontos.";
+"setup.wizard.model_loading" = "Carregando modelo…";
+"setup.wizard.model_unavailable" = "Modelo indisponível";
+"setup.wizard.incomplete" = "Conclua a configuração inicial primeiro.";
+"setup.wizard.show_setup" = "Mostrar configuração";
+"settings.connection.invalid_port" = "Digite uma porta de 1024 a 65535.";
 "setup.folder.detail" = "Escolha uma pasta com um modelo existente ou uma pasta vazia para o download. Você pode continuar a configuração durante o download.";
 "setup.folder.choose" = "Escolher pasta do modelo…";
 "setup.folder.choose_prompt" = "Escolher";

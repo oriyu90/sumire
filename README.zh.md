@@ -6,11 +6,11 @@
 
 ## 安装 alpha 版
 
-1. 从 GitHub Releases 下载 Apple Silicon 版 DMG 和 SHA-256 文件，在下载目录中运行 `shasum -a 256 -c sumire-0.1.0-alpha.4-arm64.dmg.sha256`。
+1. 从 GitHub Releases 下载 Apple Silicon 版 DMG 和 SHA-256 文件，在下载目录中运行 `shasum -a 256 -c sumire-0.1.0-alpha.5-arm64.dmg.sha256`。
 2. 打开 DMG，将 **sumire** 拖入 **应用程序** 后启动。应用使用 **ad-hoc 签名，未经 Developer ID 签名或公证**。macOS 可能阻止首次启动。仅当你信任下载来源时，才在 **系统设置 → 隐私与安全性** 中选择“仍要打开”（如果显示该选项）。不要关闭 Gatekeeper。
 3. 首次启动时，请选择显示语言。完成设置后会保存此选择。
 4. 在设置向导中选择 [oQ4e-mtp（35.2 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ4e-mtp) 或 [oQ2.5e-mtp（27.8 GB）](https://huggingface.co/studio-rizi/Qwen4-35B-A3B-Uncensored-oQ2.5e-mtp)。点击 **选择模型文件夹…** 可选空文件夹用于下载，或直接使用原位置的受支持模型，无需复制。自定义下载保存在所选文件夹的 `sumire-models` 目录下。
-5. 点击 **开始下载** 后可以选择 MTP（默认 **OFF**），再点击 **确认设置**。下载完成后会自动验证文件并测试实际推理。点击 **取消** 会放弃未保存的设置并返回语言选择，不会删除已有模型或已下载完成的模型。
+5. 点击 **开始下载并继续**，下载期间可依次进入 **生成与启动 → 本地 API 连接 → 检查设置**，选择 MTP（默认 **OFF**）、以后是否自动启动以及 API 端口。下载失败时可保留设置并重试。点击 **确认设置** 后，下载完成时会自动验证文件并测试实际推理。点击 **取消** 会放弃未保存的设置并返回语言选择，不会删除已有模型或已下载完成的模型。
 
 目标平台为 Apple Silicon 和 macOS 15 或以上。实际推理和 DMG 测试在 MacBook Pro（M1 Max、64 GB、macOS 27.0.1）上完成，并未据此认证旧版系统或其他硬件。
 

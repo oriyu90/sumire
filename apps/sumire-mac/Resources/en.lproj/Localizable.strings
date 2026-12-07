@@ -11,7 +11,28 @@
 "setup.language.back" = "Back";
 
 // MARK: First-run model step
-"setup.local.title" = "Set up sumire";
+"setup.local.title" = "Choose a Model";
+"setup.wizard.usage" = "Generation and Startup";
+"setup.wizard.connection" = "Local API Connection";
+"setup.wizard.review" = "Review Your Setup";
+"setup.wizard.model_locked" = "The model and location are fixed during this download. You can still move between steps.";
+"setup.wizard.startup_detail" = "This controls future launches. Setup starts the worker now to test the model.";
+"setup.wizard.local_only" = "The API is available only on this Mac by default. After setup, copy the generated key from Settings → Connection.";
+"setup.wizard.port" = "API port";
+"setup.wizard.default_port" = "Use Default Port";
+"setup.wizard.port_override" = "The launch environment overrides the port.";
+"setup.wizard.review_detail" = "Your choices are saved only after the model passes a local generation test.";
+"setup.wizard.model" = "Model";
+"setup.wizard.edit" = "Edit Choices";
+"setup.wizard.download_next" = "Download and Continue";
+"setup.wizard.retry" = "Retry Download";
+"setup.wizard.checking" = "Checking model files…";
+"setup.wizard.model_ready" = "Model files are ready.";
+"setup.wizard.model_loading" = "Loading model…";
+"setup.wizard.model_unavailable" = "Model unavailable";
+"setup.wizard.incomplete" = "Finish the initial setup first.";
+"setup.wizard.show_setup" = "Show Setup";
+"settings.connection.invalid_port" = "Enter a port from 1024 to 65535.";
 "setup.folder.detail" = "Choose a folder to use an existing model or to download the selected studio-rizi model. You can continue setup during the download.";
 "setup.folder.choose" = "Choose Model Folder…";
 "setup.folder.choose_prompt" = "Choose";

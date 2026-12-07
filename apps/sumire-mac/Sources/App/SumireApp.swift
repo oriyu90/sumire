@@ -26,8 +26,18 @@ struct SumireApp: App {
     var body: some Scene {
         // Empty title string keeps the toolbar zone free of "sumire" text
         Window("", id: "main") {
-            SettingsView()
-                .environment(appDelegate.services)
+            if appDelegate.services.setupComplete {
+                SettingsView().environment(appDelegate.services)
+            } else {
+                ContentUnavailableView {
+                    Label(String(localized: "setup.wizard.incomplete", defaultValue: "Finish the initial setup first.", bundle: AppLanguage.current.bundle), systemImage: "shippingbox")
+                } actions: {
+                    Button(String(localized: "setup.wizard.show_setup", defaultValue: "Show Setup", bundle: AppLanguage.current.bundle)) {
+                        appDelegate.showPendingSetup()
+                    }
+                }
+                .frame(minWidth: 400, minHeight: 240)
+            }
         }
         .defaultLaunchBehavior(.suppressed)
         .handlesExternalEvents(matching: ["main"])

@@ -31,7 +31,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         }
         session.onClose = { [weak self] in self?.window?.close() }
         self.session = session
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 432),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 464),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: StartupSetupFlow(session: session, chooseFolder: { [weak self] in
             self?.chooseFolder()
@@ -41,7 +41,11 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.center()
         self.window = window
-        window.makeKeyAndOrderFront(nil)
+        bringToFront()
+    }
+
+    func bringToFront() {
+        window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -80,40 +84,73 @@ private struct StartupSetupFlow: View {
     private var strings: Bundle { session.strings }
 
     var body: some View {
-        Group {
-            if session.selectingLanguage { languageStep } else { modelStep }
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch session.step {
+                    case .language: languageStep
+                    case .model: modelStep
+                    case .usage: usageStep
+                    case .connection: connectionStep
+                    case .review: reviewStep
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .id(session.step)
+            Divider()
+            status
+            footer
         }
         .padding(24)
-        .frame(width: 600, height: 432)
+        .frame(width: 600, height: 464)
+    }
+
+    private var header: some View {
+        let title: String
+        let icon: String
+        switch session.step {
+        case .language:
+            title = String(localized: "setup.language.title", defaultValue: "Choose a Language", bundle: strings)
+            icon = "globe"
+        case .model:
+            title = String(localized: "setup.local.title", defaultValue: "Set up sumire", bundle: strings)
+            icon = "shippingbox"
+        case .usage:
+            title = text("setup.wizard.usage", "Generation and Startup")
+            icon = "slider.horizontal.3"
+        case .connection:
+            title = text("setup.wizard.connection", "Local API Connection")
+            icon = "network"
+        case .review:
+            title = text("setup.wizard.review", "Review Your Setup")
+            icon = "checklist"
+        }
+        return HStack(alignment: .firstTextBaseline) {
+            Label(title, systemImage: icon).font(.title2.bold())
+            Spacer()
+            if !session.configured {
+                Text("\(session.step.rawValue + 1) / \(SetupSession.Step.allCases.count)")
+                    .monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
     }
 
     private var languageStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label(String(localized: "setup.language.title", defaultValue: "Choose a language", bundle: strings), systemImage: "globe")
-                .font(.title2.bold())
             Text(String(localized: "setup.language.detail", defaultValue: "Choose the language for sumire.", bundle: strings))
                 .foregroundStyle(.secondary)
             Picker(String(localized: "setup.language.picker", defaultValue: "Language", bundle: strings), selection: $session.language) {
                 ForEach(AppLanguage.allCases) { item in Text(item.nativeName).tag(item) }
             }
             .pickerStyle(.radioGroup)
-            Spacer()
-            HStack {
-                Spacer()
-                Button(String(localized: "welcome.cancel", defaultValue: "Cancel", bundle: strings), role: .cancel) { session.cancel(close: true) }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "setup.language.continue", defaultValue: "Continue", bundle: strings), action: session.continueFromLanguage)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-            }
         }
     }
 
     private var modelStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label(String(localized: "setup.local.title", defaultValue: "Set up sumire", bundle: strings), systemImage: "shippingbox")
-                .font(.title2.bold())
-            Text(String(localized: "setup.folder.detail", defaultValue: "Choose a folder with an existing model, or download the selected model into an empty folder. You can continue setup while it downloads.", bundle: strings))
+            Text(String(localized: "setup.folder.detail", defaultValue: "Choose a folder with an existing model, or a download location for the selected model.", bundle: strings))
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 8) {
                 Picker(String(localized: "setup.model.variant", defaultValue: "Qwen4-35B-A3B Uncensored", bundle: strings), selection: Binding(
@@ -131,48 +168,143 @@ private struct StartupSetupFlow: View {
                         Button(String(localized: "setup.folder.default", defaultValue: "Use Default Location", bundle: strings), action: session.useDefaultFolder)
                     }
                 }
-                let locationLabel = session.source == nil
-                    ? String(localized: "setup.folder.destination", defaultValue: "Download location", bundle: strings)
-                    : String(localized: "setup.folder.existing", defaultValue: "Use existing model in place", bundle: strings)
-                let path = (session.source ?? session.downloadRoot).path
                 LabeledContent(locationLabel) {
-                    Text(path).lineLimit(1).truncationMode(.middle).help(path)
+                    Text(modelPath).lineLimit(2).truncationMode(.middle).help(modelPath)
                 }
                 .foregroundStyle(.secondary)
             }
             .disabled(!session.canChangeModel)
-            Divider()
-            Picker(String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)", bundle: strings), selection: $session.mtp) {
-                Text(String(localized: "settings.generation.mtp_off", defaultValue: "OFF — standard generation", bundle: strings)).tag("off")
-                Text(String(localized: "settings.generation.mtp_on", defaultValue: "ON — use model MTP head", bundle: strings)).tag("on")
+            if session.phase == .downloading {
+                Text(text("setup.wizard.model_locked", "The model and location are fixed while this download is running. You can still move between other steps."))
+                    .foregroundStyle(.secondary)
             }
-            .disabled(session.finishing || session.cancelling)
-            status
-            Spacer(minLength: 0)
+        }
+    }
+
+    private var mtpTitle: String {
+        String(localized: "settings.generation.mtp", defaultValue: "MTP (Multi-Token Prediction)", bundle: strings)
+    }
+    private var mtpOff: String {
+        String(localized: "settings.generation.mtp_off", defaultValue: "OFF — standard generation", bundle: strings)
+    }
+    private var mtpOn: String {
+        String(localized: "settings.generation.mtp_on", defaultValue: "ON — use model MTP head", bundle: strings)
+    }
+    private var startupTitle: String {
+        String(localized: "settings.startup.start_worker", defaultValue: "Start the local worker when sumire opens", bundle: strings)
+    }
+
+    private var usageStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Picker(mtpTitle, selection: $session.mtp) {
+                Text(mtpOff).tag("off")
+                Text(mtpOn).tag("on")
+            }
+            Text(String(localized: "settings.generation.mtp_alpha_hint", defaultValue: "OFF is recommended. ON is opt-in and uses the selected checkpoint’s embedded draft head.", bundle: strings))
+                .foregroundStyle(.secondary)
+            Toggle(startupTitle, isOn: $session.autoStart)
+            Text(text("setup.wizard.startup_detail", "This controls future launches. Setup starts the worker now to test the model."))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var connectionStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(text("setup.wizard.local_only", "The API is available only on this Mac. sumire generates a key; after setup you can copy it in Settings → Connection."))
+                .foregroundStyle(.secondary)
             HStack {
+                TextField(text("setup.wizard.port", "API port"), text: $session.portText)
+                    .textFieldStyle(.roundedBorder).monospacedDigit()
+                    .disabled(session.portOverride != nil)
+                    .frame(maxWidth: 245)
+                if session.portOverride == nil {
+                    Button(text("setup.wizard.default_port", "Use Default Port"), action: session.resetPort)
+                }
+            }
+            if session.portOverride != nil {
+                Text(text("setup.wizard.port_override", "The launch environment overrides the port."))
+                    .foregroundStyle(.secondary)
+            }
+            if session.port == nil {
+                Label(String(localized: "settings.connection.invalid_port", defaultValue: "Enter a port from 1024 to 65535.", bundle: strings), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+            } else if session.portInUse {
+                Label(String(localized: "setup.local.port_conflict", defaultValue: "The local API port is already in use.", bundle: strings), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+            } else if let url = session.apiURL {
+                Text(url.absoluteString).textSelection(.enabled).font(.system(.body, design: .monospaced))
+            }
+        }
+    }
+
+    private var reviewStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(text("setup.wizard.review_detail", "Your choices are saved only after the model passes a local generation test."))
+                .foregroundStyle(.secondary)
+            LabeledContent(text("setup.wizard.model", "Model"), value: session.modelLabel)
+            LabeledContent(locationLabel) { Text(modelPath).lineLimit(2).truncationMode(.middle).help(modelPath) }
+            LabeledContent(mtpTitle, value: session.mtp == "on" ? mtpOn : mtpOff)
+            LabeledContent(startupTitle, value: session.autoStart ? "✓" : "—")
+            if let url = session.apiURL {
+                LabeledContent(text("setup.wizard.connection", "Local API Connection"), value: url.absoluteString)
+            }
+        }
+    }
+
+    private var modelPath: String { (session.source ?? session.downloadRoot).path }
+    private var locationLabel: String {
+        session.source == nil
+            ? String(localized: "setup.folder.destination", defaultValue: "Download location", bundle: strings)
+            : String(localized: "setup.folder.existing", defaultValue: "Use existing model in place", bundle: strings)
+    }
+
+    private var footer: some View {
+        HStack {
+            if session.step != .language {
                 Button(String(localized: "setup.language.back", defaultValue: "Back", bundle: strings), action: session.back)
-                    .disabled(!session.canChangeModel)
-                Spacer()
-                Button(String(localized: "welcome.cancel", defaultValue: "Cancel", bundle: strings), role: .cancel) { session.cancel() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(session.cancelling)
-                if session.source == nil, !session.installed, session.phase == .idle {
-                    Button(String(localized: "setup.folder.download", defaultValue: "Start Download", bundle: strings), action: session.startDownload)
-                        .disabled(session.profile == nil || session.cancelling)
+                    .disabled(!session.canNavigate)
+            }
+            Spacer()
+            Button(String(localized: "welcome.cancel", defaultValue: "Cancel", bundle: strings), role: .cancel) {
+                session.cancel(close: session.step == .language && session.phase == .idle && !session.downloadFailed)
+            }
+            .keyboardShortcut(.cancelAction)
+            .disabled(session.cancelling)
+            if session.step == .review {
+                if session.finishing && session.phase == .downloading {
+                    Button(text("setup.wizard.edit", "Edit Choices"), action: session.editWhileWaiting)
                 }
                 Button(String(localized: "setup.finish", defaultValue: "Finish Setup", bundle: strings), action: session.finish)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!session.canFinish)
+            } else {
+                Button(nextTitle, action: session.next)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!session.canNavigate || (session.step == .model && session.profile == nil) || (session.step == .connection && session.port == nil))
             }
         }
+    }
+
+    private var nextTitle: String {
+        if session.step == .model, session.source == nil, !session.installed, session.phase != .downloading {
+            return text("setup.wizard.download_next", "Download and Continue")
+        }
+        return String(localized: "setup.language.continue", defaultValue: "Continue", bundle: strings)
     }
 
     @ViewBuilder private var status: some View {
         if session.cancelling {
             ProgressView(String(localized: "setup.cancelling", defaultValue: "Cancelling setup…", bundle: strings)).controlSize(.small)
         } else if let failure = session.failure {
-            Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            HStack {
+                Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                if session.downloadFailed && !session.selectingLanguage {
+                    Button(text("setup.wizard.retry", "Retry Download"), action: session.startDownload)
+                }
+            }
         } else if session.phase == .downloading, let total = session.profile?.downloadBytes, total > 0 {
             VStack(alignment: .leading, spacing: 4) {
                 ProgressView(value: Double(session.downloadBytes), total: Double(total)) {
@@ -187,13 +319,16 @@ private struct StartupSetupFlow: View {
             }
             .controlSize(.small)
         } else if session.phase == .checking {
-            ProgressView(String(localized: "setup.local.checking", defaultValue: "Checking the existing model without copying files…", bundle: strings)).controlSize(.small)
+            ProgressView(text("setup.wizard.checking", "Checking model files…")).controlSize(.small)
         } else if session.phase == .probing {
             ProgressView(String(localized: "setup.local.probe", defaultValue: "Loading the model and testing local generation…", bundle: strings)).controlSize(.small)
-        } else if session.installed {
-            Label(String(localized: "setup.folder.ready", defaultValue: "Model files found. Finish setup to verify and start sumire.", bundle: strings), systemImage: "checkmark.circle")
-                .foregroundStyle(.secondary)
+        } else if session.phase == .ready || (session.step != .language && session.installed) {
+            Label(text("setup.wizard.model_ready", "Model files are ready."), systemImage: "checkmark.circle").foregroundStyle(.secondary)
         }
+    }
+
+    private func text(_ key: String, _ fallback: String) -> String {
+        strings.localizedString(forKey: key, value: fallback, table: nil)
     }
 
     private static func size(_ bytes: Int64) -> String {
