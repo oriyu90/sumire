@@ -3,18 +3,19 @@ import SwiftUI
 
 @MainActor
 final class WelcomeWindowController: NSObject, NSWindowDelegate {
-    static let willCloseNotification = Notification.Name("SumireWelcomeWindowWillClose")
-
     private var window: NSWindow?
     private var session: SetupSession?
     private let services: AppServices
     private let reconfiguring: Bool
     private let didFinish: (AppConfig, ServerProcess?) -> Void
+    private let didClose: () -> Void
 
-    init(services: AppServices, reconfiguring: Bool, didFinish: @escaping (AppConfig, ServerProcess?) -> Void) {
+    init(services: AppServices, reconfiguring: Bool, didFinish: @escaping (AppConfig, ServerProcess?) -> Void,
+         didClose: @escaping () -> Void) {
         self.services = services
         self.reconfiguring = reconfiguring
         self.didFinish = didFinish
+        self.didClose = didClose
     }
 
     func show() {
@@ -42,7 +43,6 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
                 }
             }
             self.services.updateConfig(config)
-            self.services.bind(server: process)
             self.didFinish(config, process)
             self.window?.close()
             if let (message, offerSettings) = loginNotice {
@@ -104,7 +104,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         window = nil
         session = nil
-        NotificationCenter.default.post(name: Self.willCloseNotification, object: nil)
+        didClose()
     }
 }
 

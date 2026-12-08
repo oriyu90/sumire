@@ -79,9 +79,15 @@ final class AppControlServer {
                 }
             }
             guard clientFD >= 0 else { continue }
-
+            var noSignal: Int32 = 1
+            guard setsockopt(clientFD, SOL_SOCKET, SO_NOSIGPIPE, &noSignal,
+                             socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+                close(clientFD)
+                continue
+            }
             Task.detached { [weak self] in
-                await self?.handleClient(clientFD)
+                if let self { await self.handleClient(clientFD) }
+                else { close(clientFD) }
             }
         }
     }

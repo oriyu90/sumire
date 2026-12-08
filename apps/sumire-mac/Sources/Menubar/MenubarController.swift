@@ -126,7 +126,7 @@ final class MenubarController: NSObject, NSMenuDelegate {
         start.title = issue ? title("menubar.action.retry", "Retry Starting Server") : title("menubar.item.start_server", "Start Server")
         start.isEnabled = configured && !busy && canStart(state)
         stop.isEnabled = configured && !busy && canStop(state)
-        restart.isEnabled = configured && !busy && worker != nil && canRestart(state)
+        restart.isEnabled = configured && !busy && (canRestart(state) || worker?.isRecovering == true)
         copyConnection.isEnabled = !busy
         model.isEnabled = !busy
         diagnostics.title = issue ? title("menubar.action.recovery", "Show Problem and Next Steps…")
@@ -244,9 +244,7 @@ final class MenubarController: NSObject, NSMenuDelegate {
         guard !services.changingModel, let worker = services.server, !worker.setupTransition else { return }
         Task { @MainActor in
             do {
-                let force: Bool
-                if case .unresponsive = worker.state { force = true } else { force = false }
-                _ = try await worker.restart(force: force)
+                _ = try await worker.restart()
             } catch {
                 NSLog("sumire: manual restart failed — %@", error.localizedDescription)
             }

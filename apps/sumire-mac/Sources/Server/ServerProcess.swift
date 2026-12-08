@@ -148,11 +148,18 @@ final class ServerProcess: @unchecked Sendable {
     private var restartTask: Task<Void, Never>?
     private var stopTask: Task<Void, Never>?
     private var stopRevision = 0
+    private var recoverOnExit = false
+    #if DEBUG
+    private(set) var lastUnexpectedExit: Int32?
+    private(set) var lastUnexpectedExitWasSignal: Bool?
+    #endif
     private var startupDeadline: ContinuousClock.Instant?
     private(set) var shuttingDown = false
     var isRecovering: Bool { restartTask != nil }
     private let logURL: URL
     private var ipcSocket: Int32 = -1
+    private var ipcReader: DispatchSourceRead?
+    private var ipcBuffer = Data()
     private var workerEpoch: UUID?
     private var workerReady = false
     private var selectedVariant = LocalModelImport.variant
@@ -235,11 +242,6 @@ final class ServerProcess: @unchecked Sendable {
             break
         }
 
-        if !restartBudget.canRestart(), case .failed = state {
-            update(.blocked(reasons: ["restart_budget_exhausted"]))
-            throw StartError.spawnFailed("Restart budget exhausted (3/10min, 6/24h). Manual retry required.")
-        }
-
         do {
             return try startStoppedWorker(setupVariant: setupVariant, setupMTP: setupMTP, setupModelsRoot: setupModelsRoot,
                                           setupAPIKey: setupAPIKey, setupPort: setupPort, setupBind: setupBind,
@@ -299,6 +301,7 @@ final class ServerProcess: @unchecked Sendable {
     @MainActor
     func beginShutdown() {
         shuttingDown = true
+        recoverOnExit = false
         restartTask?.cancel()
         restartTask = nil
     }
@@ -311,6 +314,7 @@ final class ServerProcess: @unchecked Sendable {
 
     @MainActor
     private func stopWorker(timeout: TimeInterval) async {
+        recoverOnExit = false
         restartTask?.cancel()
         restartTask = nil
         if let existing = stopTask { await existing.value; return }
@@ -362,10 +366,14 @@ final class ServerProcess: @unchecked Sendable {
         guard !shuttingDown, !setupTransition, stopTask == nil else { throw StartError.restartSuperseded }
         stopRevision += 1
         let revision = stopRevision
-        await stopWorker(timeout: force ? 0 : stopGraceSeconds)
+        let resetBudget: Bool
+        if case .blocked = state { resetBudget = true } else { resetBudget = false }
+        let unresponsive: Bool
+        if case .unresponsive = state { unresponsive = true } else { unresponsive = false }
+        await stopWorker(timeout: force || unresponsive ? 0 : stopGraceSeconds)
         guard revision == stopRevision, !shuttingDown, !setupTransition else { throw StartError.restartSuperseded }
         guard process == nil else { throw StartError.previousWorkerStillRunning }
-        if force {
+        if resetBudget {
             restartBudget.reset()
             saveRestartBudget()
         }
@@ -435,6 +443,7 @@ final class ServerProcess: @unchecked Sendable {
 
         workerEpoch = UUID()
         do {
+            try startIPCReader()
             try proc.run()
             close(workerSocket)
         } catch {
@@ -445,10 +454,10 @@ final class ServerProcess: @unchecked Sendable {
             throw StartError.spawnFailed(error.localizedDescription)
         }
         process = proc
+        recoverOnExit = true
         startupDeadline = ContinuousClock.now + startupHandshakeTimeout
         update(.starting)
         startHealthCheckLoop()
-        startIPCReader()
     }
 
     private func makeArguments() -> [String] {
@@ -468,47 +477,42 @@ final class ServerProcess: @unchecked Sendable {
 
     // MARK: - IPC
 
-    private func startIPCReader() {
-        let expectedEpoch = workerEpoch
-        let readerFD = fcntl(ipcSocket, F_DUPFD_CLOEXEC, 0)
-        guard readerFD >= 0 else { return }
-        Task.detached { [weak self] in
-            defer { close(readerFD) }
-            guard let self else { return }
-            var buffer = Data()
-            while await MainActor.run(body: { self.workerEpoch == expectedEpoch && self.ipcSocket >= 0 }) {
-                var event = pollfd(fd: readerFD, events: Int16(POLLIN), revents: 0)
-                let ready = poll(&event, 1, 250)
-                if ready == 0 || (ready < 0 && errno == EINTR) { continue }
-                if ready < 0 { break }
-                var chunk = Data(count: 4096)
-                let bytesRead = chunk.withUnsafeMutableBytes { ptr in
-                    read(readerFD, ptr.baseAddress!, ptr.count)
-                }
-                if bytesRead < 0 && (errno == EAGAIN || errno == EINTR) { continue }
-                if bytesRead <= 0 { break }
-                chunk.count = bytesRead
-                buffer.append(chunk)
-                while buffer.count >= 4 {
-                    let length = buffer.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self).bigEndian }
-                    if length == 0 || length > 256 * 1024 {
-                        await MainActor.run {
-                            if self.workerEpoch == expectedEpoch { self.closeIPC() }
-                        }
-                        return
-                    }
-                    guard buffer.count >= 4 + Int(length) else { break }
-                    let messageData = Data(buffer.dropFirst(4).prefix(Int(length)))
-                    buffer.removeFirst(4 + Int(length))
-                    await MainActor.run {
-                        if self.workerEpoch == expectedEpoch { self.handleIPCMessage(messageData) }
-                    }
-                }
-            }
-            await MainActor.run {
-                if self.workerEpoch == expectedEpoch { self.closeIPC() }
-            }
+    private func startIPCReader() throws {
+        let epoch = workerEpoch
+        let fd = fcntl(ipcSocket, F_DUPFD_CLOEXEC, 0)
+        guard fd >= 0 else { throw StartError.ipcSetupFailed(String(cString: strerror(errno))) }
+        let reader = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        reader.setCancelHandler { close(fd) }
+        reader.setEventHandler { [weak self] in
+            guard let self, self.workerEpoch == epoch else { return }
+            self.readIPC(fd)
         }
+        ipcReader = reader
+        reader.activate()
+    }
+
+    private func readIPC(_ fd: Int32) {
+        var chunk = Data(count: 4096)
+        let count = chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress!, $0.count) }
+        if count < 0 && (errno == EAGAIN || errno == EINTR) { return }
+        guard count > 0 else { ipcDisconnected(); return }
+        chunk.count = count
+        ipcBuffer.append(chunk)
+        let epoch = workerEpoch
+        while ipcBuffer.count >= 4 {
+            let size = Int(ipcBuffer.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian })
+            guard size > 0, size <= 256 * 1024 else { ipcDisconnected(); return }
+            guard ipcBuffer.count >= 4 + size else { return }
+            let message = Data(ipcBuffer.dropFirst(4).prefix(size))
+            ipcBuffer.removeFirst(4 + size)
+            handleIPCMessage(message)
+            guard workerEpoch == epoch else { return }
+        }
+    }
+
+    private func ipcDisconnected() {
+        closeIPC()
+        if case .running(let pid) = state { update(.unresponsive(pid: pid)) }
     }
 
     private func handleIPCMessage(_ data: Data) {
@@ -588,7 +592,7 @@ final class ServerProcess: @unchecked Sendable {
         sendIPCMessage(["protocol_version": 1, "kind": "request", "id": id, "method": "runtime.status", "params": [:]])
     }
 
-    func sendIPCMessage(_ dict: [String: Any]) {
+    private func sendIPCMessage(_ dict: [String: Any]) {
         guard ipcSocket >= 0 else { return }
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
               !data.isEmpty, data.count <= 256 * 1024 else { return }
@@ -599,12 +603,14 @@ final class ServerProcess: @unchecked Sendable {
         let written = buffer.withUnsafeBytes { write(ipcSocket, $0.baseAddress!, buffer.count) }
         // A partial frame must not be followed by another IPC request.
         if written != buffer.count {
-            _ = shutdown(ipcSocket, SHUT_RDWR)
-            closeIPC()
+            ipcDisconnected()
         }
     }
 
     private func closeIPC() {
+        ipcReader?.cancel()
+        ipcReader = nil
+        ipcBuffer = Data()
         workerEpoch = nil
         modelLoadError = nil
         modelIsIdleUnloaded = false
@@ -630,11 +636,15 @@ final class ServerProcess: @unchecked Sendable {
         process = nil
         closeIPC()
 
-        if shuttingDown {
+        guard recoverOnExit, !shuttingDown else {
             update(.stopped)
             return
         }
-
+        recoverOnExit = false
+        #if DEBUG
+        lastUnexpectedExit = code
+        lastUnexpectedExitWasSignal = term.terminationReason == .uncaughtSignal
+        #endif
         try? WorkerFaultLog.record(.worker_exit, code: code, at: logURL)
         // Setup has not persisted its model, port, or temporary key yet.
         if verifyingSetup {
