@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 
 struct ModelDownload {
+    static let ownershipReceiptName = ".sumire-download-v1"
     typealias Progress = @Sendable (Int64, Int64) -> Void
     typealias Transfer = (URL, Int64, @escaping @Sendable (Int64) -> Void) async throws -> URL
 
@@ -84,7 +85,18 @@ struct ModelDownload {
             }
         }
         let existing = try fm.contentsOfDirectory(atPath: stage.path)
-        guard Set(existing).isSubset(of: Set(artifacts.keys)) else { throw Failure.invalidManifest }
+        let receipt = stage.appendingPathComponent(ownershipReceiptName)
+        let receiptData = Data(profile.revision.utf8)
+        let hadReceipt = existing.contains(ownershipReceiptName)
+        guard Set(existing).subtracting([ownershipReceiptName]).isSubset(of: Set(artifacts.keys)) else { throw Failure.invalidManifest }
+        if hadReceipt {
+            // A crash between writing the receipt and publishing the revision
+            // must not prevent resuming an otherwise valid download.
+            let flags = try receipt.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+            guard flags.isRegularFile == true, flags.isSymbolicLink != true,
+                  flags.fileSize == receiptData.count, try Data(contentsOf: receipt) == receiptData
+            else { throw Failure.invalidManifest }
+        }
 
         let total = profile.downloadBytes
         var received: Int64 = 0
@@ -131,6 +143,7 @@ struct ModelDownload {
         }
         try LocalModelImport.validate(stage, profile: profile)
         try Task.checkCancellation()
+        if !hadReceipt { try receiptData.write(to: receipt, options: .withoutOverwriting) }
         try fm.moveItem(at: stage, to: destination)
     }
 
