@@ -31,6 +31,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 import uvicorn
 
+from .chat_media import ContentDecoder, MAX_VISION_TOKENS, Media, MediaInputError
+from .chat_tools import ChatPrompt, ToolCall
 from .config_adapter import ConfigAdapter, RuntimeConfig
 from .paths import SumirePaths
 from .engine import ContextLimitExceeded, EngineManager, EngineUnavailable, TextStart, TextEnd
@@ -453,6 +455,13 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
         estimated_tokens = 0
         if isinstance(prompt, str):
             estimated_tokens = len(prompt.encode("utf-8", errors="replace"))
+        elif isinstance(prompt, ChatPrompt):
+            # The bounded request body includes schemas, call arguments and
+            # results. Charge these too, plus the template's fixed overhead.
+            uploads = [part for turn in prompt.messages if isinstance(turn["content"], tuple)
+                       for part in turn["content"] if isinstance(part, Media)]
+            media_bytes = sum(len(part.encoded) for part in uploads)
+            estimated_tokens = payload_bytes - media_bytes + (MAX_VISION_TOKENS if uploads else 0) + 128 + 16 * len(prompt.messages)
         elif isinstance(prompt, list):
             estimated_tokens = 16 + sum(16 + len(turn["content"].encode("utf-8", errors="replace")) for turn in prompt)
         elif "messages" in body:
@@ -526,7 +535,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
         if type(repetition_penalty) not in (float, int) or not 0 <= repetition_penalty <= 2:
             raise HTTPException(status_code=400, detail="Invalid repetition_penalty")
         try:
-            prompt = prompt_for(kind, body)
+            prompt = prompt_for(kind, body, parse_chat_content=ContentDecoder() if kind == "chat" else None)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
@@ -573,14 +582,20 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             start = await _while_client_connected(request, anext(events))
             if not isinstance(start, TextStart):
                 raise RuntimeError("Missing engine start frame")
-            wire = TextWire(kind, variant, start.input_tokens)
+            wire = TextWire(kind, variant, start.input_tokens,
+                            chat_prompt=prompt if isinstance(prompt, ChatPrompt) else None)
             if not stream:
-                pieces = []
                 async def collect():
+                    pieces = []
+                    calls = []
                     async for event in events:
                         if isinstance(event, TextEnd):
-                            return wire.json_result("".join(pieces), event)
-                        pieces.append(event)
+                            return wire.json_result("".join(pieces), event, calls)
+                        for part in wire.consume(event):
+                            if isinstance(part, ToolCall):
+                                calls.append(part)
+                            else:
+                                pieces.append(part)
                     raise RuntimeError("Missing engine terminal frame")
 
                 return await _while_client_connected(request, collect())
@@ -595,9 +610,10 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
                             for frame in wire.finish("".join(pieces), event, options.get("include_usage") is True):
                                 yield frame
                             return
-                        if kind == "responses":
-                            pieces.append(event)
-                        yield wire.delta(event)
+                        for part in wire.consume(event):
+                            if kind == "responses":
+                                pieces.append(part)
+                            yield wire.delta(part)
                     yield wire.failed()
                 except Exception:
                     yield wire.failed()
@@ -608,7 +624,7 @@ def create_app(config: RuntimeConfig, paths: SumirePaths, manager: EngineManager
             return response
         except EngineUnavailable:
             raise HTTPException(status_code=503, detail="Engine not available") from None
-        except ContextLimitExceeded as exc:
+        except (ContextLimitExceeded, MediaInputError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid prompt") from None

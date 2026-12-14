@@ -1,8 +1,9 @@
-"""Text-only Qwen4 BPE and MLX inference without checkpoint Python imports.
+"""Qwen4 BPE and MLX inference without checkpoint Python imports.
 
 The Qwen4 reference chat protocol distinguishes ordinary text from control
 segments. In particular, a literal <think> in user data is not a delimiter.
-This adapter deliberately does not implement tool calls or multimodal turns.
+The static tool scaffold follows the pinned Qwen4 chat template; neither the
+checkpoint's template nor its Python code is loaded at runtime.
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ from weakref import ref
 from pathlib import Path
 from typing import Callable, Iterator
 
+from .chat_media import VisionInput
+from .chat_tools import ChatPrompt
 from .config_adapter import RuntimeConfig, supports_ngram_ram
 from .prompt_cache import PromptCache
 
@@ -23,9 +26,20 @@ _QWEN4_PATTERN = (
 )
 _CONTROLS = {
     "<|endoftext|>": 248044, "<|im_start|>": 248045, "<|im_end|>": 248046,
+    "<|vision_start|>": 248053, "<|vision_end|>": 248054, "<|image_pad|>": 248056,
+    "<tool_call>": 248058, "</tool_call>": 248059,
     "<think>": 248068, "</think>": 248069,
 }
 _STOP_IDS = {248044, 248046}
+
+_TOOL_PROLOGUE = (
+    "# Tools\n\nYou may call one or more functions to assist with the user query.\n\n"
+    "You are provided with function signatures within <tools></tools> XML tags:\n<tools>\n"
+)
+_TOOL_EXAMPLE = (
+    "<function={function-name}>\n<parameter={parameter-name}>\n"
+    "{parameter-value}\n</parameter>\n</function>\n"
+)
 
 
 class Qwen4Tokenizer:
@@ -49,15 +63,39 @@ class Qwen4Tokenizer:
     def encode_text(self, text: str) -> list[int]:
         return self.encoding.encode_ordinary(text)
 
-    def encode_chat(self, messages: list[dict], *, reasoning: str = "off") -> list[int]:
-        if not messages or reasoning not in {"off", "low", "high", "xhigh"}:
+    def encode_chat(self, messages: list[dict] | ChatPrompt, *, reasoning: str = "off",
+                    encode_content: Callable[[tuple], list[int]] | None = None) -> list[int]:
+        chat = messages if isinstance(messages, ChatPrompt) else None
+        turns = chat.messages if chat is not None else messages
+        if not turns or reasoning not in {"off", "low", "high", "xhigh"}:
             raise ValueError("Invalid Qwen4 conversation")
         ids: list[int] = []
 
         def scaffold(s: str) -> None:
             ids.extend(self.encoding.encode(s, allowed_special=set(_CONTROLS)))
 
-        turns = [{"role": "system", "content": f"Reasoning effort is set to {reasoning}."}, *messages]
+        def data(s: str) -> None:
+            ids.extend(self.encode_text(s))
+
+        scaffold("<|im_start|>system\n")
+        data(f"Reasoning effort is set to {reasoning}.")
+        if chat is not None and (tools := chat.active_tools):
+            scaffold("\n\n")
+            scaffold(_TOOL_PROLOGUE)
+            for tool in tools:
+                data(json.dumps(tool, ensure_ascii=False, allow_nan=False))
+                scaffold("\n")
+            scaffold("</tools>\n\nIf you choose to call a function, use exactly this format:\n")
+            scaffold("<tool_call>\n")
+            data(_TOOL_EXAMPLE)
+            scaffold("</tool_call>")
+            if chat.named_tool is not None:
+                data(f"\n\nYou must call the function {chat.named_tool} exactly once in the next reply.")
+            elif chat.choice == "required":
+                data("\n\nYou must call a function in the next reply.")
+            if not chat.parallel and chat.named_tool is None:
+                data("\n\nDo not call more than one function in the next reply.")
+        scaffold("<|im_end|>\n")
         for turn in turns:
             if not isinstance(turn, dict):
                 raise ValueError("Invalid Qwen4 turn")
@@ -65,8 +103,13 @@ class Qwen4Tokenizer:
             if role == "developer":
                 role = "system"
             content = turn.get("content")
-            if role not in ("system", "user", "assistant") or not isinstance(content, str) or turn.get("tool_calls"):
-                raise ValueError("Only system, user and assistant text turns are supported")
+            media_content = (chat is not None and role == "user" and isinstance(content, tuple)
+                             and encode_content is not None)
+            if role not in ("system", "user", "assistant", "tool") or not (isinstance(content, str) or media_content):
+                raise ValueError("Invalid Qwen4 text turn")
+            calls = turn.get("tool_calls") or ()
+            if (calls and (role != "assistant" or chat is None)) or (role == "tool" and chat is None):
+                raise ValueError("Tool history requires a normalized Chat Completions prompt")
             scaffold(f"<|im_start|>{role}\n")
             if role == "assistant":
                 reason = turn.get("reasoning_content", turn.get("reasoning")) or ""
@@ -76,8 +119,23 @@ class Qwen4Tokenizer:
                 ids.extend(self.encode_text(reason.strip()))
                 scaffold("</think>")
                 content = content.strip()
-            ids.extend(self.encode_text(content))
-            scaffold("<|im_end|>\n")
+            if media_content:
+                ids.extend(encode_content(content))
+            else:
+                data(content)
+            for call in calls:
+                fn = call["function"]
+                markup = [f"<function={fn['name']}>\n"]
+                for key, value in fn["arguments"].items():
+                    value = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, allow_nan=False)
+                    markup.append(f"<parameter={key}>\n{value}\n</parameter>\n")
+                markup.append("</function>\n")
+                scaffold("<tool_call>\n")
+                data("".join(markup))
+                scaffold("</tool_call>")
+            # Qwen4 has its own tool role. IDs were used to order results before
+            # tokenization; neither IDs nor legacy <tool_response> are rendered.
+            scaffold("\n<|im_end|>\n" if role == "tool" else "<|im_end|>\n")
         scaffold("<|im_start|>assistant\n<think>")
         if reasoning == "off":
             scaffold("</think>")
@@ -147,13 +205,32 @@ class Qwen4TextModel:
     def mtp_enabled(self) -> bool:
         return self._batched_model is not None
 
+    def prepare_vision(self, prompt: ChatPrompt):
+        settings = self.model.config.vision_config
+        if settings is None:
+            raise ValueError("The loaded checkpoint has no vision encoder")
+        visual = VisionInput(settings)
+
+        def encode_content(parts):
+            ids = []
+            for part in parts:
+                if isinstance(part, str):
+                    ids.extend(self.tokenizer.encode_text(part))
+                else:
+                    ids.extend(visual.encode(part, self.tokenizer.encode_text))
+            return ids
+
+        return self.tokenizer.encode_chat(prompt, encode_content=encode_content), visual
+
     def _tokens(self, ids: list[int], max_tokens: int, temperature: float, *,
-                top_p: float, top_k: int, repetition_penalty: float, prefill_step_size: int) -> Iterator[int]:
+                top_p: float, top_k: int, repetition_penalty: float, prefill_step_size: int,
+                on_cached_tokens: Callable[[int], None] | None = None,
+                vision: VisionInput | None = None) -> Iterator[int]:
         from mlx_lm.sample_utils import make_sampler, make_logits_processors
 
         sampler = make_sampler(temp=temperature, top_p=top_p, top_k=top_k)
         processors = make_logits_processors(repetition_penalty=repetition_penalty or None)
-        if self._batched_model is not None:
+        if self._batched_model is not None and vision is None:
             from mlx_lm.generate import BatchGenerator
 
             batch = BatchGenerator(
@@ -180,7 +257,13 @@ class Qwen4TextModel:
 
             opts = {}
             cached = 0
-            cache = self.prompt_cache
+            # Only text prefixes can use the text-only snapshot cache. Media
+            # uses the same loaded model through the ordinary VLM decoder;
+            # text-only requests retain their configured MTP path.
+            cache = self.prompt_cache if vision is None else None
+            pixel_values = None
+            if vision is not None:
+                pixel_values, opts["image_grid_thw"] = vision.arrays()
             lm = self.model.language_model
             if cache is not None:
                 cached, state = cache.lookup(ids, prefill_step_size)
@@ -197,7 +280,9 @@ class Qwen4TextModel:
                 if boundary > cached:
                     opts["prompt_cache_checkpoint_len"] = boundary - cached
                     opts["prompt_cache_checkpoint"] = lambda n, c: cache.store(ids, prefill_step_size, cached + n, c)
-            tokens = generate_step(mx.array([ids[cached:]]), self.model, pixel_values=None, mask=None,
+            if cached and on_cached_tokens is not None:
+                on_cached_tokens(cached)
+            tokens = generate_step(mx.array([ids[cached:]]), self.model, pixel_values=pixel_values, mask=None,
                                    max_tokens=max_tokens, sampler=sampler, logits_processors=processors,
                                    prefill_step_size=prefill_step_size, **opts)
             # qwen3_5's language wrapper stores RoPE metadata on the model.
@@ -223,10 +308,13 @@ class Qwen4TextModel:
         self, ids: list[int], *, max_tokens: int, temperature: float,
         top_p: float = 0.95, top_k: int = 50, repetition_penalty: float = 1.1,
         prefill_step_size: int = 2048, on_token: Callable[[], None] | None = None,
+        on_cached_tokens: Callable[[int], None] | None = None,
+        vision: VisionInput | None = None,
     ) -> Iterator[str]:
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         tokens = self._tokens(ids, max_tokens, temperature, top_p=top_p, top_k=top_k,
-                              repetition_penalty=repetition_penalty, prefill_step_size=prefill_step_size)
+                              repetition_penalty=repetition_penalty, prefill_step_size=prefill_step_size,
+                              on_cached_tokens=on_cached_tokens, vision=vision)
         try:
             for token_id in tokens:
                 if token_id in _STOP_IDS:

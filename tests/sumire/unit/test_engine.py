@@ -82,6 +82,41 @@ class TestEngineShutdown(unittest.IsolatedAsyncioTestCase):
     async def test_immediate_stops_active_generator(self):
         await self.run_active_generation(immediate=True)
 
+    async def test_generation_metrics_exclude_first_decode_token_and_abandoned_requests(self):
+        events = []
+
+        def generate(*args, **kwargs):
+            kwargs["on_cached_tokens"](2)
+            for part in ("first", "second"):
+                kwargs["on_token"]()
+                yield part
+
+        control = SimpleNamespace(_send_event=lambda event, **data: events.append((event, data)))
+        engine = EngineManager(None, None, None, control, RuntimeConfig())
+        engine._model = SimpleNamespace(tokenizer=SimpleNamespace(encode_chat=lambda _: [1, 2, 3]), generate=generate)
+        engine._current_variant = "oq4e"
+        engine._state["engine_loaded"] = True
+        try:
+            stream = engine.stream_text("oq4e", [], 8, 0)
+            self.assertEqual(await anext(stream), TextStart(3))
+            self.assertEqual(await anext(stream), "first")
+            await stream.aclose()
+            self.assertEqual(events, [])
+
+            result = await engine.generate_chat("oq4e", [], 8, 0)
+            self.assertEqual(result, ("firstsecond", 3, 2))
+            (event, data), = events
+            self.assertEqual(event, "telemetry.completed")
+            self.assertEqual(set(data), {"progress"})
+            metric = data["progress"]
+            self.assertEqual(set(metric), {"input_tokens", "cached_tokens", "decode_tokens", "prefill_seconds", "decode_seconds"})
+            self.assertEqual((metric["input_tokens"], metric["cached_tokens"], metric["decode_tokens"]), (3, 2, 1))
+            self.assertGreaterEqual(metric["prefill_seconds"], 0)
+            self.assertGreaterEqual(metric["decode_seconds"], 0)
+        finally:
+            engine._model = None
+            engine.shutdown()
+
     async def test_closing_stream_releases_model_for_next_request(self):
         closed = threading.Event()
 

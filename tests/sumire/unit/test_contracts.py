@@ -6,6 +6,8 @@ import json
 import unittest
 from pathlib import Path
 
+from jsonschema import Draft7Validator
+
 
 class TestContracts(unittest.TestCase):
     def setUp(self):
@@ -54,6 +56,22 @@ class TestContracts(unittest.TestCase):
         self.assertIn("properties", data)
         self.assertIn("protocol_version", data["properties"])
         self.assertIn("kind", data["properties"])
+
+    def test_ipc_dashboard_telemetry_requires_only_numeric_metrics(self):
+        schema = json.loads((self.contracts_dir / "ipc.schema.json").read_text(encoding="utf-8"))
+        validator = Draft7Validator(schema)
+        event = {"protocol_version": 1, "kind": "event", "event": "telemetry.completed"}
+        metrics = {"input_tokens": 10, "cached_tokens": 2, "decode_tokens": 4,
+                   "prefill_seconds": 0.5, "decode_seconds": 1.0}
+        validator.validate({**event, "progress": metrics})
+        self.assertFalse(validator.is_valid(event))
+        self.assertFalse(validator.is_valid({**event, "progress": {**metrics, "prompt": "fixture"}}))
+        for field in metrics:
+            with self.subTest(field=field):
+                missing = {key: value for key, value in metrics.items() if key != field}
+                self.assertFalse(validator.is_valid({**event, "progress": missing}))
+                self.assertFalse(validator.is_valid({**event, "progress": {**metrics, field: "not a number"}}))
+        validator.validate({**event, "event": "operation.progress", "progress": {"phase": "fixture"}})
 
     def test_runtime_paths_schema_exists(self):
         path = self.contracts_dir / "runtime-paths.schema.json"

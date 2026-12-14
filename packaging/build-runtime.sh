@@ -23,7 +23,7 @@ mkdir -p "$EXPORT/$SITE_REL"
     -r "$HERE/runtime-requirements.lock"
 PYTHONHOME="$EXPORT/cpython-3.11" PYTHONPATH="$REPO:$EXPORT/$SITE_REL" HF_HUB_OFFLINE=1 \
     "$EXPORT/cpython-3.11/bin/python3.11" -B -s -c '
-import fastapi, jsonschema, uvicorn
+import av, fastapi, jsonschema, uvicorn
 from sumire.patches.mlx_vlm_qwen4_exp_compat import apply_mlx_vlm_qwen4_exp_compat_patch
 assert apply_mlx_vlm_qwen4_exp_compat_patch()
 print("Independent sumire runtime imports passed")'

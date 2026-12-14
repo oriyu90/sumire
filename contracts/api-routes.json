@@ -7,5 +7,10 @@
     "POST /v1/messages",
     "POST /v1/responses"
   ],
+  "chat_completions": {
+    "input": ["text", "image_url (PNG/JPEG/WebP data URL)", "video_url (H.264/HEVC MP4 data URL, sampled frames)"],
+    "tools": "Client-defined function calls and client-supplied results, JSON and SSE. No server-side execution or strict schemas.",
+    "media_limits": {"total_decoded_bytes": 12582912, "parts": 8, "video_seconds": 30, "sampled_frames": 8, "vision_tokens": 4096}
+  },
   "notes": "All other routes return 404. /admin*, /chat*, Web static assets, benchmark, audio, embeddings, reranker, cluster, MCP, websearch are not registered in distribution builds."
 }

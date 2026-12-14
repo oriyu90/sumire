@@ -36,6 +36,7 @@ invented.
 | [tokenizers](https://github.com/huggingface/tokenizers) | `>=0.19.0` | `pyproject.toml` | Apache-2.0 |
 | [FastAPI](https://github.com/fastapi/fastapi) | `>=0.108.0` | `pyproject.toml` | MIT |
 | [uvicorn](https://github.com/encode/uvicorn) | `>=0.23.0` | `pyproject.toml` | BSD-3-Clause |
+| [PyAV](https://github.com/PyAV-Org/PyAV) | `av==18.1.1` | `packaging/runtime-requirements.lock` | BSD-3-Clause (the wheel also includes FFmpeg libraries) |
 | [numpy](https://github.com/numpy/numpy) | `>=1.24.0,<2.4` | `pyproject.toml` | BSD-3-Clause |
 | [Jinja2](https://github.com/pallets/jinja) | `>=3.1.6` | `pyproject.toml` | BSD-3-Clause |
 | [PyYAML](https://github.com/yaml/pyyaml) | `>=6.0` | `pyproject.toml` | MIT |

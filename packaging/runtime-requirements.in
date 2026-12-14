@@ -1,4 +1,6 @@
 # macOS arm64 embedded distribution runtime. This is not the legacy CLI extra.
+# Decode MP4 from a bounded in-memory stream with no file or URL access.
+av==18.1.1
 fastapi==0.165.2
 jsonschema==4.26.0
 uvicorn==0.55.0

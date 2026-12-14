@@ -1,10 +1,11 @@
-"""Wire adapters for the four stateless, text-only inference endpoints."""
+"""Wire adapters for the four stateless inference endpoints."""
 from __future__ import annotations
 
 import json
 import time
 import uuid
 
+from .chat_tools import ChatOutput, ChatPrompt, ToolCall, normalize_chat
 from .engine import TextEnd
 
 
@@ -32,13 +33,16 @@ def _messages(value):
     return result
 
 
-def prompt_for(kind: str, body: dict):
-    if body.get("tools") or body.get("tool_choice") not in (None, "none"):
+def prompt_for(kind: str, body: dict, *, parse_chat_content=None):
+    if kind != "chat" and (body.get("tools") or body.get("tool_choice") not in (None, "none")
+                           or any(k in body for k in ("functions", "function_call"))):
         raise ValueError("Tool calls are not supported")
     if body.get("n", 1) != 1:
         raise ValueError("Only one output per request is supported")
     if body.get("stop") or body.get("stop_sequences"):
         raise ValueError("Custom stop sequences are not supported in this alpha")
+    if kind == "chat":
+        return normalize_chat(body, parse_content=_text, parse_user_content=parse_chat_content)
     if kind == "responses" and (body.get("store") not in (None, False) or
                                 body.get("previous_response_id") is not None or body.get("conversation") is not None):
         raise ValueError("RESPONSES_STATELESS_ONLY")
@@ -62,7 +66,7 @@ def prompt_for(kind: str, body: dict):
 
 
 class TextWire:
-    def __init__(self, kind: str, model: str, input_tokens: int):
+    def __init__(self, kind: str, model: str, input_tokens: int, *, chat_prompt: ChatPrompt | None = None):
         self.kind = kind
         self.model = model
         self.input_tokens = input_tokens
@@ -71,6 +75,16 @@ class TextWire:
         self.item_id = "msg_" + uuid.uuid4().hex
         self.created = int(time.time())
         self.sequence = 0
+        self.chat_output = ChatOutput(chat_prompt) if chat_prompt is not None else None
+
+    def consume(self, text):
+        if self.chat_output is None:
+            yield text
+        else:
+            yield from self.chat_output.feed(text)
+
+    def _reason(self, end):
+        return self.chat_output.finish_reason(end.reason) if self.chat_output is not None else end.reason
 
     def _openai(self, kind):
         return {"id": self.id, "object": kind, "created": self.created, "model": self.model}
@@ -104,7 +118,7 @@ class TextWire:
                 "usage": None if end is None else {"input_tokens": self.input_tokens,
                     "output_tokens": end.output_tokens, "total_tokens": self.input_tokens + end.output_tokens}}
 
-    def json_result(self, text: str, end: TextEnd) -> dict:
+    def json_result(self, text: str, end: TextEnd, tool_calls: list[ToolCall]) -> dict:
         if self.kind == "messages":
             return self._message([{"type": "text", "text": text}], end)
         if self.kind == "responses":
@@ -112,11 +126,14 @@ class TextWire:
             return self._response([self._output_item(status, [self._output_text(text)])], end)
         if self.kind == "chat":
             data = self._openai("chat.completion")
-            choice = {"message": {"role": "assistant", "content": text}}
+            message = {"role": "assistant", "content": text if text or not tool_calls else None}
+            if tool_calls:
+                message["tool_calls"] = [call.wire() for call in tool_calls]
+            choice = {"message": message}
         else:
             data = self._openai("text_completion")
             choice = {"text": text, "logprobs": None}
-        data.update(choices=[{"index": 0, "finish_reason": end.reason, **choice}], usage=self._openai_usage(end))
+        data.update(choices=[{"index": 0, "finish_reason": self._reason(end), **choice}], usage=self._openai_usage(end))
         return data
 
     @staticmethod
@@ -130,10 +147,16 @@ class TextWire:
             self.sequence += 1
         return self._sse({"type": kind, **data}, kind)
 
-    def _chunk(self, text=None, reason=None, initial=False):
+    def _chunk(self, text=None, reason=None, initial=False, tool_call=None):
         if self.kind == "chat":
             payload = self._openai("chat.completion.chunk")
-            choice = {"delta": {"role": "assistant", "content": ""} if initial else {} if text is None else {"content": text}}
+            if tool_call is not None:
+                delta = {"tool_calls": [{"index": tool_call.index, **tool_call.wire()}]}
+            elif initial:
+                delta = {"role": "assistant", "content": ""}
+            else:
+                delta = {} if text is None else {"content": text}
+            choice = {"delta": delta}
         else:
             payload = self._openai("text_completion")
             choice = {"text": text or "", "logprobs": None}
@@ -154,6 +177,8 @@ class TextWire:
                               part=self._output_text(""))
 
     def delta(self, text):
+        if isinstance(text, ToolCall):
+            return self._chunk(tool_call=text)
         if self.kind == "messages":
             return self._named("content_block_delta", index=0, delta={"type": "text_delta", "text": text})
         if self.kind == "responses":
@@ -177,7 +202,7 @@ class TextWire:
             yield self._named("response.output_item.done", output_index=0, item=item)
             yield self._named(f"response.{status}", response=self._response([item], end))
         else:
-            yield self._chunk(reason=end.reason)
+            yield self._chunk(reason=self._reason(end))
             if include_usage:
                 kind = "chat.completion.chunk" if self.kind == "chat" else "text_completion"
                 yield self._sse({**self._openai(kind), "choices": [], "usage": self._openai_usage(end)})
