@@ -49,14 +49,17 @@ def _make_handlers(
 ) -> Dict[str, Any]:
     def runtime_hello(params: Dict[str, Any]) -> Dict[str, Any]:
         _state["state"] = "idle_unloaded"
+        real_engine = os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1"
         return {
             "protocol_version": CONTROL_PROTOCOL_VERSION,
             "build": BUILD_INFO,
             "config_revision": config_adapter._config_revision,
             "capabilities": {
-                "mtp": os.environ.get("SUMIRE_DEV_STUB_ENGINE") != "1",
+                "mtp": real_engine,
                 "streaming": True,
-                "tools": False,
+                "tools": real_engine,
+                "image_input": real_engine,
+                "video_input": real_engine,
             },
         }
 

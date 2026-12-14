@@ -51,13 +51,14 @@ struct SettingsView: View {
                     case .model: model
                     case .storage: storage
                     case .generation: outputSettings; contextSettings; generation; cacheSettings
+                    case .dashboard: dashboard
                     case .connection: connection
                     case .diagnostics: diagnostics
-                    case .maintenance: maintenance
+                    case .maintenance: maintenance; uninstallControls
                     }
                 }
                 .formStyle(.grouped)
-                .disabled(services.changingModel)
+                .disabled(services.changingModel || services.uninstalling)
                 if let feedback {
                     Divider()
                     Label(feedback, systemImage: failed ? "exclamationmark.triangle" : "checkmark.circle")
@@ -146,8 +147,7 @@ struct SettingsView: View {
             Text(tuningCopy(strings, "settings.basics.menu_guide", "Click the sumire icon at the top of your screen to start or stop the server. Closing Settings leaves sumire running in the menu bar."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(tuningCopy(strings, "menubar.action.connect", "Connect Another App…")) { selection = .connection }
-            Button(tuningCopy(strings, "menubar.action.diagnostics", "Status and Troubleshooting…")) { selection = .diagnostics }
+            Button(SettingsSection.dashboard.title) { selection = .dashboard }
         }
     }
 
@@ -356,21 +356,58 @@ struct SettingsView: View {
         }
     }
 
-    private var connection: some View {
-        Section(header: Text(String(localized: "settings.connection.api", defaultValue: "API")),
-                footer: Text(startupText(AppLanguage.current.bundle, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))) {
-            Text(tuningCopy(AppLanguage.current.bundle, "settings.connection.guide", "In your other app, choose an OpenAI-compatible provider and enter the API URL, model ID and API key below. Start the sumire server from the menu bar before connecting."))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            LabeledContent(String(localized: "settings.connection.host", defaultValue: "Host"), value: endpointHost)
-            if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") {
-                LabeledContent(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.connection", value: "Local API Connection", table: nil)) {
-                    Text(url.absoluteString).textSelection(.enabled)
+    private var dashboard: some View {
+        let strings = AppLanguage.current.bundle
+        let apiURL = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1")?.absoluteString
+        let modelID = (useRunningEndpoint ? services.server?.selectedVariant : nil) ?? services.config.selectedVariant
+        return Group {
+            Section(tuningCopy(strings, "dashboard.connection", "Connection Details")) {
+                LabeledContent(tuningCopy(strings, "settings.basics.server", "Local server"), value: serverLabel)
+                LabeledContent("API URL") {
+                    Text(apiURL ?? "—").textSelection(.enabled)
+                }
+                if let apiURL {
+                    Button(tuningCopy(strings, "menubar.item.copy_url", "Copy API URL")) { copy(apiURL) }
+                }
+                LabeledContent(tuningCopy(strings, "settings.connection.model_id", "Model ID")) {
+                    Text(modelID).textSelection(.enabled)
+                }
+                Button(tuningCopy(strings, "menubar.item.copy_model_id", "Copy Model ID")) { copy(modelID) }
+                LabeledContent(tuningCopy(strings, "dashboard.key", "API key")) {
+                    Text("••••••••").accessibilityLabel(tuningCopy(strings, "dashboard.key.hidden", "Hidden"))
+                }
+                Button(tuningCopy(strings, "menubar.item.copy_api_key", "Copy API Key")) {
+                    guard let key = try? APIKeyGenerator.effectiveKey(fallback: services.config.apiKey) else {
+                        failed = true
+                        feedback = tuningCopy(strings, "settings.connection.key_unavailable", "No local API key is available.")
+                        return
+                    }
+                    copy(key)
                 }
             }
-            LabeledContent(tuningCopy(AppLanguage.current.bundle, "settings.connection.model_id", "Model ID")) {
-                Text(services.config.selectedVariant).textSelection(.enabled)
+            Section(header: Text(tuningCopy(strings, "dashboard.recent", "Last 24 Hours")),
+                    footer: Text(tuningCopy(strings, "dashboard.metric.note", "Completed requests only. Prefill includes the first decode step. History is kept in memory until you quit sumire."))) {
+                TimelineView(.everyMinute) { _ in
+                    let recent = services.dashboardHistory.summary()
+                    LabeledContent(tuningCopy(strings, "dashboard.decode", "Average decode"), value: speed(recent.decodeRate))
+                    LabeledContent(tuningCopy(strings, "dashboard.prefill", "Average prefill"), value: speed(recent.prefillRate))
+                    LabeledContent(tuningCopy(strings, "dashboard.requests", "Completed requests"), value: recent.requests.formatted())
+                    LabeledContent(tuningCopy(strings, "dashboard.cache", "Cached input share"), value: recent.cachedShare?.formatted(.percent.precision(.fractionLength(1))) ?? "—")
+                }
             }
+        }
+    }
+
+    private func speed(_ value: Double?) -> String {
+        value.map { $0.formatted(.number.precision(.fractionLength(1))) + " tok/s" } ?? "—"
+    }
+
+    private var connection: some View {
+        let strings = AppLanguage.current.bundle
+        return Section(header: Text(String(localized: "settings.connection.api", defaultValue: "API")),
+                footer: Text(startupText(strings, "port.guide", "The port is the number other apps use to find sumire on your Mac. Keep 8124 unless it is already in use. Choose a free number from 1,024 to 65,535 if you need to change it."))) {
+            Button(SettingsSection.dashboard.title) { selection = .dashboard }
+            LabeledContent(String(localized: "settings.connection.host", defaultValue: "Host"), value: endpointHost)
             TextField(String(localized: "settings.connection.next_port", defaultValue: "Port on next worker start"), text: $portText)
                 .monospacedDigit()
                 .disabled(portOverridden)
@@ -379,19 +416,6 @@ struct SettingsView: View {
             if portOverridden {
                 Text(AppLanguage.current.bundle.localizedString(forKey: "setup.wizard.port_override", value: "The launch environment overrides the port.", table: nil))
                     .foregroundStyle(.secondary)
-            }
-            Button(String(localized: "menubar.item.copy_url", defaultValue: "Copy API URL")) {
-                if let url = AppConfig.httpURL(host: endpointHost, port: endpointPort, path: "/v1") { copy(url.absoluteString) }
-            }
-            Button(tuningCopy(AppLanguage.current.bundle, "menubar.item.copy_model_id", "Copy Model ID")) { copy(services.config.selectedVariant) }
-            Button(tuningCopy(AppLanguage.current.bundle, "menubar.item.copy_api_key", "Copy API Key")) {
-                // Only resolve a Keychain value after explicit user action.
-                guard let key = try? APIKeyGenerator.effectiveKey(fallback: services.config.apiKey) else {
-                    failed = true
-                    feedback = String(localized: "settings.connection.key_unavailable", defaultValue: "No local API key is available.")
-                    return
-                }
-                copy(key)
             }
         }
     }
@@ -438,11 +462,25 @@ struct SettingsView: View {
 
     private var maintenance: some View {
         Section(header: Text(String(localized: "settings.maintenance.version", defaultValue: "Version")),
-                footer: Text(String(localized: "settings.maintenance.alpha_no_updates", defaultValue: "Automatic updates and full removal are not available in this alpha."))) {
+                footer: Text(tuningCopy(AppLanguage.current.bundle, "settings.maintenance.no_auto_updates", "Automatic updates are not available in this alpha."))) {
             LabeledContent("sumire", value: ProductIdentity.fullVersionString)
             Link(String(localized: "settings.maintenance.releases", defaultValue: "GitHub Releases"),
                  destination: URL(string: "https://github.com/oriyu90/sumire/releases")!)
         }
+    }
+
+    private var uninstallControls: some View {
+        let strings = AppLanguage.current.bundle
+        return Section(header: Text(tuningCopy(strings, "uninstall.section", "Uninstall")),
+                       footer: Text(tuningCopy(strings, "uninstall.hint", "Use the installed copy of sumire. Imported original models are never removed."))) {
+            Button(tuningCopy(strings, "uninstall.keep", "Uninstall sumire (Keep Models)…"), role: .destructive) {
+                services.requestUninstall?(.keepModels)
+            }
+            Button(tuningCopy(strings, "uninstall.models", "Uninstall sumire and Managed Models…"), role: .destructive) {
+                services.requestUninstall?(.removeModels)
+            }
+        }
+        .disabled(services.requestUninstall == nil)
     }
 
     private var portOverridden: Bool { ProcessInfo.processInfo.environment["SUMIRE_PORT"].flatMap(Int.init) != nil }
@@ -517,7 +555,7 @@ struct SettingsView: View {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, startup, model, storage, generation, connection, diagnostics, maintenance
+    case general, startup, model, storage, generation, dashboard, connection, diagnostics, maintenance
     var id: Self { self }
     var title: String {
         switch self {
@@ -526,6 +564,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .model: return String(localized: "settings.section.model", defaultValue: "Model", bundle: AppLanguage.current.bundle)
         case .storage: return String(localized: "settings.section.storage", defaultValue: "Storage", bundle: AppLanguage.current.bundle)
         case .generation: return String(localized: "settings.section.generation", defaultValue: "Generation", bundle: AppLanguage.current.bundle)
+        case .dashboard: return tuningCopy(AppLanguage.current.bundle, "dashboard.title", "Dashboard")
         case .connection: return String(localized: "settings.section.connection", defaultValue: "Connection", bundle: AppLanguage.current.bundle)
         case .diagnostics: return String(localized: "settings.section.diagnostics", defaultValue: "Diagnostics", bundle: AppLanguage.current.bundle)
         case .maintenance: return String(localized: "settings.section.maintenance", defaultValue: "Maintenance", bundle: AppLanguage.current.bundle)
@@ -538,6 +577,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .model: return "shippingbox"
         case .storage: return "externaldrive"
         case .generation: return "text.bubble"
+        case .dashboard: return "chart.bar.xaxis"
         case .connection: return "network"
         case .diagnostics: return "stethoscope"
         case .maintenance: return "wrench.and.screwdriver"

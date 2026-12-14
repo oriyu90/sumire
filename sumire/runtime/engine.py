@@ -18,6 +18,7 @@ from typing import Dict, Any, Optional
 from dataclasses import dataclass, field
 from enum import Enum
 
+from .chat_tools import ChatPrompt
 from .config_adapter import RuntimeConfig
 from .profiles import ProfileRegistry, ProfileStatus
 from .control import create_error_response
@@ -508,7 +509,11 @@ class EngineManager:
         model = self._model
         if model is None or cancel.is_set() or self._stop_generation.is_set():
             raise EngineUnavailable()
-        ids = model.tokenizer.encode_text(prompt) if isinstance(prompt, str) else model.tokenizer.encode_chat(prompt)
+        vision_options = {}
+        if isinstance(prompt, ChatPrompt) and any(isinstance(turn["content"], tuple) for turn in prompt.messages):
+            ids, vision_options["vision"] = model.prepare_vision(prompt)
+        else:
+            ids = model.tokenizer.encode_text(prompt) if isinstance(prompt, str) else model.tokenizer.encode_chat(prompt)
         if not ids:
             raise ValueError("Prompt is empty")
         if max_tokens is None:
@@ -521,18 +526,45 @@ class EngineManager:
             raise ContextLimitExceeded(len(ids), max_tokens, context_limit)
         yield TextStart(len(ids))
         output_tokens = 0
+        cached_tokens = 0
+        prefill_seconds = None
+        decode_seconds = 0.0
+        decode_tokens = 0
+
+        def report_cache(count):
+            nonlocal cached_tokens
+            cached_tokens = count
 
         def count_token():
             nonlocal output_tokens
             output_tokens += 1
 
-        generator = model.generate(ids, max_tokens=max_tokens, on_token=count_token, **sampling)
+        generator = model.generate(ids, max_tokens=max_tokens, on_token=count_token,
+                                   on_cached_tokens=report_cache, **vision_options, **sampling)
         try:
             while not cancel.is_set() and not self._stop_generation.is_set():
+                before = output_tokens
+                start = time.perf_counter()
                 part = next(generator, None)
+                elapsed = time.perf_counter() - start
                 if cancel.is_set() or self._stop_generation.is_set():
                     raise EngineUnavailable()
+                if prefill_seconds is None:
+                    prefill_seconds = elapsed
+                elif output_tokens > before:
+                    decode_tokens += output_tokens - before
+                    decode_seconds += elapsed
                 if part is None:
+                    if self.control is not None:
+                        try:
+                            self.control._send_event("telemetry.completed", progress={
+                                "input_tokens": len(ids), "cached_tokens": cached_tokens,
+                                "decode_tokens": decode_tokens, "prefill_seconds": prefill_seconds,
+                                "decode_seconds": decode_seconds,
+                            })
+                        except OSError:
+                            # Parent may have closed the control socket during shutdown.
+                            pass
                     yield TextEnd(output_tokens, "length" if output_tokens >= max_tokens else "stop")
                     return
                 if part:

@@ -39,7 +39,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         switch self {
         case .basics: return [.general, .startup]
         case .model: return [.model, .storage, .generation]
-        case .service: return [.connection, .diagnostics]
+        case .service: return [.dashboard, .connection, .diagnostics]
         }
     }
 }
@@ -80,6 +80,8 @@ extension SettingsSection {
             return String(localized: "settings.subtitle.generation",
                           defaultValue: "Options applied on the next worker start.",
                           bundle: AppLanguage.current.bundle)
+        case .dashboard:
+            return tuningCopy(AppLanguage.current.bundle, "dashboard.subtitle", "Connection details and recent inference statistics.")
         case .connection:
             return String(localized: "settings.subtitle.connection",
                           defaultValue: "How other apps reach the local API.",

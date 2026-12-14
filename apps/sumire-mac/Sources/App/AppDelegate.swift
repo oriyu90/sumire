@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controlServer?.stop()
         Task { @MainActor in
             await welcomeController?.prepareForTermination()
-            await server?.stop(timeout: 6)
+            await server?.stop()
             terminationReady = true
             NSApp.terminate(nil)
         }
@@ -117,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         SignalHandlers.shared.install { [weak self] in self?.requestQuit() }
         services.relaunchApp = { [weak self] in self?.relaunch() }
+        if Bundle.main.bundleIdentifier == ProductIdentity.bundleID, LoginLaunch.available {
+            services.requestUninstall = { [weak self] mode in self?.confirmUninstall(mode) }
+        }
         services.showModelSetup = { [weak self] in self?.showModelSetup() }
         services.updates.setTerminateForUpdate { [weak self] in
             self?.requestQuit()
@@ -184,6 +187,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func bindServer(_ server: ServerProcess) {
+        services.server?.onGenerationCompleted = nil
+        server.onGenerationCompleted = { [weak self] sample in
+            self?.services.dashboardHistory.record(sample)
+        }
         services.server = server
         services.bootstrapFailure = nil
         menubar?.refresh()
@@ -233,6 +240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             didFinish: { [weak self] config, finishedServer in
                 guard let self else { return }
                 self.services.setupComplete = true
+                // The wizard saved the new location and tuning on disk; keep the in-memory copy in step.
+                self.services.updateConfig(config)
                 guard let finishedServer else {
                     self.bootstrapServer(config: config, shouldStart: config.autoStartOnLaunch)
                     return
@@ -274,6 +283,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // when quitting from a main-queue callback. Return before draining.
         requestQuit()
         return .terminateCancel
+    }
+
+    private func confirmUninstall(_ mode: UninstallPlan.Mode) {
+        guard !terminationInProgress, !services.changingModel, let settingsWindow else { return }
+        let strings = AppLanguage.current.bundle
+        let plan: UninstallPlan
+        do {
+            guard Bundle.main.bundleIdentifier == ProductIdentity.bundleID,
+                  URL(fileURLWithPath: services.config.basePath).standardizedFileURL.path == SumirePaths.applicationSupportRoot.path
+            else { throw UninstallPlan.Failure.unsupportedLocation }
+            let profiles = try LocalModelImport.supportedVariants.map {
+                try LocalModelImport.bundledProfile(variant: $0)
+            }
+            plan = try UninstallPlan.make(
+                mode: mode, app: Bundle.main.bundleURL,
+                appDirectories: [URL(fileURLWithPath: "/Applications"), SumirePaths.homeDirectory.appendingPathComponent("Applications")],
+                root: SumirePaths.applicationSupportRoot, cache: SumirePaths.cachesRoot,
+                modelRoots: services.config.modelDirs.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0) },
+                profiles: profiles
+            )
+        } catch {
+            showUninstallMessage(tuningCopy(strings, "uninstall.not_safe", "No files were moved. Use an installed copy and the standard app data location. If any targets have been moved or linked, remove them manually instead."))
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = mode == .keepModels
+            ? tuningCopy(strings, "uninstall.keep", "Uninstall sumire (Keep Models)…")
+            : tuningCopy(strings, "uninstall.models", "Uninstall sumire and Managed Models…")
+        var details = tuningCopy(strings, "uninstall.confirm", "The app and its settings and caches will move to the Trash. Its API key and login registration will be removed. The Trash will not be emptied.")
+        if mode == .keepModels {
+            details += "\n\n" + tuningCopy(strings, "uninstall.keeps", "All model files will be kept.")
+        } else {
+            details += "\n\n" + tuningCopy(strings, "uninstall.preserves_originals", "Imported original models and externally stored downloads that cannot be verified will be kept.")
+            if !plan.models.isEmpty { details += "\n" + plan.models.map { $0.url.path }.joined(separator: "\n") }
+        }
+        alert.informativeText = details
+        let cancel = alert.addButton(withTitle: tuningCopy(strings, "uninstall.cancel", "Cancel"))
+        cancel.keyEquivalent = "\u{1b}"
+        let remove = alert.addButton(withTitle: tuningCopy(strings, "uninstall.action", "Move to Trash"))
+        remove.hasDestructiveAction = true
+        remove.keyEquivalent = ""
+        alert.beginSheetModal(for: settingsWindow) { [weak self] response in
+            if response == .alertSecondButtonReturn {
+                Task { @MainActor in await self?.uninstall(plan) }
+            }
+        }
+    }
+
+    private func uninstall(_ plan: UninstallPlan) async {
+        guard !terminationInProgress, !services.changingModel else { return }
+        terminationInProgress = true
+        services.uninstalling = true
+        server?.beginShutdown()
+        await server?.stop()
+        let strings = AppLanguage.current.bundle
+        do {
+            guard server == nil || server?.state == .stopped else { throw UninstallPlan.Failure.workerRunning }
+            try plan.perform(trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
+                             removeRegistration: {
+                try LoginLaunch.apply(false)
+                try APIKeyGenerator.delete()
+                UserDefaults.standard.removePersistentDomain(forName: ProductIdentity.bundleID)
+            })
+            controlServer?.stop()
+            terminationReady = true
+            NSApp.terminate(nil)
+        } catch {
+            terminationInProgress = false
+            services.uninstalling = false
+            showUninstallMessage(tuningCopy(strings, "uninstall.incomplete", "Uninstall did not finish. Some items may already be in the Trash. Check the Trash and Login Items before retrying. Quit and reopen sumire if you want to use the server again."))
+        }
+    }
+
+    private func showUninstallMessage(_ message: String) {
+        guard let settingsWindow else { return }
+        let alert = NSAlert()
+        alert.messageText = ProductIdentity.displayName
+        alert.informativeText = message
+        alert.addButton(withTitle: tuningCopy(AppLanguage.current.bundle, "uninstall.ok", "OK"))
+        alert.beginSheetModal(for: settingsWindow)
     }
 
     func relaunch() {

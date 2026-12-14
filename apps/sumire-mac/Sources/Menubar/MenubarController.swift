@@ -18,11 +18,8 @@ final class MenubarController: NSObject, NSMenuDelegate {
     private var stop: NSMenuItem!
     private var restart: NSMenuItem!
     private var controlsDivider: NSMenuItem!
-    private var connection: NSMenuItem!
-    private var copyConnection: NSMenuItem!
-    private var model: NSMenuItem!
+    private var dashboard: NSMenuItem!
     private var settings: NSMenuItem!
-    private var diagnostics: NSMenuItem!
     private var settingsDivider: NSMenuItem!
 
     init(services: AppServices, openSetup: @escaping () -> Void,
@@ -87,17 +84,8 @@ final class MenubarController: NSObject, NSMenuDelegate {
         controlsDivider = .separator()
         menu.addItem(controlsDivider)
 
-        connection = item("menubar.action.connect", "Connect Another App…", #selector(showConnection), "link")
-        copyConnection = item("menubar.item.copy_connection", "Copy Connection", nil, "doc.on.doc")
-        let copyMenu = NSMenu()
-        copyMenu.autoenablesItems = false
-        copyConnection.submenu = copyMenu
-        _ = item("menubar.item.copy_url", "Copy API URL", #selector(copyURL), in: copyMenu)
-        _ = item("menubar.item.copy_model_id", "Copy Model ID", #selector(copyModelID), in: copyMenu)
-        _ = item("menubar.item.copy_api_key", "Copy API Key", #selector(copyKey), in: copyMenu)
-        model = item("menubar.item.model_settings", "Model Settings…", #selector(showModel), "cpu")
+        dashboard = item("menubar.item.dashboard", "Dashboard…", #selector(showDashboard), "chart.bar.xaxis")
         settings = item("menubar.item.settings", "Settings…", #selector(showSettings), "gearshape", shortcut: ",")
-        diagnostics = item("menubar.action.diagnostics", "Status and Troubleshooting…", #selector(showDiagnostics), "stethoscope")
         settingsDivider = .separator()
         menu.addItem(settingsDivider)
         _ = item("menubar.item.about", "About sumire", #selector(showAbout), "info.circle")
@@ -105,11 +93,11 @@ final class MenubarController: NSObject, NSMenuDelegate {
     }
 
     private func item(_ key: String, _ fallback: String, _ action: Selector?, _ symbol: String? = nil,
-                      shortcut: String = "", in destination: NSMenu? = nil) -> NSMenuItem {
+                      shortcut: String = "") -> NSMenuItem {
         let row = NSMenuItem(title: title(key, fallback), action: action, keyEquivalent: shortcut)
         if action != nil { row.target = self }
         if let symbol { row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-        (destination ?? menu).addItem(row)
+        menu.addItem(row)
         return row
     }
 
@@ -117,20 +105,16 @@ final class MenubarController: NSObject, NSMenuDelegate {
         let configured = services.setupComplete
         let worker = services.server
         let state = worker?.state ?? .stopped
-        let busy = services.changingModel || worker?.setupTransition == true
+        let busy = services.changingModel || services.uninstalling || worker?.setupTransition == true
         let issue = issueNeedsAttention(state, worker: worker)
         setup.isHidden = configured
-        for row in [start, stop, restart, controlsDivider, connection, copyConnection, model, settings, diagnostics, settingsDivider] {
+        for row in [start, stop, restart, controlsDivider, dashboard, settings, settingsDivider] {
             row?.isHidden = !configured
         }
         start.title = issue ? title("menubar.action.retry", "Retry Starting Server") : title("menubar.item.start_server", "Start Server")
         start.isEnabled = configured && !busy && canStart(state)
         stop.isEnabled = configured && !busy && canStop(state)
         restart.isEnabled = configured && !busy && (canRestart(state) || worker?.isRecovering == true)
-        copyConnection.isEnabled = !busy
-        model.isEnabled = !busy
-        diagnostics.title = issue ? title("menubar.action.recovery", "Show Problem and Next Steps…")
-            : title("menubar.action.diagnostics", "Status and Troubleshooting…")
         let status = statusTitle(state, worker: worker)
         header.title = status
         statusItem.button?.toolTip = "sumire — \(status)"
@@ -211,9 +195,7 @@ final class MenubarController: NSObject, NSMenuDelegate {
 
     @objc private func showSetup() { openSetup() }
     @objc private func showSettings() { openSettings(nil) }
-    @objc private func showConnection() { openSettings(.connection) }
-    @objc private func showModel() { openSettings(.model) }
-    @objc private func showDiagnostics() { openSettings(.diagnostics) }
+    @objc private func showDashboard() { openSettings(.dashboard) }
     @objc private func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(nil)
@@ -252,28 +234,4 @@ final class MenubarController: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func copyURL() {
-        let worker = services.server
-        let config = services.config
-        let active = worker?.isRunning == true ? worker : nil
-        if let url = AppConfig.httpURL(host: active?.host ?? config.host, port: active?.port ?? config.port, path: "/v1") {
-            copy(url.absoluteString)
-        }
-    }
-
-    @objc private func copyModelID() { copy(services.config.selectedVariant) }
-
-    @objc private func copyKey() {
-        // Never read the Keychain or display a secret merely to build a menu.
-        if let key = try? APIKeyGenerator.effectiveKey(fallback: services.config.apiKey) {
-            copy(key)
-        } else {
-            openSettings(.connection)
-        }
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
 }

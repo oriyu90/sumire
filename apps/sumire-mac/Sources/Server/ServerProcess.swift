@@ -162,7 +162,8 @@ final class ServerProcess: @unchecked Sendable {
     private var ipcBuffer = Data()
     private var workerEpoch: UUID?
     private var workerReady = false
-    private var selectedVariant = LocalModelImport.variant
+    private(set) var selectedVariant = LocalModelImport.variant
+    var onGenerationCompleted: ((DashboardHistory.Sample) -> Void)?
     private var modelsRoot = SumirePaths.modelsDir
     private var verifyingSetup = false
     var setupTransition = false {
@@ -542,6 +543,12 @@ final class ServerProcess: @unchecked Sendable {
             workerReady = true
             prepareInstalledModel()
             NotificationCenter.default.post(name: Self.ipcConnectedNotification, object: self)
+        case "telemetry.completed" where !verifyingSetup && !setupTransition && !shuttingDown:
+            if let progress = json["progress"] as? [String: Any],
+               let data = try? JSONSerialization.data(withJSONObject: progress),
+               let sample = try? JSONDecoder().decode(DashboardHistory.Sample.self, from: data) {
+                onGenerationCompleted?(sample)
+            }
         case "engine.idle_unloaded":
             modelIsIdleUnloaded = true
             effectiveMTP = nil

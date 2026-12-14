@@ -77,7 +77,25 @@
     "progress": {
       "type": "object",
       "additionalProperties": true,
-      "description": "Progress details for operation.progress event"
+      "description": "Progress details for operation.progress, or aggregate numeric measurements for telemetry.completed"
+    }
+  },
+  "if": {"required": ["event"], "properties": {"event": {"const": "telemetry.completed"}}},
+  "then": {
+    "required": ["progress"],
+    "properties": {
+      "kind": {"const": "event"},
+      "progress": {
+        "additionalProperties": false,
+        "required": ["input_tokens", "cached_tokens", "decode_tokens", "prefill_seconds", "decode_seconds"],
+        "properties": {
+          "input_tokens": {"type": "integer", "minimum": 1},
+          "cached_tokens": {"type": "integer", "minimum": 0},
+          "decode_tokens": {"type": "integer", "minimum": 0},
+          "prefill_seconds": {"type": "number", "minimum": 0},
+          "decode_seconds": {"type": "number", "minimum": 0}
+        }
+      }
     }
   },
   "oneOf": [
