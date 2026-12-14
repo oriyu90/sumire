@@ -27,6 +27,9 @@ do not tick from memory. See the [maintenance runbook](../development/maintenanc
       contracts and profiles present, `admin/` and `__pycache__` excluded,
       `LSUIElement=true`, bundle identity sumire-specific.
 - [ ] With full Xcode 26+, Icon Composer assets build into `Assets.car` (Aqua/DarkAqua) and `AppIcon.icns`; validate the corresponding Info.plist keys.
+- [ ] For the PyAV wheel, verify the license and exact build of its bundled
+      FFmpeg and codec libraries and prepare the corresponding license notices,
+      source availability, and relinking information before external distribution.
 - [ ] DMG produced (`make-dmg.sh`): `sumire-<version>-arm64.dmg`. Mount it read-only, verify the app's strict code signature again, compare payloads, and eject.
 - [ ] SHA-256 recorded for the DMG; manifest/signature step noted as
       pending until release CI and signing keys exist.
@@ -40,8 +43,9 @@ do not tick from memory. See the [maintenance runbook](../development/maintenanc
       sentinel data unchanged.
 - [ ] API smoke test: `GET /health`, `GET /v1/models`, one
       `/v1/chat/completions` request with the Settings key.
-- [ ] Full deletion path reviewed (helper still unimplemented in alpha —
-      verify manual removal leaves oMLX intact).
+- [ ] Uninstall plan and failure behavior verified with isolated data. Both
+      choices preserve oMLX and imported original model files. Do not run
+      destructive verification against the production install.
 - [ ] Update check behavior matches ADR 0006 (disabled while owner is
       unset; manual check path if enabled).
 

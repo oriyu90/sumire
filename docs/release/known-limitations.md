@@ -11,9 +11,6 @@ the real model.
   (plan §9) has no implementation in `sumire/runtime/` yet.
 - **KV-cache quantization.** No QSA/KV quantization path in the distribution
   worker yet.
-- **Full-deletion helper.** No dedicated uninstall helper in
-  `apps/sumire-mac/Sources`; removal of sumire-owned data is manual at this
-  stage.
 - **Web admin UI.** Not a product feature (upstream surface exists only in
   the legacy dev server).
 - **Quantization creation.** sumire runs pre-quantized models; it does not
@@ -61,9 +58,14 @@ the real model.
   Some menu items and settings still fall back to English.
 - **API compatibility.** Authenticated text Chat Completions, Completions,
   Messages and stateless Responses were exercised with real oQ4e in JSON
-  and SSE modes. This is a text-only subset, not complete OpenAI or Anthropic
-  API conformance. Tools, multimodal input, custom stop sequences and
-  persisted response state are not supported.
+  and SSE modes. The current development build adds function tools, images and
+  sampled MP4 video to Chat Completions only. Tool execution remains the client's
+  responsibility. Strict schemas, remote media, audio, native video-temporal
+  attention, custom stop sequences and persisted response state are not supported.
+- **Uninstall boundary.** The development build can move the app and its local
+  data to the Trash and optionally include verified managed models. Imported
+  originals and unmarked external downloads are left alone. The release-only
+  Trash/Keychain/login actions were not exercised against an installed app.
 - **Hot/SSD cache and concurrency.** The text prefill snapshot cache is
   available with MTP OFF. It reuses prefixes at 128-token boundaries, not
   ongoing generation state. The SSD limit applies to all saved snapshots across

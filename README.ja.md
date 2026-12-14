@@ -1,8 +1,10 @@
 # sumire（すみれ）
 
-Apple Silicon MacでQwen4のテキスト推論をローカル実行する独立したメニューバーアプリです。PythonとMLXを同梱し、oMLXのインストールは不要です。
+Apple Silicon MacでQwen4の推論をローカル実行する独立したメニューバーアプリです。PythonとMLXを同梱し、oMLXのインストールは不要です。
 
 [English](README.md) · [中文](README.zh.md) · [Português](README.pt.md) · [GitHub Releases](https://github.com/oriyu90/sumire/releases)
+
+**すでにインストール済みの方:** [開き方・使い方ガイド](docs/quickstart.ja.md) で、アプリの起動から最初の応答まで確認できます。
 
 ## alphaのインストール
 
@@ -31,11 +33,11 @@ alpha.11ではアプリアイコンにスミレのドット絵を採用しまし
 
 ## API接続
 
-既定のベースURLは `http://127.0.0.1:8124/v1`、モデルIDは選択したモデルに応じて `oq4e` または `oq2_5e` です。APIキーは **設定 → 接続** からコピーできます。Chat Completions、Completions、Messages、ステートレスなResponsesがテキストのJSON／SSEに対応します。`/health` と `/v1/models` も利用できます。各APIの全仕様を実装したものではありません。
+既定のベースURLは `http://127.0.0.1:8124/v1`、モデルIDは選択したモデルに応じて `oq4e` または `oq2_5e` です。**ダッシュボード…** に URL・モデル ID と伏せ字の API キーがあり、キーはコピーできます。Chat Completions はテキスト、画像、短い動画、関数ツールの JSON／SSE に対応します。[OpenCode 接続ガイド](docs/opencode.ja.md) に設定例と制限があります。Completions、Messages、ステートレスな Responses はテキスト専用です。`/health` と `/v1/models` も利用できます。各APIの全仕様を実装したものではありません。
 
 **設定 → モデル → モデル・保存先・セットアップ設定を変更…** から、既存の設定を残したままモデルや詳細設定を選び直せます。ダウンロード中は現在のモデルを使えます。新しいモデルの検証時だけ一時停止します。
 
-sumire は Dock に表示せず、設定ウィンドウを閉じてもメニューバーに常駐します。**別のアプリを接続…** に接続手順、**状態とトラブル対処…** に診断があります。
+sumire の稼働中アイコンが Dock に出るのは、初回セットアップやモデル再設定のウィンドウを開いている間だけです。設定ウィンドウを閉じてもメニューバーに常駐します。接続情報と直近24時間の平均トークン速度・完了件数・キャッシュ再利用率は **ダッシュボード…**、診断は **設定 → 診断** にあります。集計はメモリ内のみで、アプリ終了時に消えます。
 
 設定では自動起動、モデル保存先、MTP、ポート、接続情報とワーカーの状態を扱います。ポートとMTPは次回ワーカー起動時に反映されます。プロンプト・応答の履歴は作りません。ただし SSD キャッシュをオンにすると、入力に由来するプレフィル状態がディスクに残ります。オフにしても保存済みキャッシュは削除されません。MTP OFF 時は、セットアップの「メモリとキャッシュ」または「設定 → 生成 → プロンプトキャッシュ」で、Hot／SSD を個別にオンにし、容量と保存件数の上限を設定できます。通常の設定で保存した値は次回のワーカー起動時に反映されます。複数の同時生成も MTP OFF 時に使えます。N-gram の RAM 常駐は 96 GB 以上の Mac でのみ選べます。LAN 接続は既定で無効です。有効にするとキー認証付きの平文 HTTP になるため、信頼できるネットワークだけで使用してください。
 
@@ -45,13 +47,13 @@ sumire は Dock に表示せず、設定ウィンドウを閉じてもメニュ�
 
 ## 範囲とサポート
 
-**Qwen4のテキスト限定alpha**です。同時に使うモデルは1つです。ツール呼び出し、マルチモーダル、KVキャッシュ量子化、N-gram別置き、自動更新、完全削除ヘルパーには未対応です。[既知の制限](docs/release/known-limitations.md) · [ビルド手順](packaging/README.md)
+**Qwen4 向けの alpha** です。同時に使うモデルは1つです。関数ツールの実行はクライアント側で行い、動画は時刻付きフレームとして読み取ります。KVキャッシュ量子化、N-gram別置き、自動更新には未対応です。アンインストールは **設定 → メンテナンス** の最下部にあり、モデルを残すか、確認済みの管理モデルもゴミ箱に移すかを選べます。[既知の制限](docs/release/known-limitations.md) · [ビルド手順](packaging/README.md)
 
 開発者: **Yuki_Orita** · [Discord](https://discord.gg/x7KXhNTD8M) · [X](https://x.com/InovateofRIZI)
 
 ## 開発者向け
 
-[保守ランブック](docs/development/maintenance.ja.md) · [alpha.12 の設計仕様](specs/alpha12-reliability/spec.md) · [最適化の計測計画](specs/alpha11-baseline/plan.md)
+[文書索引](docs/README.ja.md) · [保守ランブック](docs/development/maintenance.ja.md) · [開発診断](docs/development/runtime-debug.ja.md) · [常駐・ランタイムガードの仕様](specs/resident-runtime-guard/spec.md) · [alpha.12 の設計仕様](specs/alpha12-reliability/spec.md) · [最適化の計測計画](specs/alpha11-baseline/plan.md)
 
 ## ライセンス
 
