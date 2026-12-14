@@ -2,6 +2,21 @@
 
 Versions follow [SemVer](https://semver.org/) independently of upstream oMLX.
 
+## v0.1.0-alpha.13 (first public release)
+
+- Chat Completions accepts function tools and image/short-video input. Tools are
+  request-local data the client executes; media enters only as bounded base64
+  data URLs (PNG/JPEG/WebP; MP4 up to 30 s sampled to at most 8 timestamped
+  frames) and bypasses MTP and the text prompt cache.
+- The menu-bar dashboard reports request counts and decode/prefill rates for
+  the last 24 hours from 1-minute in-RAM buckets; nothing is written to disk.
+- Uninstall moves only verified ownership targets to the Trash, preserves
+  imported original models, and re-verifies each target before its move.
+- Quitting the app (or uninstalling) gives the worker the same 15-second grace
+  as a manual stop, so the runtime exits cleanly instead of being killed.
+- Setup, dashboard, and settings now reflect a model-location change
+  immediately; the previous build kept the stale folder until relaunch.
+
 ## v0.1.0-alpha.12 (unpublished)
 
 - Use the space left in the Qwen4 input/output window by default, with no separate fixed answer cap. The configurable window starts at 262,144 tokens and goes up to the checkpoints' 1,048,576-token limit. Unversioned 4,096/131,072 answer defaults and smaller context windows are upgraded on load; other custom answer caps are retained. An explicit request that cannot fit is rejected without trimming the prompt.

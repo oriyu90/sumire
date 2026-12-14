@@ -1,5 +1,9 @@
 # Byte-compiled / optimized / DLL files
 __pycache__/
+
+# Incidental local artifacts
+apps/sumire-mac/sumire.xcodeproj/
+packaging/_venvstacks_resolved.toml
 *.py[cod]
 *$py.class
 

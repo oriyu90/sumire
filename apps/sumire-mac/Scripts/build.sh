@@ -61,7 +61,7 @@ else
     SWIFT_CONFIG="release"
 fi
 APP_VERSION="0.1.0"
-BUILD_NUMBER="12"
+BUILD_NUMBER="13"
 MINIMUM_MACOS="15.0"
 
 # --- Swift build ------------------------------------------------------------
